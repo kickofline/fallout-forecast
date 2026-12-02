@@ -92,6 +92,7 @@ func listen(ws_port: int, tcp_port: int, join_code: String,
 				session.draft_open = false
 				session.wire.send_message({"t": "draft_done"}))
 	GameManager.tape_choice_changed.connect(_on_tape)
+	GameManager.global_pause_changed.connect(_on_pause)
 	WeatherManager.lightning_struck.connect(_on_lightning)
 	WeatherManager.ambient_lightning_struck.connect(_on_lightning)
 	return OK
@@ -197,6 +198,10 @@ func _receive(session: Session, packet: Dictionary) -> void:
 		"choice":
 			if session.state == "run":
 				_choose(session.input.id, message)
+		"pause":
+			if session.state == "run" and message.get("paused") is bool and message.paused != GameManager.global_paused:
+				var id := session.input.id
+				GameManager.set_pause_for_peer(id, message.paused, str(Net.roster.get(id, {}).get("name", "A PLAYER")))
 		"map_req":
 			_send_map(session)
 
@@ -633,6 +638,8 @@ func _check_player(session: Session) -> void:
 		_send_draft(session, GameManager.mutations.cards)
 	if GameManager.awaiting_tape_choice:
 		_send_tape(session)
+	if GameManager.global_paused:
+		_send_pause(session)
 
 
 func _client_loaded(session: Session) -> void:
@@ -694,6 +701,16 @@ func _on_tape() -> void:
 func _send_tape(session: Session) -> void:
 	session.wire.send_message({"t": "tape", "time_left": null,
 		"can_choose": session.input.id == GameManager.tape_decider()})
+
+
+func _on_pause(_paused: bool, _by: String) -> void:
+	for session: Session in _by_id.values():
+		if session.state == "run":
+			_send_pause(session)
+
+
+func _send_pause(session: Session) -> void:
+	session.wire.send_message({"t": "pause", "paused": GameManager.global_paused, "by": GameManager.paused_by})
 
 
 func _choose(id: int, message: Dictionary) -> void:

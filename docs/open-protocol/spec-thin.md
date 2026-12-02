@@ -25,6 +25,7 @@ Read [spec-common.md](spec-common.md) first (framing, hello, errors, limits).
 | S → C | `map` | — | reply to `map_req` |
 | S → C | `draft`, `draft_done`, `tape` | — | state `run` (§10) |
 | C → S | `choice` | — | state `run` (§10) |
+| both | `pause` | — | state `run` (§10) |
 | S → C | `results` | — | after `status results` (§11) |
 | both | `ping` / `pong` | — | any time ([spec-common §6](spec-common.md#6-ping-and-pong)) |
 | C → S | `leave` | — | any time ([spec-common §7](spec-common.md#7-leaving-disconnects-and-timeouts)) |
@@ -77,7 +78,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | `lobby` | `lobby` on change | `lobby` actions, `map_req`, `ping`, `leave` |
 | `loading` | `load` once | `loaded`, `map_req`, `ping`, `leave` (inputs ignored) |
-| `run` | `snap`, `ev`, `draft`, `draft_done`, `tape` | `loaded`, `in`, `choice`, `map_req`, `ping`, `leave` |
+| `run` | `snap`, `ev`, `draft`, `draft_done`, `tape`, `pause` | `loaded`, `in`, `choice`, `pause`, `map_req`, `ping`, `leave` |
 | `results` | `results` once | `lobby` actions (ready, vote, chat; `start` is ignored), `ping`, `leave` |
 | `disconnected` | — | — (socket closes) |
 
@@ -90,7 +91,7 @@ node exists and the run's loot registry is ready (≈2–4 s after `load`; it
 includes the server's 1.35 s map-reveal delay plus scene setup). On entering `run` the server
 grants the **pump shotgun starter kit** (pump shotgun in the first hotbar slot, `you.slots[0]`, shells, two
 frag grenades, one shield dome) in normal play. If a draft or tape choice is
-open, the server sends its state right away. See the
+open, or the squad is paused, the server sends its state right away. See the
 [late-join starter issue](KNOWN_ISSUES.md#6-thin-starter-on-late-join) for that case.
 
 **Snapshot readiness:** After processing `load`, a client MAY send
@@ -475,6 +476,17 @@ Ignore unknown `e` values.
   decider changes.
 
 Out-of-range `i`, wrong `kind`, or choices outside state `run` are ignored.
+
+- **Squad pause:** any player can pause or resume the run for everyone.
+  The server sends `{"t":"pause","paused":true,"by":"<name>"}` when the squad
+  pauses (`by` is the roster name of the player who paused) and
+  `{"t":"pause","paused":false,"by":""}` when it resumes. Joining while paused
+  sends `pause` on entering `run`. While paused, snapshots keep arriving but the
+  world, timers and your player are frozen, and inventory actions are refused.
+  Send `{"t":"pause","paused":false}` to resume (or `true` to pause). A request
+  that matches the current state, a non-bool `paused`, or one outside `run` is
+  ignored. The pause also ends when the player who paused leaves, and when the
+  run ends.
 
 ## 11. Results and return to the lobby
 

@@ -37,6 +37,9 @@ var _perf_alive_peak := 0
 
 
 func _ready() -> void:
+	# A squad pause freezes the run, not the server: the heartbeat, status log
+	# and run timers here must keep turning or Docker marks the container unhealthy.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_port = Net.PORT
 	_thin_join_code = OS.get_environment("FALLOUT_THIN_JOIN_CODE")
 	_trusted_proxies = _address_list(OS.get_environment("FALLOUT_TRUSTED_PROXIES"))
@@ -154,6 +157,8 @@ func _track_run_perf(delta: float) -> void:
 		_perf_worst = 0.0
 		_perf_alive_peak = 0
 		return
+	if get_tree().paused:
+		return
 	_perf_frames += 1
 	_perf_total += delta
 	_perf_worst = maxf(_perf_worst, delta)
@@ -245,9 +250,7 @@ func _reset() -> void:
 	GameManager.mutations.reset_run()
 	# A squad pause must not outlive its run: the dedicated server never runs
 	# MenuState.reset(), so a pause would otherwise freeze every later run.
-	if GameManager.global_paused:
-		GameManager._apply_pause(false, "")
-		GameManager._sync_pause.rpc(false, "")
+	GameManager.clear_pause()
 	WeatherManager.stop()
 	if get_tree().current_scene:
 		get_tree().unload_current_scene()
@@ -269,7 +272,11 @@ func _beat() -> void:
 
 
 func _state_text() -> String:
-	return "in run %d" % _run_serial if _in_run else "idle"
+	if not _in_run:
+		return "idle"
+	if GameManager.global_paused:
+		return "in run %d (paused)" % _run_serial
+	return "in run %d" % _run_serial
 
 
 func _name(peer_id: int) -> String:

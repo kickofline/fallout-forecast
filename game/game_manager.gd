@@ -58,6 +58,7 @@ func _ready() -> void:
 	WeatherManager.phase_changed.connect(_on_phase_changed)
 	WeatherManager.lightning_struck.connect(_on_lightning_struck)
 	Net.run_peer_loaded.connect(_on_run_peer_loaded)
+	Net.roster_changed.connect(_on_roster_changed)
 	mutations = MutationRoll.new()
 	mutations.name = "MutationRoll"
 	add_child(mutations)
@@ -341,6 +342,8 @@ func player_for_peer(peer: int) -> Node:
 signal global_pause_changed(paused: bool, by: String)
 var global_paused := false
 var paused_by := ""
+## Host: the peer whose request set the current pause (0 = none).
+var _pause_peer := 0
 
 
 func request_pause(paused: bool) -> void:
@@ -348,8 +351,7 @@ func request_pause(paused: bool) -> void:
 		return
 	var who := Net.local_name if Net.local_name != "" else "A PLAYER"
 	if is_host():
-		_apply_pause(paused, who)
-		_sync_pause.rpc(paused, who)
+		set_pause_for_peer(multiplayer.get_unique_id(), paused, who)
 	else:
 		_request_pause_rpc.rpc_id(1, paused, who)
 
@@ -358,8 +360,27 @@ func request_pause(paused: bool) -> void:
 func _request_pause_rpc(paused: bool, who: String) -> void:
 	if not is_host():
 		return
+	var sender := multiplayer.get_remote_sender_id()
+	set_pause_for_peer(sender, paused, str(Net.roster.get(sender, {}).get("name", who)))
+
+
+## Host: pause or resume the squad on a peer's behalf and tell everyone.
+func set_pause_for_peer(peer: int, paused: bool, who: String) -> void:
+	_pause_peer = peer if paused else 0
 	_apply_pause(paused, who)
 	_sync_pause.rpc(paused, who)
+
+
+## Host: drop the squad pause, e.g. when its run ends.
+func clear_pause() -> void:
+	if global_paused:
+		set_pause_for_peer(0, false, "")
+
+
+## Host: a pause must not outlive the player who asked for it.
+func _on_roster_changed() -> void:
+	if is_host() and global_paused and _pause_peer > 1 and not Net.roster.has(_pause_peer):
+		clear_pause()
 
 
 @rpc("authority", "call_remote", "reliable")
