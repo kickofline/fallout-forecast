@@ -24,6 +24,22 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-02 — Thin `pause` message; pause ends when its player leaves; server keeps its heartbeat while paused
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20`
+- **Tiers affected:** Thin, Full, Native (dedicated server behavior)
+- **Breaking:** No. New Thin message type in both directions (compatible under spec-common §1 "Unknown data"); no RPC signature, path or payload changed.
+- **Changes:**
+  - Thin S → C `{"t":"pause","paused":bool,"by":string}` in state `run` whenever the squad pause changes, and once on entering `run` while the squad is paused. `by` is the roster name of the player who paused (`""` when `paused` is `false`).
+  - Thin C → S `{"t":"pause","paused":bool}` in state `run` pauses or resumes the squad for everyone. A request that matches the current state, a non-bool `paused`, or one outside `run` is ignored.
+  - The server now remembers which peer set the pause. When that peer leaves the roster (any tier: `leave`, socket close, disconnect), the pause is cleared and `GameManager._sync_pause(false, "")` is broadcast (Thin: `pause` with `paused:false`).
+  - `GameManager._request_pause_rpc(paused, who)`: the server now names the pause after the sender's roster name; `who` is only used if the sender is not in the roster.
+  - The dedicated server's own loop (heartbeat, status log, run timers) keeps running during a squad pause. Before this, a pause longer than about a minute stopped the heartbeat file and the container healthcheck failed.
+- **Client action:**
+  - **Thin:** Optional. Show a pause overlay when `pause` arrives with `paused:true` (snapshots keep arriving but the world is frozen), hide it on `paused:false`, and offer a resume control that sends `{"t":"pause","paused":false}`. Clients that ignore `pause` keep working.
+  - **Full:** None required. Expect `_sync_pause(false, "")` when the player who paused disconnects, and expect `who` in `_sync_pause` to be that player's roster name.
+- **Docs updated:** `CHANGELOG.md`, `spec-thin.md` (§1, §3, §10), `client-responsibilities.md` (§11 pause)
+
 ## 2026-12-02 — Squad pause no longer outlives its run; late joiners receive it
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20`
