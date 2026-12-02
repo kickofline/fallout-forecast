@@ -243,6 +243,11 @@ func _reset() -> void:
 	GameManager.run_active = false
 	GameManager.finished = true
 	GameManager.mutations.reset_run()
+	# A squad pause must not outlive its run: the dedicated server never runs
+	# MenuState.reset(), so a pause would otherwise freeze every later run.
+	if GameManager.global_paused:
+		GameManager._apply_pause(false, "")
+		GameManager._sync_pause.rpc(false, "")
 	WeatherManager.stop()
 	if get_tree().current_scene:
 		get_tree().unload_current_scene()

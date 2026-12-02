@@ -331,6 +331,8 @@ which also reveals and shocks enemies. Sound/visual only on the client.
   `decon`, `ammo`, `health`, `suit`, `supply`, `ammo_box`, `tarp`; max 4/s,
   120 m. Everyone (you included) gets `Main/Pings._show_ping(peer, kind, pos, enemy_id)`.
 - **Pause:** `GameManager._request_pause_rpc(paused, who)` → `GameManager._sync_pause(paused, who)`.
+  A pause stops the run for every player. A late joiner receives `_sync_pause(true, who)` in the
+  catch-up burst while the squad is paused, and the dedicated server clears the pause when a run ends.
 - **Endless tape:** after the boss dies the host sends
   `GameManager._sync_tape_state(true, false, true)`. The first roster peer (the
   first key of the roster dictionary) decides with

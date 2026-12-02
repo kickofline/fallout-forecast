@@ -115,6 +115,9 @@ func _sync_run_to_peer(peer_id: int) -> void:
 		return
 	WeatherManager.sync_to_peer(peer_id)
 	_sync_decon.rpc_id(peer_id, decon_charges)
+	# Late joiners must learn about a squad pause, or they cannot resume it.
+	if global_paused:
+		_sync_pause.rpc_id(peer_id, true, paused_by)
 	if mutations:
 		mutations.sync_to_peer(peer_id)
 	if crates:

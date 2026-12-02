@@ -146,7 +146,8 @@ stateDiagram-v2
    2. `WeatherManager._receive_phase(new_phase, new_wave, time_left)`
    3. `WeatherManager._receive_intensity(value)`
    4. `WeatherManager._override(value)`
-   5. `GameManager._sync_decon(value)`
+   5. `GameManager._sync_decon(value)`, then `GameManager._sync_pause(true, who)` only if the
+      squad is paused
    6. `GameManager/MutationRoll._sync_active(enemy_list, player_list)`, plus
       `_deal_rpc(enemy, dealt)` if a draft is open
    7. `GameManager/CrateManager._snapshot(run, cabinets, drop)`

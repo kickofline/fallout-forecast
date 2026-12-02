@@ -24,6 +24,19 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-02 — Squad pause no longer outlives its run; late joiners receive it
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20`
+- **Tiers affected:** Full, Native (dedicated server behavior)
+- **Breaking:** No. No RPC signature, path or payload changed.
+- **Changes:**
+  - Dedicated server `_reset()` clears `GameManager.global_paused` and broadcasts `GameManager._sync_pause(false, "")`. Before this, a pause requested during a run stayed set on the server for every later run, which froze the game and made `_grant_starter` refuse every kit (`can_act()` is false while the tree is paused).
+  - The run catch-up (`_sync_run_to_peer`) now sends `GameManager._sync_pause(true, paused_by)` to a joining peer while the squad is paused, right after `GameManager._sync_decon`.
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Handle `GameManager._sync_pause` during catch-up (it may now arrive before `Net._confirm_run_ready`).
+- **Docs updated:** `CHANGELOG.md`, `spec-full.md` (§5 catch-up order), `client-responsibilities.md` (§11 pause)
+
 ## 2026-12-01 — Ammo economy: doubled reserve caps (`game-data.json`)
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20`
