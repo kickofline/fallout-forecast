@@ -505,7 +505,7 @@ Guard against double-applying your own:
 | Structure | Wire value |
 | --- | --- |
 | Item (`ItemInstance.encode()`) | `[serial:int, id:String, tier:int, count:int]`; `[]` = empty. `tier`: 0 Standard, 1 Tuned, 2 Overclocked. `count` = loaded rounds for guns, stack size otherwise. |
-| `_private_state` | `(run, rev, rows:[5 items], stash:{ammo_type:int}, slot:int 0–4, pouch:String, new_scrap:int, frags:int, shield_domes:int, reload_left:float, reload_total:float, jam_left:float, cooldown:float)` |
+| `_private_state` | `(run, rev, rows:[5 items], stash:{ammo_type:int}, slot:int 0–4, pouch:String, new_scrap:int, frags:int, shield_domes:int, reload_left:float, reload_total:float, jam_left:float, cooldown:float)` (`cooldown` = weapon-switch delay, not the fire cooldown) |
 | `_equip_state` | `(run, rev, id:String held item or pouch id or "", tier:int, left:float reload seconds left, total:float reload length)` |
 | `RunLoot._spawn` row | `[pos:Vector3, item:Item, flavor:String, claim_peer:int]` (flavor `""` for items; supplies: `ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`, `tarp`, `decon`; `claim_peer` ≠ 0 reserves it for that peer for 7 s) |
 | `RunLoot._snapshot` | `(run, rows:[[pickup_id, row], ...], effects:[[seq, projectile], ...], found:[weapon ids discovered], chosen:bool starter already taken)` |

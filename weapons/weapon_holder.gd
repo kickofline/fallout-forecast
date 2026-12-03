@@ -15,6 +15,11 @@ const AMMO_PICKUP_CAP_SHARE := 0.15
 const SPRINT_RAISE := 0.15
 ## Quick-throw pouches (Frag Grenade / Shield Dome) live outside the 5 slots.
 const THROW_COOLDOWN := 0.35
+## Host: how early (s) a remote owner's shot may land and still count, so
+## network jitter and TCP bunching don't eat honest shots. See _take_shot_credit.
+const SHOT_JITTER_S := 0.2
+## Owner: a sent shot the host never answers gives its round back after this.
+const SHOT_IN_FLIGHT_MS := 1000
 const STARTING_FRAGS := 2
 const STARTING_DOMES := 1
 const POUCH_ORDER := ["frag", "shield_dome"]
@@ -49,6 +54,14 @@ var _jam_left := 0.0
 var _charge_serial := 0
 var _charge_at := 0.0
 var _pending_action := 0.0
+## Owner (remote client): sent shots the host hasn't answered yet, oldest first,
+## as [sent_ms, serial]. Each holds one round off the local count.
+var _shots_in_flight: Array = []
+## Host: real-time fire credit for a remote owner (see _take_shot_credit).
+var _shot_credit := 0.0
+var _shot_credit_ms := 0
+## Host: weapon-switch delay; it is the `cooldown` a remote owner receives.
+var _switch_lock := 0.0
 var _pending_pouch := ""
 var _pouch_ack_left := 0.0
 var _pouch_fire_latched := false
@@ -173,7 +186,11 @@ func can_act() -> bool:
 			and not GameManager.is_voting() and not get_tree().paused
 
 func _process(delta: float) -> void:
-	_cooldown = maxf(0.0, _cooldown - delta)
+	# Runs a little below zero so the next shot can keep the overshoot.
+	_cooldown = maxf(-0.1, _cooldown - delta)
+	_switch_lock = maxf(0.0, _switch_lock - delta)
+	if not _shots_in_flight.is_empty():
+		_expire_shots_in_flight()
 	_gesture_left = maxf(0.0, _gesture_left - delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_jam_left = maxf(0.0, _jam_left - delta)
@@ -401,18 +418,60 @@ func fire() -> void:
 	if Net.is_host():
 		_host_shot(loot.run_id, selected_serial(), camera.global_position, dir, _aim > 0.5, 0)
 	else:
-		_pending_action = 0.14
 		var data := selected_weapon()
 		var predict: bool = data.kind == WeaponData.Kind.HITSCAN and data.charge_time <= 0.0 \
 			and data.jam_chance == 0.0 and not player.is_sprinting and not player.tarp_raised \
 			and _cooldown <= 0.0 and _jam_left <= 0.0 and selected().count > 0 \
 			and (_reload_left <= 0.0 or data.shell_reload)
 		var ads := _aim > 0.5
+		# Run the cooldown and ammo locally instead of waiting a round trip;
+		# _private_state keeps the in-flight rounds off the host's count.
+		if not predict:
+			_pending_action = 0.14
+		_cooldown = _next_cooldown(data.fire_interval * GameManager.fire_rate_scale())
+		if selected().count > 0:
+			_shots_in_flight.append([Time.get_ticks_msec(), selected_serial()])
+			selected().count -= 1
 		if predict:
 			_start_gesture(selected().id)
 			WeaponCombat.play_fx(loot, selected().id, _muzzle_position(), [], true)
 			_local_shot_motion(selected().id, data, ads)
 		_request_shot.rpc_id(1, loot.run_id, selected_serial(), camera.global_position, dir, ads, predict)
+
+## Cooldown for the next shot. A held trigger fires on the first frame the old
+## cooldown runs out; keeping that frame's overshoot stops each shot rounding
+## up to a whole frame, which slowed automatics most at low frame rates.
+func _next_cooldown(interval: float) -> float:
+	var frame := maxf(get_process_delta_time(), get_physics_process_delta_time())
+	return interval - clampf(-_cooldown, 0.0, frame)
+
+## Host: remote owners' shots are paced by real-time credit, not _cooldown
+## (which starts half a round trip late here). Credit refills one second per
+## second up to one interval plus SHOT_JITTER_S, and each shot spends one
+## interval, so a jittered or bunched shot still lands while the long-run rate
+## can't beat fire_interval. `spend` false only checks.
+func _take_shot_credit(interval: float, spend: bool, now := Time.get_ticks_msec()) -> bool:
+	_shot_credit = minf(interval + SHOT_JITTER_S, _shot_credit + (now - _shot_credit_ms) * 0.001)
+	_shot_credit_ms = now
+	if _shot_credit < interval - 0.001:
+		return false
+	if spend:
+		_shot_credit -= interval
+	return true
+
+func _slot_with_serial(serial: int) -> ItemInstance:
+	for item in slots:
+		if item and item.serial == serial:
+			return item
+	return null
+
+## Owner: a shot the host refused never comes back; return its round.
+func _expire_shots_in_flight() -> void:
+	var now := Time.get_ticks_msec()
+	while not _shots_in_flight.is_empty() and now - int(_shots_in_flight[0][0]) > SHOT_IN_FLIGHT_MS:
+		var item := _slot_with_serial(int(_shots_in_flight.pop_front()[1]))
+		if item:
+			item.count += 1
 
 func _throw_pouch(id: String) -> void:
 	if id != active_pouch or not Net.can_send_run_rpc() or not can_act() or player.tarp_raised \
@@ -578,6 +637,7 @@ func _host_action(run: int, action: String, expected: int, slot: int) -> void:
 		active_pouch = ""
 		current = slot
 		_cooldown = maxf(_cooldown, 0.22)
+		_switch_lock = maxf(_switch_lock, 0.22)
 		_heat = 0.0
 		send_state()
 		return
@@ -590,6 +650,7 @@ func _host_action(run: int, action: String, expected: int, slot: int) -> void:
 		_cancel_actions()
 		active_pouch = id
 		_cooldown = maxf(_cooldown, 0.18)
+		_switch_lock = maxf(_switch_lock, 0.18)
 		_heat = 0.0
 		send_state()
 		return
@@ -616,7 +677,9 @@ func _host_action(run: int, action: String, expected: int, slot: int) -> void:
 				_cancel_actions()
 				send_state()
 		"charge":
-			if selected_weapon().charge_time > 0.0 and _cooldown <= 0.0 and _reload_serial == 0 \
+			# A remote owner's cooldown started half a round trip earlier than ours.
+			var ready := _cooldown <= (SHOT_JITTER_S if not player.is_multiplayer_authority() else 0.0)
+			if selected_weapon().charge_time > 0.0 and ready and _switch_lock <= 0.0 and _reload_serial == 0 \
 					and selected().count > 0 and not player.tarp_raised and _charge_serial == 0:
 				_charge_serial = expected
 				_charge_at = loot.clock
@@ -660,6 +723,7 @@ func _host_swap(expected: int, packed: int) -> void:
 	if selected_serial() != held:
 		_cancel_actions()
 		_cooldown = maxf(_cooldown, 0.25)
+		_switch_lock = maxf(_switch_lock, 0.25)
 		_heat = 0.0
 	send_state(true)
 
@@ -741,7 +805,10 @@ func _request_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aimi
 
 func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming: bool, rewind_ms: int, predicted := false) -> bool:
 	if not Net.is_host() or not can_act() or run != loot.run_id or serial == 0 or selected_serial() != serial \
-			or not active_pouch.is_empty() or player.tarp_raised or player.is_sprinting or _cooldown > 0.0:
+			or not active_pouch.is_empty() or player.tarp_raised or player.is_sprinting:
+		return false
+	var remote := not player.is_multiplayer_authority()
+	if _switch_lock > 0.0 or (not remote and _cooldown > 0.0):
 		return false
 	if not origin.is_finite() or not dir.is_finite() or dir.length_squared() < 0.5 \
 			or origin.distance_to(camera.global_position) > 3.0 \
@@ -757,12 +824,17 @@ func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming:
 		_charge_serial = 0
 		if not charged:
 			return false
+	var interval := data.fire_interval * GameManager.fire_rate_scale()
+	if remote and not _take_shot_credit(interval, false):
+		return false
 	dir = dir.normalized()
 	if not WeaponCombat.can_use(self, item.id, dir):
 		return false
+	if remote:
+		_take_shot_credit(interval, true)
 	_cancel_actions()
 	item.count -= 1
-	_cooldown = data.fire_interval * GameManager.fire_rate_scale()
+	_cooldown = interval if remote else _next_cooldown(interval)
 	if data.jam_chance > 0.0 and RNG.chance(data.jam_chance):
 		item.jam_until = loot.clock + data.jam_time
 		_apply_jam()
@@ -824,6 +896,7 @@ func _play_shot(id: String, origin: Vector3, dir: Vector3, traces: Array, ads: b
 		return
 	Telemetry.run_count("shots_confirmed")
 	_pending_action = 0.0
+	_shots_in_flight.pop_front()
 	if not predicted:
 		_local_shot_motion(id, data, ads)
 	elif data.mechanic == "reel" and equipped_id == id:
@@ -832,7 +905,6 @@ func _play_shot(id: String, origin: Vector3, dir: Vector3, traces: Array, ads: b
 
 
 func _local_shot_motion(id: String, data: WeaponData, ads: bool) -> void:
-	_cooldown = data.fire_interval * GameManager.fire_rate_scale()
 	_kick = 1.0
 	_local_charging = false
 	_visual_heat = minf(1.0, _visual_heat + 0.24)
@@ -845,7 +917,7 @@ func _local_shot_motion(id: String, data: WeaponData, ads: bool) -> void:
 	_shot_juice(data)
 	fired.emit(data)
 	if id == "pump_shotgun":
-		get_tree().create_timer(_cooldown * 0.2).timeout.connect(func():
+		get_tree().create_timer(data.fire_interval * GameManager.fire_rate_scale() * 0.2).timeout.connect(func():
 			if equipped_id == id:
 				Sound.play("shotgun_pump", -11.0))
 
@@ -1038,7 +1110,7 @@ func sync_private_to(peer: int) -> void:
 	var rows: Array = []
 	for item in slots:
 		rows.append(item.encode() if item else [])
-	_private_state.rpc_id(peer, loot.run_id, revision, rows, reserves, current, active_pouch, scrap, grenades, domes, _reload_left, _reload_total, _jam_left, _cooldown)
+	_private_state.rpc_id(peer, loot.run_id, revision, rows, reserves, current, active_pouch, scrap, grenades, domes, _reload_left, _reload_total, _jam_left, _switch_lock)
 
 func sync_equip_to(peer: int) -> void:
 	_equip_state.rpc_id(peer, loot.run_id, revision, equipped_id, equipped_tier, _reload_left, _reload_total)
@@ -1052,6 +1124,10 @@ func _private_state(run: int, rev: int, rows: Array, stash: Dictionary, slot: in
 	var old_reload := _reload_left
 	for i in SLOT_COUNT:
 		slots[i] = ItemInstance.decode(rows[i])
+	for shot: Array in _shots_in_flight:
+		var held := _slot_with_serial(int(shot[1]))
+		if held:
+			held.count = maxi(0, held.count - 1)
 	reserves = stash
 	current = slot
 	active_pouch = pouch
@@ -1065,7 +1141,9 @@ func _private_state(run: int, rev: int, rows: Array, stash: Dictionary, slot: in
 	_reload_left = reload_left
 	_reload_total = reload_total
 	_jam_left = jam_left
-	_cooldown = cooldown
+	# The host's copy of the fire cooldown starts half a round trip late, so
+	# only its weapon-switch delay is taken; shot pacing stays local.
+	_cooldown = maxf(_cooldown, cooldown)
 	_refresh_equip()
 	if reload_left > 0.0 and (old_reload < reload_left or old_serial != selected_serial()):
 		_reload_sound(selected_weapon())

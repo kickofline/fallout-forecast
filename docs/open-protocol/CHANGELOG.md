@@ -24,6 +24,21 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Shot pacing: jitter-tolerant host check; `_private_state.cooldown` is now the weapon-switch delay
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20` (not bumped: no signature or layout changed, and old clients keep working)
+- **Tiers affected:** Full, Native (dedicated server behavior)
+- **Breaking:** No.
+- **Changes:**
+  - `HOLDER._request_shot` from a remote owner is no longer refused just because the host's copy of the fire cooldown hasn't run out. That copy starts half a round trip late, so jittered or bunched shots were dropped. The host now paces remote shots with real-time credit: it refills one second per second up to `fire_interval + 0.2 s`, and each accepted shot spends one `fire_interval` (× 0.8 with Reflex Tendons). A shot may land up to 0.2 s early, but the long-run rate still can't beat `fire_interval`.
+  - A shot is refused while the weapon-switch delay is running: 0.22 s after selecting a slot, 0.18 s after selecting a pouch, 0.25 s after a swap that changes the held item.
+  - `HOLDER._private_state(..., cooldown)`: `cooldown` is now that weapon-switch delay (usually `0`), not the host's fire cooldown.
+  - The `"charge"` action from a remote owner is accepted up to 0.2 s before the host's copy of the fire cooldown ends.
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Run the fire cooldown locally from the moment you send each shot, and send held automatic fire every `fire_interval` without waiting for answers. Treat `cooldown` in `_private_state` as a minimum (`local = max(local, cooldown)`) instead of overwriting your timer. Optionally take one round off the held item's count for each shot you've sent that hasn't come back as your own `_shot_fx` yet, so you don't fire past an empty magazine.
+- **Docs updated:** `CHANGELOG.md`, `client-responsibilities.md` (§6), `spec-full.md` (`_private_state` row)
+
 ## 2026-12-02 — Thin `pause` message; pause ends when its player leaves; server keeps its heartbeat while paused
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20`

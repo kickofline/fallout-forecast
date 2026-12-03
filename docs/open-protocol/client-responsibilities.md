@@ -142,7 +142,9 @@ with Chitin Suit), static charge 0–1, invulnerable (spawn/revive grace).
 apply only if `run` matches and `rev` > the last applied `rev`. `rows` = five
 items `[serial, id, tier, count]` or `[]`; `stash` = reserve ammo by ammo type
 (`{"nail":60}`); `slot` = selected slot 0–4; `pouch` = `""`, `"frag"` or
-`"shield_dome"` (selected pouch). Other players' held item: `P_<id>/…/WeaponHolder._equip_state(run, rev, id, tier, left, total)`
+`"shield_dome"` (selected pouch). `cooldown` = remaining weapon-switch delay
+(0.22 s after a slot select, 0.18 s after a pouch select, 0.25 s after a swap that changes the held item, otherwise `0`).
+Apply it as a minimum (`local = max(local, cooldown)`); it is not the fire cooldown. Other players' held item: `P_<id>/…/WeaponHolder._equip_state(run, rev, id, tier, left, total)`
 (ignore it for yourself).
 
 **Starter kit (required).** A fresh player starts with an empty inventory and empty pouches. After
@@ -181,10 +183,12 @@ ignored; re-read `_private_state`.
   `dir` = view direction (unit vector, from yaw/pitch:
   `(-sin y·cos p, sin p, -cos y·cos p)`).
 - The host rejects it unless: you are in the run and `ok`; `run` and `serial`
-  match, no pouch is selected, no tarp is raised, sprint is inactive and the
-  weapon's cooldown elapsed
-  (`fire_interval`, × 0.8 with Reflex Tendons — see `items[].weapon` in
-  game-data.json); ammo > 0; not jammed; not mid-reload (except shell reloads);
+  match, no pouch is selected, no tarp is raised, sprint is inactive, the
+  weapon-switch delay is over and you have fire credit. Credit refills in real
+  time up to `fire_interval + 0.2 s` (`fire_interval` × 0.8 with Reflex
+  Tendons — see `items[].weapon` in game-data.json), and each shot spends one
+  `fire_interval`, so a shot may arrive up to 0.2 s early but never faster on
+  average; ammo > 0; not jammed; not mid-reload (except shell reloads);
   `origin` is within **3 m** of the host's copy of your camera with clear line of
   sight; `dir` is finite and has length squared ≥ 0.5 (send a unit vector).
 - The host resolves spread, pellets, damage, pierce and lag compensation, then
@@ -197,7 +201,12 @@ ignored; re-read `_private_state`.
   `predicted = true`, skip those effects and only draw the authoritative
   tracers. With `predicted = false` play everything from `_shot_fx`.
 - Hold-to-fire for automatic weapons = send `_request_shot` every
-  `fire_interval` while the trigger is held.
+  `fire_interval` while the trigger is held. Run the cooldown locally from the
+  moment you send; don't wait for the answer.
+- Your count in `_private_state` only drops when the host processes each shot.
+  To avoid firing past an empty magazine, take one round off the held item for
+  each sent shot that hasn't come back as your own `_shot_fx` yet (the game
+  gives the round back after 1 s if no answer arrives).
 - Non-hitscan items spawn effects (§7); consumables (Med Tin, Suit Patch) heal
   you; deployables (Sandbag, Lightning Rod, Umbrella) are placed in front of you.
 - Feedback-only RPCs: `HOLDER._jam(run)` (your gun jammed), `_play_charge`,
