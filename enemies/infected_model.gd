@@ -1,5 +1,9 @@
 extends Node3D
-## Original chunky infected silhouettes with articulated limbs.
+## Rigid joints keep the silhouette and pose readable at camcorder resolution.
+const CharacterMesh := preload("res://enemies/models/character_mesh.gd")
+const Profile := CharacterMesh.Profile
+const Grain := CharacterMesh.Grain
+
 var limbs: Array[Node3D] = []
 var _clock := 0.0
 var _hurt := 0.0
@@ -10,6 +14,10 @@ var _enemy: EnemyBase
 var _head := Node3D.new()
 var _head_kick := 0.0
 var _anticipation := 0.0
+var _tell_left := 0.0
+var _tell_duration := 0.0
+var _walk := 0.0
+var _speed := 0.0
 var _mutation_root := Node3D.new()
 var _spore_sacs: Array[MeshInstance3D] = []
 var _molt_plates: Array[Node3D] = []
@@ -33,6 +41,10 @@ var _knees: Array[Node3D] = []
 var _jaw: Node3D
 var _reach := 1.15  # resting shoulder angle: arms out in front
 var _kind := "drip"
+var _art_variant := ""
+var _flaps: Array[Node3D] = []
+var _stance := 0.04
+static var _baked_rigs := {}
 
 
 func _ready() -> void:
@@ -43,18 +55,17 @@ func _ready() -> void:
 	_build_model()
 	if _enemy.miniboss_wave > 0:
 		_build_miniboss_trappings(_enemy.miniboss_wave)
-	scale *= randf_range(0.94, 1.06)
-	# One mesh per bone instead of ~40 boxes per enemy.
-	for bone in [_body, _head, _jaw] + limbs + _elbows + _knees:
-		if bone:
-			MeshMerge.merge_children(bone, not _web_model)
+	_bake_rig()
+	if not _web_model and DisplayServer.get_name() != "headless":
+		CharacterMesh.register_wet_shell.call_deferred(_body)
+	scale *= randf_range(0.97, 1.03)
 	if _enemy.miniboss_wave > 0:
 		_build_miniboss_mantle()
 	_body.add_child(_mutation_root)
 	_apply_mutations()
 	if GameManager.mutations:
 		GameManager.mutations.mutations_changed.connect(_on_mutations_changed)
-	_enemy.winding_up.connect(func(): _anticipation = 1.0)
+	_enemy.winding_up.connect(_begin_tell)
 	_enemy.staggered.connect(func(): _hurt = 1.0)
 	_enemy.impact_reaction.connect(func(direction: Vector3, critical: bool):
 		_hurt = 1.0
@@ -62,121 +73,179 @@ func _ready() -> void:
 		if critical:
 			_head_kick = 1.0)
 	_enemy.molted.connect(_on_molted)
-	_enemy.attacked.connect(func(_target, _amount): _attack = 1.0)
-	scale *= 0.1
-	create_tween().tween_property(self, "scale", scale * 10.0, .3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_enemy.attacked.connect(func(_target, _amount):
+		_attack = 1.0
+		_tell_left = 0.0)
+	var standing_scale := scale
+	scale = standing_scale * Vector3(.78, .60, .78)
+	create_tween().tween_property(self, "scale", standing_scale, .3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_enemy.damaged.connect(func(_amount, _health):
 		_hurt = 1.0
 		if _enemy._bullet_critical:
 			_head_kick = 1.0)
 
 
+func _bake_rig() -> void:
+	var key := "%s:%s:%d" % [_kind, _art_variant, _enemy.miniboss_wave]
+	var cached: Array = _baked_rigs.get(key, [])
+	var joints := [_body, _head, _jaw] + limbs + _elbows + _knees + _flaps
+	if cached.is_empty():
+		for joint in joints:
+			cached.append(CharacterMesh.bake(joint, not _web_model) if joint else null)
+		_baked_rigs[key] = cached
+	else:
+		for i in joints.size():
+			if joints[i]:
+				CharacterMesh.bake(joints[i], not _web_model, cached[i])
+
+
+func _begin_tell() -> void:
+	_tell_duration = maxf(_enemy._attack_flash_left, .01)
+	_tell_left = _tell_duration
+
+
 func _build_model() -> void:
-	var gutter := _kind == "gutter"
-	var mister := _kind == "mister"
-	var outfit: Array = OUTFITS.pick_random()
-	var skin: Color = FLESH.pick_random()
+	var outfit_index := randi_range(0, OUTFITS.size() - 1)
+	var flesh_index := randi_range(0, FLESH.size() - 1)
+	var outfit: Array = OUTFITS[outfit_index]
+	var skin: Color = FLESH[flesh_index]
 	var shirt: Color = outfit[0]
 	var pants: Color = outfit[1]
 	var accent: Color = outfit[2]
+	var gutter := _kind == "gutter"
+	var mister := _kind == "mister"
 	if gutter:
-		skin = Color("#8fb85a")
-		shirt = Color("#d9613c").darkened(randf_range(0.0, 0.25))
-		pants = Color("#2a2620")
-		accent = Color("#4a5d2e")  # sewer slime
-		_reach = 0.55
+		skin = Color("#a6b35f")
+		shirt = Color("#a64631")
+		pants = Color("#2e3030")
+		accent = Color("#cadd60")
+		_reach = .48
 	elif mister:
-		skin = Color("#d2b0db")
-		shirt = Color("#76599e")
-		pants = Color("#3a2d4a")
-		accent = Color("#c6f075")
-		_reach = 0.3
-	var web := OS.has_feature("web")
-	# Torso: pelvis, belly, chest. The shirt is torn open over the ribs.
-	_piece(_body, Vector3(0, 0.8, 0), Vector3(.5, .2, .3), pants)
-	_piece(_body, Vector3(0, 1.0, 0), Vector3(.52, .24, .3), shirt)
-	_piece(_body, Vector3(0, 1.27, 0.02), Vector3(.6, .34, .34), shirt)
-	if not web:
-		_piece(_body, Vector3(.1, 1.2, -.17), Vector3(.2, .3, .02), skin.darkened(.15))  # torn gap
-		for i in 3:
-			_piece(_body, Vector3(.1, 1.12 + i * .08, -.18), Vector3(.18, .025, .02), Color("#e8e3cf"))  # ribs
-		_piece(_body, Vector3(-.15, 1.0, -.16), Vector3(.12, .1, .02), Color("#6b1f2a"))  # wound
-		if not gutter and not mister:
-			_piece(_body, Vector3(-.06, 1.24, -.18), Vector3(.06, .22, .02), accent)  # tie or zip
-	# Neck and head with a hanging jaw, sunken eyes and a little hair.
-	_piece(_body, Vector3(0, 1.48, 0), Vector3(.16, .12, .16), skin.darkened(.1))
+		skin = Color("#d4acca")
+		shirt = Color("#625178")
+		pants = Color("#342e45")
+		accent = Color("#d6ed77")
+		_reach = .59
+	else:
+		_art_variant = "%d:%d" % [outfit_index, flesh_index]
+		_reach = .87
+	var cloth := Profile.CLOTH
+	var flash := Color("#ffdc69") if not mister else Color("#e1fb86")
+	var dark := Color("#292634")
+	_hull(_body, Profile.CHAMFER, Vector3(0, .80, .03), Vector3(.43, .24, .31), pants)
+	_hull(_body, cloth, Vector3(0, 1.13, -.03), Vector3(.56, .64, .38), shirt)
+	_hull(_body, Profile.BONE, Vector3(0, 1.47, -.07), Vector3(.21, .26, .22), skin.darkened(.28), Grain.SKIN)
 	_body.add_child(_head)
-	_head.position.y = 1.63
-	_piece(_head, Vector3(0, .04, -.02), Vector3(.4, .34, .38), skin)
-	_piece(_head, Vector3(0, .2, .02), Vector3(.42, .08, .4), Color("#3b3026") if not mister else skin.darkened(.2))  # hair
-	if not web:
-		_piece(_head, Vector3(.12, .24, -.08), Vector3(.08, .08, .08), Color("#3b3026") if not mister else skin.darkened(.2))
-	for side in [-1.0, 1.0]:
-		if not web:
-			_piece(_head, Vector3(side * .1, .07, -.2), Vector3(.1, .07, .03), Color("#1a1412"))  # socket
-			_piece(_head, Vector3(side * .21, .03, 0), Vector3(.04, .1, .08), skin.darkened(.1))  # ear
-		_piece(_head, Vector3(side * .1, .07, -.215), Vector3(.045 if web else .035, .045 if web else .035, .02), Color("#ffed8a"), true)  # eye glow
-	if not web:
-		_piece(_head, Vector3(0, -.01, -.215), Vector3(.06, .06, .04), skin.darkened(.2))  # nose
-	_jaw = Node3D.new()
-	_jaw.position = Vector3(0, -.11, .02)
-	_head.add_child(_jaw)
-	_piece(_jaw, Vector3(0, -.05, -.1), Vector3(.32, .09, .28), skin.darkened(.08))
-	if not web:
-		_piece(_jaw, Vector3(0, .0, -.22), Vector3(.26, .03, .03), Color("#efe6c8"))  # teeth
-		_piece(_head, Vector3(0, -.1, -.2), Vector3(.26, .03, .03), Color("#efe6c8"))
-		_piece(_head, Vector3(0, -.13, -.16), Vector3(.24, .05, .1), Color("#3a0f14"))  # mouth
+	_head.position = Vector3(0, 1.58, -.12)
 	if gutter:
-		# Wide maw with extra teeth and slime down the front.
-		if not web:
-			for i in 4:
-				_piece(_jaw, Vector3(-.12 + i * .08, .03, -.23), Vector3(.03, .06, .02), Color("#efe6c8"))
-		_piece(_body, Vector3(0, 1.12, -.18), Vector3(.3, .4, .02), accent, true)
+		_head.position = Vector3(0, 1.34, -.31)
+		_hull(_body, Profile.PLATE, Vector3(0, 1.34, .08), Vector3(.69, .36, .49), shirt.darkened(.14))
+		_hull(_body, Profile.BONE, Vector3(0, 1.51, .19), Vector3(.19, .31, .25), skin.darkened(.15), Grain.SKIN).rotation.x = .55
+		_piece(_body, Vector3(.11, 1.13, -.224), Vector3(.10, .24, .025), accent.darkened(.36)).rotation.z = -.52
+	elif mister:
+		_mister_growths(shirt, skin, accent)
+	else:
+		_drip_clothes(shirt, skin, accent, outfit_index)
+	_classic_face(skin, flash, dark, gutter, mister)
+	_classic_limbs(shirt, pants, skin, accent, gutter, mister)
+
+
+func _drip_clothes(shirt: Color, skin: Color, accent: Color, outfit: int) -> void:
+	var collar := _hull(_body, Profile.CHAMFER, Vector3(-.036, 1.36, .07), Vector3(.56, .19, .38), shirt.lightened(.17))
+	collar.rotation.z = -.17
+	var tear := _hull(_body, Profile.PLATE, Vector3(.115, 1.16, -.211), Vector3(.25, .40, .045), Color("#613936"), Grain.SKIN)
+	tear.rotation.z = -.19
+	if not _web_model:
+		for i in 3:
+			_piece(_body, Vector3(.097, 1.09 + i * .081, -.239), Vector3(.16 + i * .02, .023, .018), skin.lightened(.42)).rotation.z = .23
+	_flaps.append(_joint(_body, Vector3(-.096, 1.37, -.233)))
+	var tab_size := Vector3(.065, .33, .027) if outfit == 0 else Vector3(.103, .22, .03)
+	_hull(_flaps.back(), Profile.BONE, Vector3(0, -tab_size.y * .50, 0), tab_size, accent.darkened(.14))
+	_piece(_body, Vector3(-.196, 1.155, -.189), Vector3(.092, .071, .032), shirt.darkened(.27))
+	_piece(_body, Vector3(-.15, .96, -.176), Vector3(.044, .122, .025), Color("#aacd63"), true).rotation.z = .16
+
+
+func _mister_growths(shirt: Color, skin: Color, accent: Color) -> void:
+	_body.position.z = -.08
+	_hull(_body, Profile.SAC, Vector3(0, 1.04, -.124), Vector3(.78, .69, .65), skin.darkened(.39), Grain.SLICK)
+	_hull(_body, Profile.CLOTH, Vector3(.18, .95, -.28), Vector3(.42, .43, .35), shirt)
+	_flaps.append(_joint(_body, Vector3(0, 1.44, .19)))
+	var mantle: Node3D = _flaps.back()
 	for side in [-1.0, 1.0]:
-		# Shoulder -> upper arm -> elbow -> forearm -> hand with three fingers.
-		var arm := Node3D.new()
-		arm.position = Vector3(side * .37, 1.38, 0)
-		_body.add_child(arm)
-		var upper := (.36 if not gutter else .44)
-		_piece(arm, Vector3(0, -upper * .5, 0), Vector3(.16, upper, .17), shirt)
-		var elbow := Node3D.new()
-		elbow.position = Vector3(0, -upper, 0)
-		arm.add_child(elbow)
-		var fore := (.32 if not gutter else .42)
-		_piece(elbow, Vector3(0, -fore * .5, 0), Vector3(.13, fore, .14), skin if randf() < 0.5 else shirt)
-		_piece(elbow, Vector3(0, -fore - .05, 0), Vector3(.15, .1, .1), skin)
-		if not web:
-			for f in 3:
-				_piece(elbow, Vector3(-.045 + f * .045, -fore - .14, 0), Vector3(.03, .1 if not gutter else .16, .03), skin.darkened(.12))
+		var sac := _hull(mantle, Profile.SAC, Vector3(side * .32, .04 + side * .07, .06), Vector3(.51, .72, .56), Color("#7f9258"), Grain.SLICK)
+		sac.rotation.z = -side * .39
+		_hull(mantle, Profile.CHAMFER, Vector3(side * .40, .22 + side * .07, -.075), Vector3(.24, .25, .26), accent.darkened(.16), Grain.SLICK)
+		_piece(mantle, Vector3(side * .433, .254 + side * .07, -.192), Vector3(.093, .09, .032), accent, true)
+	_hull(mantle, Profile.SAC, Vector3(.08, .35, .235), Vector3(.41, .57, .42), Color("#8b8463"), Grain.SLICK)
+	_head.position = Vector3(0, 1.61, -.34)
+	scale = Vector3(1.12, 1.06, 1.10)
+
+
+func _classic_face(skin: Color, flash: Color, dark: Color, gutter: bool, mister: bool) -> void:
+	var face_size := Vector3(.37, .37, .38) if not gutter else Vector3(.43, .32, .46)
+	_hull(_head, Profile.HOOD, Vector3(0, .09, -.005), face_size, skin, Grain.SKIN)
+	var hair := Color("#322c30") if not mister else Color("#543c65")
+	_hull(_head, Profile.PLATE, Vector3(-.024, .222, .047), Vector3(.40, .168, .37), hair)
+	_piece(_head, Vector3(.015, .077, -.182 if not gutter else -.222), Vector3(.295, .102, .048), dark).rotation.z = .08
+	for side in [-1.0, 1.0]:
+		var x: float = side * .092
+		var z := -.213 if not gutter else -.253
+		_piece(_head, Vector3(x, .079 + side * .011, z), Vector3(.052 if not gutter else .072, .036, .027), flash, true).rotation.z = side * .20
+	_piece(_head, Vector3(0, -.021, -.164 if not gutter else -.225), Vector3(.235, .108, .08), Color("#412831"))
+	_jaw = _joint(_head, Vector3(0, -.035, .024))
+	_hull(_jaw, Profile.CHAMFER, Vector3(0, -.069, -.106), Vector3(.28 if not gutter else .36, .12, .29), skin.darkened(.26), Grain.SKIN)
+	var tooth := Color("#d9cda5")
+	_piece(_head, Vector3(0, -.041, -.202 if not gutter else -.273), Vector3(.19 if not gutter else .26, .035, .025), tooth)
+	_piece(_jaw, Vector3(-.027, -.049, -.238), Vector3(.16, .036, .028), tooth)
+	if gutter:
+		for side in [-1.0, 1.0]:
+			_piece(_jaw, Vector3(side * .13, -.008, -.215), Vector3(.046, .079, .054), tooth).rotation.z = side * .13
+	elif mister:
+		_hull(_head, Profile.BONE, Vector3(.115, -.092, -.147), Vector3(.13, .25, .10), Color("#464052"), Grain.METAL).rotation.z = -.48
+	else:
+		_piece(_jaw, Vector3(.080, -.107, -.268), Vector3(.043, .190, .037), Color("#bded6c"), true).rotation.z = .12
+
+
+func _classic_limbs(shirt: Color, pants: Color, skin: Color, accent: Color, gutter: bool, mister: bool) -> void:
+	for side: float in [-1.0, 1.0]:
+		var width := .35 if not mister else .44
+		var arm := _joint(_body, Vector3(side * width, (1.34 if not mister else 1.40) + side * .035, .026))
+		var upper := .39 if not gutter else .51
+		var fore := .33 if not gutter else .45
+		var girth := .19 if not mister else .23
+		_hull(arm, Profile.BONE, Vector3(0, -upper * .49, 0), Vector3(girth, upper * 1.12, girth), shirt.lightened(.07))
+		var elbow := _joint(arm, Vector3(0, -upper, 0))
+		var sleeve := not gutter and side < 0
+		_hull(elbow, Profile.BONE, Vector3(.022 * side, -fore * .42, -.026), Vector3(girth * .79, fore * 1.10, girth * .84), shirt if sleeve else skin.darkened(.22), Grain.FABRIC if sleeve else Grain.SKIN)
+		_hull(elbow, Profile.CHAMFER, Vector3(0, -fore, -.026), Vector3(.164 if not gutter else .21, .15, .14), skin, Grain.SKIN)
+		_piece(elbow, Vector3(side * .036, -fore - .106, -.025), Vector3(.074, .15 if gutter else .095, .063), skin.darkened(.17)).rotation.z = side * -.18
+		if gutter or not _web_model:
+			_piece(elbow, Vector3(-side * .063, -fore - .083, -.018), Vector3(.044, .16 if gutter else .082, .052), accent.darkened(.29) if gutter else skin.darkened(.13)).rotation.z = side * -.27
 		limbs.append(arm)
 		_elbows.append(elbow)
-		# Hip -> thigh -> knee -> shin -> shoe.
-		var leg := Node3D.new()
-		leg.position = Vector3(side * .15, .72, 0)
-		_body.add_child(leg)
-		_piece(leg, Vector3(0, -.17, 0), Vector3(.19, .34, .21), pants)
-		var knee := Node3D.new()
-		knee.position = Vector3(0, -.34, 0)
-		leg.add_child(knee)
-		_piece(knee, Vector3(0, -.15, 0), Vector3(.17, .3, .19), pants.darkened(.1))
-		_piece(knee, Vector3(0, -.32, -.06), Vector3(.2, .1, .32), Color("#111b28"))
-		if not web and randf() < 0.3:
-			_piece(knee, Vector3(0, -.08, -.1), Vector3(.12, .08, .02), skin.darkened(.15))  # torn knee
+		var leg := _joint(_body, Vector3(side * (.159 if not mister else .223), .738, .027))
+		_hull(leg, Profile.BONE, Vector3(0, -.172, 0), Vector3(.202 if not mister else .254, .39, .231), pants)
+		var knee := _joint(leg, Vector3(0, -.347, .019))
+		_hull(knee, Profile.BONE, Vector3(0, -.15, 0), Vector3(.183, .33, .204), pants.lightened(.08))
+		_hull(knee, Profile.CHAMFER, Vector3(0, -.329, -.063), Vector3(.21, .11, .32), Color("#262634"), Grain.METAL)
+		if side < 0 and not _web_model:
+			_piece(knee, Vector3(.016, -.051, -.098), Vector3(.114, .072, .028), skin.darkened(.30)).rotation.z = -.37
 		limbs.append(leg)
 		_knees.append(knee)
-	if mister:
-		# Bloated gut, spore growths on the back, a breathing tube from the mouth.
-		_piece(_body, Vector3(0, 1.05, -.06), Vector3(.62, .46, .46), shirt.lightened(.1))
-		for side in [-1.0, 1.0]:
-			_piece(_body, Vector3(side * .3, 1.22, .26), Vector3(.34, .5, .34), accent, true)
-		_piece(_body, Vector3(0, 1.45, .3), Vector3(.28, .3, .26), accent, true)
-		if not web:
-			_piece(_head, Vector3(0, -.12, -.32), Vector3(.1, .1, .22), Color("#5b4a66"))
-		_piece(_head, Vector3(0, -.12, -.45), Vector3(.16, .16, .06), accent, true)
-		scale = Vector3(1.2, 1.12, 1.15)
-	if gutter:
-		scale = Vector3(1.05, .82, 1.0)
-		_body.rotation.x = -.25
+
+
+func _joint(parent: Node3D, offset: Vector3) -> Node3D:
+	var joint := Node3D.new()
+	joint.position = offset
+	parent.add_child(joint)
+	return joint
+
+
+func _hull(parent: Node3D, profile: CharacterMesh.Profile, at: Vector3, size: Vector3, color: Color, grain := Grain.FABRIC) -> MeshInstance3D:
+	var result := _shape(parent, CharacterMesh.hull(profile), at, size, color)
+	result.set_meta(&"grain", grain)
+	return result
+
 
 
 func _exit_tree() -> void:
@@ -295,7 +364,7 @@ static func _shared_material(color: Color, glow: bool, metallic: float) -> Stand
 
 
 static var _unit_box: BoxMesh
-static var _web_model := OS.has_feature("web")
+static var _web_model := WebMaterials.enabled()
 static var _miniboss_halo_mesh: TorusMesh
 static var _miniboss_ground_mesh: TorusMesh
 static var _miniboss_node_mesh: SphereMesh
@@ -452,45 +521,52 @@ func _setup_gait() -> void:
 	var kind := str(_enemy.data.display_name).to_lower() if _enemy and _enemy.data else "drip"
 	match kind:
 		"gutter":
-			_gait = {"freq": 5.0, "freq_per_speed": 2.6, "arm": 0.7, "leg": 0.55, "bounce": 0.025, "sway": 0.02, "lean": -0.25}
+			_gait = {"freq": 2.9, "freq_per_speed": 2.2, "arm": 0.82, "leg": 0.68, "bounce": 0.045, "sway": 0.045, "lean": -0.24}
 		"mister":
-			_gait = {"freq": 2.4, "freq_per_speed": 1.4, "arm": 0.2, "leg": 0.35, "bounce": 0.06, "sway": 0.07, "lean": 0.03}
+			_gait = {"freq": 1.9, "freq_per_speed": 1.6, "arm": 0.27, "leg": 0.36, "bounce": 0.07, "sway": 0.10, "lean": -0.09}
 		_:
-			_gait = {"freq": 2.6, "freq_per_speed": 1.7, "arm": 0.55, "leg": 0.45, "bounce": 0.05, "sway": 0.06, "lean": -0.1}
+			_gait = {"freq": 2.0, "freq_per_speed": 1.9, "arm": 0.54, "leg": 0.49, "bounce": 0.045, "sway": 0.07, "lean": -0.16}
 
 
 func _process(delta: float) -> void:
 	if _gait.is_empty():
 		_setup_gait()
-	_clock += delta * (_gait.freq + Vector2(_enemy.velocity.x, _enemy.velocity.z).length() * _gait.freq_per_speed)
-	_hurt = move_toward(_hurt, 0.0, delta*5.0)
-	_head_kick = move_toward(_head_kick, 0.0, delta * 4.0)
-	_anticipation = move_toward(_anticipation, 0.0, delta * 2.0)
-	_head.rotation.x = _head_kick * 0.7
-	if _jaw:
-		# Jaw hangs and chatters; gapes on the windup.
-		_jaw.rotation.x = 0.18 + 0.1 * absf(sin(_clock * 3.1)) + _anticipation * 0.4 + _attack * 0.3
-	_attack = move_toward(_attack, 0.0, delta * 3.0)
 	var speed := Vector2(_enemy.velocity.x, _enemy.velocity.z).length()
-	# Arms counter-swing their own side's leg; amplitude follows speed.
-	var amount := clampf(speed / 3.5, 0.0, 1.2)
-	for i in limbs.size():
-		var is_arm := i % 2 == 0
-		var phase := (PI if i > 1 else 0.0) + (PI if not is_arm else 0.0)
-		var reach: float = _gait.arm if is_arm else _gait.leg
-		var swing := sin(_clock + phase) * reach * amount
-		if is_arm:
-			# Arms hang out in front; windup lifts them overhead, the attack slams down.
-			limbs[i].rotation.x = _reach + swing * 0.4 + _anticipation * 1.1 - _attack * 1.3 - _hurt * 0.7
-			_elbows[i / 2].rotation.x = 0.25 + 0.2 * sin(_clock * 0.7 + i) + _attack * 0.6
-		else:
-			limbs[i].rotation.x = swing
-			# Knees bend on the forward swing so the walk drags instead of stilting.
-			_knees[i / 2].rotation.x = -maxf(0.0, -sin(_clock + phase)) * 0.7 * amount - 0.08
-	_body.position.y = absf(sin(_clock)) * _gait.bounce * maxf(amount, 0.2)
-	# Hit reaction: snap back and twist away from the shot.
-	_body.rotation.z = sin(_clock * .5) * _gait.sway + _hurt * .22 * _hurt_side
-	_body.rotation.x = _gait.lean + _hurt * 0.35
+	_speed = lerpf(_speed, speed, 1.0 - exp(-12.0 * delta))
+	_clock += delta * _gait.freq
+	_walk += delta * (2.0 + _speed * _gait.freq_per_speed)
+	_hurt = move_toward(_hurt, 0.0, delta * 5.0)
+	_head_kick = move_toward(_head_kick, 0.0, delta * 4.0)
+	_tell_left = move_toward(_tell_left, 0.0, delta)
+	var windup := smoothstep(0.0, .75, 1.0 - _tell_left / _tell_duration) if _tell_left > 0.0 else 0.0
+	_anticipation = move_toward(_anticipation, windup, delta * 7.0)
+	var strike := _attack * _attack
+	var gutter := _kind == "gutter"
+	var pounce := smoothstep(4.3, 7.6, _speed) if gutter else 0.0
+	_head.rotation = Vector3(_head_kick * .7 + .07 * sin(_clock - .6) + _anticipation * .22 - strike * .24,
+		sin(_clock * .42) * .13 + _hurt_side * _hurt * .14, sin(_clock * .59 - .6) * .09)
+	if _jaw:
+		_jaw.rotation.x = -.10 - .08 * absf(sin(_clock * 3.1)) - _anticipation * .43 - strike * .31
+	_attack = move_toward(_attack, 0.0, delta * 3.0)
+	var stride := clampf(_speed / 3.5, 0.0, 1.17)
+	for i in _elbows.size():
+		var side := float(i * 2 - 1)
+		var phase := _walk + PI * i
+		var step := sin(phase)
+		var arm := limbs[i * 2]
+		var recoil := _anticipation * (0.8 if gutter else 1.17)
+		arm.rotation.x = _reach + side * .14 - step * _gait.arm * stride * .52 + recoil + pounce * .72 - strike * .84 - _hurt * .63
+		arm.rotation.z = side * (_stance + .12 * _anticipation) + .048 * sin(_clock + side)
+		_elbows[i].rotation.x = .21 + .14 * sin(phase - .8) * stride + _anticipation * .40 + strike * .51
+		limbs[i * 2 + 1].rotation.x = step * _gait.leg * stride + _anticipation * .29 + pounce * .35
+		_knees[i].rotation.x = -maxf(0.0, -sin(phase - .22)) * .76 * stride - .08 - _anticipation * .54
+	var sway := sin(_walk) * stride
+	_body.position.y = absf(sin(_walk)) * _gait.bounce * stride + sin(_clock) * .022 - _anticipation * (.13 if gutter else .065)
+	_body.rotation = Vector3(_gait.lean + _hurt * .33 + _anticipation * (.18 if gutter else .27) - strike * .28 - pounce * .23,
+		sway * .055 + strike * .16, sway * _gait.sway + sin(_clock * .53) * .026 + _hurt * .22 * _hurt_side)
+	for flap in _flaps:
+		flap.rotation = Vector3(sin(_clock * 1.3 - .9) * .10 + sin(_walk - 1.0) * stride * .13 - strike * .38,
+			0, sin(_walk * .50 - .7) * stride * .10 + _hurt * _hurt_side * .19)
 	for i in _spore_sacs.size():
 		var pulse := 1.0 + 0.14 * sin(_clock * 1.4 + i * 1.3)
 		_spore_sacs[i].scale = Vector3.ONE * pulse

@@ -1,28 +1,43 @@
 extends Node3D
-## Third-person survivor in a hazmat suit, built in code and animated from the
-## Player's synced state: walk/sprint cycle from velocity, aim pitch from the
-## head, idle breathing, a downed crawl. Other players see this; the owner's
-## camera skips render layer 2, so you never see your own body.
+## Articulated third-person hazmat suit for teammates and the roster preview.
+## The owning camera excludes render layer 2.
 
+const CharacterMesh := preload("res://enemies/models/character_mesh.gd")
+const Profile := CharacterMesh.Profile
+const Grain := CharacterMesh.Grain
 const LAYER := 1 << 1
+const RUBBER := Color("#292b35")
+const HARDWARE := Color("#626e76")
+const TAPE := Color("#dae7b9")
 
 var player: CharacterBody3D
-var suit_color := Color(1.0, 0.85, 0.2)
-## Index into Cosmetics.SKINS: changes the head, back and trim parts.
+var suit_color := Color(1.0, .85, .20)
+## Index into Cosmetics.SKINS.
 var skin := 0
+var weapon_mount := Node3D.new()
 
 var _hips: Node3D
 var _torso: Node3D
 var _head: Node3D
+var _pack: Node3D
+var _tag: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _shins: Array[Node3D] = []
-var weapon_mount := Node3D.new()
+var _boots: Array[Node3D] = []
 var _clock := 0.0
+var _stride_phase := 0.0
 var _down_blend := 0.0
+var _crouch_blend := 0.0
+var _sprint_blend := 0.0
 var _speed_smooth := 0.0
-var _materials := {}
+var _turned_shown := false
+
+static var _unit_box: BoxMesh
+static var _can_mesh: CylinderMesh
+static var _colors := {}
+static var _turned_overlay: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -32,11 +47,14 @@ func _ready() -> void:
 		skin = int(player.get("skin"))
 	weapon_mount.name = "WeaponMount"
 	add_child(weapon_mount)
+	if Net.dedicated:
+		set_process(false)
+		return
 	_build()
 	_clock = randf() * TAU
 
 
-## Rebuild with a new look (lobby preview, or a roster change mid-run).
+## Rebuild the outfit while preserving the live weapon mount.
 func set_look(color: Color, new_skin: int) -> void:
 	new_skin = Cosmetics.wrap_skin(new_skin)
 	if color == suit_color and new_skin == skin and _hips != null:
@@ -44,13 +62,11 @@ func set_look(color: Color, new_skin: int) -> void:
 	suit_color = color
 	skin = new_skin
 	if _hips == null:
-		return  # Not built yet: _ready builds with these.
+		return
 	remove_child(_hips)
 	_hips.queue_free()
-	_arms.clear()
-	_forearms.clear()
-	_legs.clear()
-	_shins.clear()
+	for joints in [_arms, _forearms, _legs, _shins, _boots]:
+		joints.clear()
 	_turned_shown = false
 	_build()
 
@@ -58,254 +74,299 @@ func set_look(color: Color, new_skin: int) -> void:
 func _build() -> void:
 	skin = Cosmetics.wrap_skin(skin)
 	var suit := suit_color
-	var trim := suit.darkened(0.45)
-	var rubber := Color("#1d2228")
-	_hips = Node3D.new()
-	_hips.position.y = 0.92
-	add_child(_hips)
-	_part(_hips, Vector3(0, 0, 0), Vector3(0.42, 0.2, 0.26), suit)
-	_part(_hips, Vector3(0, 0.08, 0), Vector3(0.44, 0.05, 0.28), rubber)  # belt
-	_part(_hips, Vector3(0.18, 0.02, -0.12), Vector3(0.1, 0.12, 0.06), trim)  # pouch
-	_torso = Node3D.new()
-	_torso.position.y = 0.12
-	_hips.add_child(_torso)
-	_part(_torso, Vector3(0, 0.27, 0), Vector3(0.5, 0.48, 0.3), suit)
-	_head = Node3D.new()
-	_head.position.y = 0.6
-	_torso.add_child(_head)
-	for side in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.3, 0.46, 0)
-		_torso.add_child(arm)
-		_part(arm, Vector3(0, -0.14, 0), Vector3(0.14, 0.3, 0.15), suit)
-		var fore := Node3D.new()
-		fore.position = Vector3(0, -0.29, 0)
-		arm.add_child(fore)
-		_part(fore, Vector3(0, -0.13, 0), Vector3(0.12, 0.26, 0.13), suit)
-		_part(fore, Vector3(0, -0.29, 0), Vector3(0.13, 0.09, 0.13), rubber)  # glove
-		_arms.append(arm)
-		_forearms.append(fore)
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.12, -0.06, 0)
-		_hips.add_child(leg)
-		_part(leg, Vector3(0, -0.2, 0), Vector3(0.17, 0.4, 0.18), suit)
-		var shin := Node3D.new()
-		shin.position = Vector3(0, -0.4, 0)
-		leg.add_child(shin)
-		_part(shin, Vector3(0, -0.17, 0), Vector3(0.15, 0.34, 0.16), suit)
-		_part(shin, Vector3(0, -0.4, -0.04), Vector3(0.17, 0.12, 0.28), rubber)  # boot
-		_part(shin, Vector3(0, -0.24, 0), Vector3(0.16, 0.04, 0.17), trim)  # boot cuff tape
-		_legs.append(leg)
-		_shins.append(shin)
+	var seam := suit.darkened(.35)
+	_hips = _joint(self, Vector3(0, .90, 0))
+	_shell(_hips, Profile.CHAMFER, Vector3(0, .02, 0), Vector3(.437, .212, .294), seam)
+	_shell(_hips, Profile.CHAMFER, Vector3(0, .082, 0), Vector3(.447, .055, .311), RUBBER)
+	_part(_hips, Vector3(.022, .09, -.167), Vector3(.086, .049, .028), HARDWARE)
+	_torso = _joint(_hips, Vector3(0, .103, 0))
+	_shell(_torso, Profile.CLOTH, Vector3(0, .267, 0), Vector3(.529, .535, .353), suit)
+	_shell(_torso, Profile.CHAMFER, Vector3(0, .509, 0), Vector3(.303, .100, .292), seam)
+	_head = _joint(_torso, Vector3(0, .546, -.036))
+	_pack = _joint(_torso, Vector3(0, .43, .14))
+	_tag = _joint(_hips, Vector3(.174, .057, -.151))
+	_part(_tag, Vector3(.029, -.07, 0), Vector3(.051, .153, .017), seam).rotation.z = .35
+	for side: float in [-1.0, 1.0]:
+		_build_arm(side, suit, seam)
+		_build_leg(side, suit, seam)
 	match skin:
-		1: _dress_gas_mask(suit, trim, rubber)
-		2: _dress_firefighter(suit, trim, rubber)
-		3: _dress_biotech(suit, trim, rubber)
-		4: _dress_ion_rig(suit, trim, rubber)
-		_: _dress_standard(suit, trim, rubber)
-	# Only the local owner's own body sits on Layer 2 (culled by the local
-	# first-person camera). Remote players and lobby previews sit on Layer 1
-	# so every teammate is visible.
-	var render_layer := LAYER if (player and player.is_multiplayer_authority()) else 1
-	for mesh in _hips.find_children("*", "MeshInstance3D", true, false):
-		mesh.layers = render_layer
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		1: _dress_gas_mask(suit, seam)
+		2: _dress_firefighter(suit, seam)
+		3: _dress_biotech(suit, seam)
+		4: _dress_ion_rig(suit, seam)
+		_: _dress_standard(suit, seam)
+	var folded := WebMaterials.enabled()
+	var layer := LAYER if player and player.is_multiplayer_authority() else 1
+	for joint: Node3D in [_hips, _torso, _head, _pack, _tag] + _arms + _forearms + _legs + _shins + _boots:
+		CharacterMesh.bake(joint, not folded)
+		for mesh: MeshInstance3D in joint.find_children("Shell", "MeshInstance3D", false, false):
+			mesh.layers = layer
+	if not folded and DisplayServer.get_name() != "headless":
+		CharacterMesh.register_wet_shell.call_deferred(_torso)
 
 
-# ------------------------------------------------------------------ skins
-# Every skin hangs its parts off _torso, _head, the arms or the legs, so the
-# walk, aim, downed and Turned poses move them with the body.
-
-## The original hazmat suit: visor, respirator, backpack and air tank.
-func _dress_standard(suit: Color, trim: Color, rubber: Color) -> void:
-	_chest(suit)
-	_part(_torso, Vector3(0, 0.3, 0.2), Vector3(0.34, 0.42, 0.14), trim)  # backpack
-	_metal(_torso, Vector3(0, 0.3, 0.29), Vector3(0.16, 0.38, 0.12))  # tank
-	_part(_torso, Vector3(0.14, 0.52, -0.15), Vector3(0.07, 0.07, 0.07), Color("#ffe9a8"), true)  # shoulder lamp
-	_hood(suit)
-	_glass(_head, Vector3(0, 0.15, -0.15), Vector3(0.24, 0.16, 0.04))
-	_part(_head, Vector3(0, 0.03, -0.17), Vector3(0.14, 0.1, 0.06), rubber)  # respirator
-	for side in [-1.0, 1.0]:
-		_part(_head, Vector3(side * 0.1, 0.02, -0.2), Vector3(0.07, 0.07, 0.07), Color("#3d4650"))  # filters
+func _build_arm(side: float, suit: Color, seam: Color) -> void:
+	var arm := _joint(_torso, Vector3(side * .265, .455, .015))
+	_shell(arm, Profile.BONE, Vector3(side * .02, -.125, 0), Vector3(.195, .327, .209), suit)
+	_shell(arm, Profile.CHAMFER, Vector3(side * .053, -.055, -.009), Vector3(.139, .156, .182), suit.lightened(.11))
+	var fore := _joint(arm, Vector3(0, -.265, -.026))
+	_shell(fore, Profile.CLOTH, Vector3(0, -.106, 0), Vector3(.150, .246, .162), suit)
+	_shell(fore, Profile.CHAMFER, Vector3(0, -.206, 0), Vector3(.151, .054, .165), seam)
+	_shell(fore, Profile.CHAMFER, Vector3(0, -.265, 0), Vector3(.126, .122, .131), RUBBER)
+	_part(fore, Vector3(-side * .048, -.274, -.049), Vector3(.052, .082, .047), RUBBER.lightened(.15)).rotation.z = side * .23
+	_arms.append(arm)
+	_forearms.append(fore)
 
 
-## Rubber gas mask with twin eyepieces and one big snout canister, a
-## shoulder strap and a mask bag instead of the air tank.
-func _dress_gas_mask(suit: Color, trim: Color, rubber: Color) -> void:
-	_chest(suit)
-	var strap := _part(_torso, Vector3(0, 0.3, -0.18), Vector3(0.06, 0.62, 0.02), rubber)
-	strap.rotation.z = 0.75
-	_part(_hips, Vector3(-0.25, -0.02, 0.0), Vector3(0.08, 0.2, 0.22), trim)  # mask bag
-	_part(_torso, Vector3(0, 0.32, 0.18), Vector3(0.3, 0.3, 0.08), trim)  # small pack
-	_hood(suit)
-	_part(_head, Vector3(0, 0.12, -0.165), Vector3(0.28, 0.26, 0.03), rubber)  # face plate
-	for side in [-1.0, 1.0]:
-		_part(_head, Vector3(side * 0.07, 0.19, -0.18), Vector3(0.1, 0.1, 0.02), Color("#6b737c"))  # lens rim
-		_glass(_head, Vector3(side * 0.07, 0.19, -0.19), Vector3(0.07, 0.07, 0.02), Color("#ffb347"))
-		_part(_head, Vector3(side * 0.165, 0.14, 0), Vector3(0.02, 0.05, 0.3), rubber)  # head strap
-	_part(_head, Vector3(0, 0.03, -0.2), Vector3(0.1, 0.08, 0.06), rubber)  # snout
-	_metal(_head, Vector3(0, 0.0, -0.27), Vector3(0.13, 0.13, 0.1), Color("#5f6b52"))  # canister
-	_part(_head, Vector3(0, 0.0, -0.325), Vector3(0.09, 0.09, 0.02), Color("#2a2f26"))  # canister grille
+func _build_leg(side: float, suit: Color, seam: Color) -> void:
+	var leg := _joint(_hips, Vector3(side * .128, -.060, .005))
+	_shell(leg, Profile.CLOTH, Vector3(0, -.158, -.003), Vector3(.238, .425, .250), suit)
+	_shell(leg, Profile.CHAMFER, Vector3(0, -.295, -.097), Vector3(.147, .122, .067), seam).rotation.x = -.19
+	var shin := _joint(leg, Vector3(0, -.385, -.017))
+	_shell(shin, Profile.BONE, Vector3(0, -.125, 0), Vector3(.193, .318, .224), suit)
+	_shell(shin, Profile.CHAMFER, Vector3(0, -.230, -.002), Vector3(.174, .064, .20), TAPE.darkened(.24))
+	var boot := _joint(shin, Vector3(0, -.316, .017))
+	_shell(boot, Profile.CHAMFER, Vector3(0, -.038, -.067), Vector3(.190, .153, .325), RUBBER)
+	_shell(boot, Profile.CHAMFER, Vector3(0, -.108, -.066), Vector3(.189, .053, .331), Color("#424c54"), Grain.METAL)
+	_legs.append(leg)
+	_shins.append(shin)
+	_boots.append(boot)
 
 
-## Turnout coat with reflective bands, a broad-brimmed helmet with a crest
-## and badge, and a big breathing-air cylinder.
-func _dress_firefighter(suit: Color, _trim: Color, rubber: Color) -> void:
-	var band := Color("#e9f2c4")
-	_part(_torso, Vector3(0, 0.3, -0.16), Vector3(0.06, 0.4, 0.02), rubber)  # coat clasp line
-	for side in [-1.0, 1.0]:
-		_part(_torso, Vector3(side * 0.13, 0.3, -0.165), Vector3(0.05, 0.44, 0.02), Color("#3a3a3a"))  # harness
-	_part(_torso, Vector3(0, 0.1, 0), Vector3(0.52, 0.05, 0.32), band, true)  # waist band
-	_part(_torso, Vector3(0, 0.42, 0), Vector3(0.52, 0.04, 0.32), band, true)  # chest band
+func _dress_standard(suit: Color, seam: Color) -> void:
+	_chest(seam)
+	_harness(seam)
+	_pack_frame(Vector3(.37, .39, .131), seam)
+	_air_tank(Vector3(.015, -.132, .215), .208, .477, Color("#b9b6a0"), seam)
+	_part(_torso, Vector3(.186, .449, -.176), Vector3(.088, .072, .073), RUBBER)
+	_part(_torso, Vector3(.186, .449, -.223), Vector3(.054, .043, .015), Color("#fff4bd"), true)
+	_hood(suit, seam)
+	_visor(Vector3(0, .148, -.162), Vector3(.279, .174, .121), Color("#4b8290"))
+	_mask_seal()
+	for side: float in [-1.0, 1.0]:
+		_filter(side, Color("#657462"))
+
+
+func _dress_gas_mask(suit: Color, seam: Color) -> void:
+	_chest(seam)
+	_strap(Vector3(-.017, .28, -.184), Vector3(.067, .51, .026), -.70, RUBBER)
+	_shell(_hips, Profile.CLOTH, Vector3(-.26, .013, .072), Vector3(.215, .254, .242), seam)
+	_part(_hips, Vector3(-.26, .04, -.055), Vector3(.156, .032, .027), HARDWARE)
+	_pack_frame(Vector3(.30, .30, .116), seam)
+	_hood(suit, seam)
+	_shell(_head, Profile.HOOD, Vector3(0, .097, -.142), Vector3(.283, .278, .179), RUBBER, Grain.METAL)
+	for side: float in [-1.0, 1.0]:
+		var lens := Vector3(side * .073, .168, -.205)
+		_visor(lens, Vector3(.117, .105, .074), Color("#b48553"))
+		_part(_head, Vector3(side * .143, .12, -.030), Vector3(.027, .039, .239), RUBBER)
+	_can(_head, Vector3(.008, -.015, -.229), Vector3(.139, .13, .135), Color("#68765d")).rotation.x = PI * .5
+	_can(_head, Vector3(.008, -.015, -.302), Vector3(.104, .032, .104), RUBBER).rotation.x = PI * .5
+	_part(_head, Vector3(.008, -.015, -.324), Vector3(.052, .019, .012), HARDWARE)
+
+
+func _dress_firefighter(suit: Color, seam: Color) -> void:
+	_chest(seam)
+	_harness(seam)
+	for y: float in [.09, .37]:
+		var width := .49 if y < .2 else .526
+		_shell(_torso, Profile.CHAMFER, Vector3(0, y, 0), Vector3(width, .045, .366), TAPE)
 	for i in 2:
-		_part(_forearms[i], Vector3(0, -0.12, 0), Vector3(0.13, 0.04, 0.14), band, true)
-		_part(_shins[i], Vector3(0, -0.1, 0), Vector3(0.16, 0.04, 0.17), band, true)
-	_metal(_torso, Vector3(0, 0.28, 0.24), Vector3(0.2, 0.46, 0.18), Color("#d9dde0"))  # air cylinder
-	_part(_torso, Vector3(0, 0.05, 0.24), Vector3(0.22, 0.04, 0.2), rubber)  # cylinder strap
-	_hood(suit.darkened(0.1))
-	_glass(_head, Vector3(0, 0.12, -0.16), Vector3(0.26, 0.2, 0.03))  # face shield
-	var helmet := suit.lightened(0.08)
-	_part(_head, Vector3(0, 0.33, 0.0), Vector3(0.36, 0.12, 0.36), helmet)  # dome
-	_part(_head, Vector3(0, 0.27, 0.05), Vector3(0.46, 0.03, 0.52), helmet)  # brim, longer at the back
-	_part(_head, Vector3(0, 0.4, 0.0), Vector3(0.05, 0.05, 0.38), helmet.darkened(0.2))  # crest
-	_part(_head, Vector3(0, 0.34, -0.19), Vector3(0.1, 0.11, 0.02), Color("#d8b23a"))  # badge
-	_part(_head, Vector3(0, 0.31, 0.0), Vector3(0.37, 0.025, 0.37), band, true)  # helmet band
+		_shell(_forearms[i], Profile.CHAMFER, Vector3(0, -.133, 0), Vector3(.162, .041, .179), TAPE)
+		_shell(_shins[i], Profile.CHAMFER, Vector3(0, -.153, 0), Vector3(.193, .052, .217), TAPE)
+	_pack_frame(Vector3(.31, .35, .12), RUBBER)
+	_air_tank(Vector3(.01, -.119, .211), .237, .494, Color("#babec5"), seam)
+	_hood(suit.darkened(.19), seam)
+	_visor(Vector3(0, .124, -.155), Vector3(.294, .204, .113), Color("#6d8c94"))
+	_mask_seal()
+	_shell(_head, Profile.PLATE, Vector3(0, .267, .034), Vector3(.387, .222, .384), suit, Grain.METAL)
+	_shell(_head, Profile.CHAMFER, Vector3(0, .221, .052), Vector3(.469, .049, .498), seam, Grain.METAL).rotation.x = -.096
+	_shell(_head, Profile.CHAMFER, Vector3(0, .348, .019), Vector3(.057, .066, .291), suit.lightened(.19), Grain.METAL)
+	_shell(_head, Profile.PLATE, Vector3(0, .272, -.164), Vector3(.096, .107, .047), Color("#d5b55e"), Grain.METAL)
 
 
-## Lab field tech: twin sample tanks, a lit antenna, shoulder pads and a wrist computer.
-func _dress_biotech(suit: Color, trim: Color, rubber: Color) -> void:
-	_chest(suit)
-	for side in [-1.0, 1.0]:
-		_metal(_torso, Vector3(side * 0.09, 0.3, 0.25), Vector3(0.13, 0.44, 0.13), Color("#b8e0d0"))  # tank
-		_part(_torso, Vector3(side * 0.09, 0.54, 0.25), Vector3(0.07, 0.04, 0.07), rubber)  # valve
-	_part(_torso, Vector3(0, 0.3, 0.17), Vector3(0.36, 0.06, 0.04), Color("#3d4650"))  # frame
-	_part(_torso, Vector3(0, 0.08, 0.22), Vector3(0.36, 0.06, 0.14), Color("#3d4650"))
-	_part(_torso, Vector3(0, 0.3, 0.33), Vector3(0.05, 0.14, 0.02), Color("#7dff6a"), true)  # level gauge
-	_part(_torso, Vector3(-0.16, 0.82, 0.25), Vector3(0.02, 0.56, 0.02), Color("#2a2f36"))  # antenna
-	_part(_torso, Vector3(-0.16, 1.11, 0.25), Vector3(0.05, 0.05, 0.05), Color("#ff3a3a"), true)  # tip
-	for i in 2:
-		_part(_arms[i], Vector3(0, 0.0, 0), Vector3(0.19, 0.07, 0.2), trim)  # shoulder pad
-	_part(_forearms[0], Vector3(0, -0.17, -0.02), Vector3(0.14, 0.08, 0.12), Color("#2a2f36"))  # wrist computer
-	_part(_forearms[0], Vector3(-0.071, -0.17, -0.02), Vector3(0.01, 0.06, 0.09), Color("#7dff6a"), true)
-	_hood(suit)
-	_glass(_head, Vector3(0, 0.13, -0.155), Vector3(0.28, 0.22, 0.04), Color("#8fe8ff"))  # full visor
-	_part(_head, Vector3(0, 0.31, -0.08), Vector3(0.1, 0.05, 0.1), Color("#2a2f36"))  # head lamp
-	_part(_head, Vector3(0, 0.31, -0.135), Vector3(0.07, 0.035, 0.01), Color("#ffe9a8"), true)
+func _dress_biotech(suit: Color, seam: Color) -> void:
+	_chest(seam)
+	_harness(seam)
+	_pack_frame(Vector3(.38, .39, .124), RUBBER)
+	for side: float in [-1.0, 1.0]:
+		var color := Color("#83ae91") if side < 0 else Color("#bee1a9")
+		_air_tank(Vector3(side * .105, -.123, .206), .155, .425, color, seam)
+		_part(_pack, Vector3(side * .105, -.126, .283), Vector3(.037, .174, .018), Color("#7bdb95"), true)
+	_part(_pack, Vector3(-.154, .21, .186), Vector3(.031, .449, .035), HARDWARE).rotation.z = .17
+	_part(_pack, Vector3(-.192, .437, .186), Vector3(.043, .049, .044), Color("#ff9b66"), true)
+	_shell(_forearms[0], Profile.CHAMFER, Vector3(-.059, -.113, -.012), Vector3(.112, .121, .116), RUBBER, Grain.METAL)
+	_part(_forearms[0], Vector3(-.117, -.12, -.012), Vector3(.013, .073, .078), Color("#9ef4b1"), true)
+	_hood(suit, seam)
+	_visor(Vector3(0, .137, -.158), Vector3(.302, .221, .119), Color("#5a9297"))
+	_part(_head, Vector3(0, .268, -.103), Vector3(.102, .066, .112), RUBBER)
+	_part(_head, Vector3(0, .268, -.163), Vector3(.067, .038, .018), Color("#ffedab"), true)
 
 
-## Field "ion rig": a big boxy generator pack with vents and a glowing
-## charge gauge, shoulder straps, a hose to the hip and a headset.
-func _dress_ion_rig(suit: Color, _trim: Color, rubber: Color) -> void:
-	var pack := Color("#3a4048")
-	_part(_torso, Vector3(-0.1, 0.38, -0.18), Vector3(0.1, 0.06, 0.02), Color("#e8ecef"))  # name tape
-	for side in [-1.0, 1.0]:
-		_part(_torso, Vector3(side * 0.14, 0.32, -0.16), Vector3(0.06, 0.44, 0.02), rubber)  # strap
-	_part(_torso, Vector3(0, 0.3, 0.27), Vector3(0.44, 0.52, 0.24), pack)  # generator box
-	_metal(_torso, Vector3(0, 0.02, 0.27), Vector3(0.36, 0.1, 0.22), Color("#9aa3ab"))  # coil housing
+func _dress_ion_rig(suit: Color, seam: Color) -> void:
+	_chest(seam)
+	_harness(seam)
+	_pack_frame(Vector3(.408, .507, .231), Color("#4c5862"))
+	_shell(_pack, Profile.CHAMFER, Vector3(0, -.123, .253), Vector3(.37, .403, .081), RUBBER, Grain.METAL)
 	for i in 3:
-		_part(_torso, Vector3(-0.08, 0.42 - i * 0.07, 0.395), Vector3(0.2, 0.025, 0.01), Color("#ff8a2a"), true)  # vents
-	_part(_torso, Vector3(0.13, 0.3, 0.395), Vector3(0.07, 0.3, 0.01), Color("#2a2f36"))
-	_part(_torso, Vector3(0.13, 0.25, 0.4), Vector3(0.04, 0.18, 0.01), Color("#66dfda"), true)  # charge gauge
-	_part(_torso, Vector3(-0.18, 0.62, 0.32), Vector3(0.03, 0.12, 0.03), Color("#2a2f36"))  # stub antenna
-	# Hose from the pack's base round the right side.
-	_part(_torso, Vector3(0.24, 0.04, 0.18), Vector3(0.06, 0.06, 0.12), rubber)
-	_part(_torso, Vector3(0.28, 0.02, 0.04), Vector3(0.06, 0.06, 0.2), rubber)
-	_hood(suit)
-	_glass(_head, Vector3(0, 0.15, -0.15), Vector3(0.26, 0.12, 0.04))
-	_part(_head, Vector3(0.17, 0.14, 0), Vector3(0.04, 0.12, 0.12), Color("#2a2f36"))  # earpiece
-	var mic := _part(_head, Vector3(0.13, 0.04, -0.13), Vector3(0.02, 0.02, 0.16), Color("#2a2f36"))
-	mic.rotation.y = 0.5
-	_part(_head, Vector3(0, 0.31, 0), Vector3(0.3, 0.03, 0.06), Color("#2a2f36"))  # headband
+		_part(_pack, Vector3(-.055, -.052 - i * .064, .298), Vector3(.179, .026, .016), Color("#ffa050"), true)
+	_part(_pack, Vector3(.107, -.117, .301), Vector3(.042, .187, .02), Color("#6de5d5"), true)
+	_part(_pack, Vector3(.127, .199, .102), Vector3(.04, .164, .047), HARDWARE)
+	_hose(_pack, Vector3(.138, -.31, .14), Vector3(.240, -.363, .090))
+	_hose(_pack, Vector3(.240, -.363, .090), Vector3(.259, -.373, -.105))
+	_hood(suit, seam)
+	_visor(Vector3(0, .156, -.160), Vector3(.269, .153, .119), Color("#657e9b"))
+	_mask_seal()
+	_filter(-1, HARDWARE)
+	_shell(_head, Profile.CHAMFER, Vector3(.158, .133, .032), Vector3(.079, .128, .136), RUBBER, Grain.METAL)
+	_hose(_head, Vector3(.181, .082, -.003), Vector3(.107, .029, -.193))
 
 
-func _chest(suit: Color) -> void:
-	_part(_torso, Vector3(0, 0.3, -0.16), Vector3(0.36, 0.32, 0.03), suit.lightened(0.12))  # chest panel
-	_part(_torso, Vector3(-0.1, 0.38, -0.18), Vector3(0.1, 0.06, 0.02), Color("#e8ecef"))  # name tape
+func _chest(seam: Color) -> void:
+	_part(_torso, Vector3(0, .266, -.18), Vector3(.027, .354, .021), seam)
+	_part(_torso, Vector3(0, .404, -.197), Vector3(.028, .048, .016), HARDWARE)
+	_part(_torso, Vector3(-.103, .351, -.187), Vector3(.097, .046, .021), TAPE)
+	_part(_torso, Vector3(-.104, .357, -.199), Vector3(.066, .011, .008), Color("#6f775a"))
+	_part(_torso, Vector3(.133, .234, -.188), Vector3(.108, .095, .021), seam).rotation.z = -.095
 
 
-func _hood(color: Color) -> void:
-	_part(_head, Vector3(0, 0.14, 0), Vector3(0.32, 0.32, 0.32), color)
+func _harness(seam: Color) -> void:
+	for side: float in [-1.0, 1.0]:
+		_strap(Vector3(side * .173, .329, -.17), Vector3(.049, .326, .038), -side * .14, RUBBER)
+		_part(_torso, Vector3(side * .165, .269, -.196), Vector3(.059, .045, .021), seam.lightened(.22))
 
 
-func _glass(parent: Node3D, at: Vector3, size: Vector3, color := Color("#2fb7c4")) -> MeshInstance3D:
-	var glass := _part(parent, at, size, color)
-	glass.material_override = _mat(color, 0.5, true)
-	return glass
+func _strap(at: Vector3, size: Vector3, angle: float, color: Color) -> void:
+	_part(_torso, at, size, color).rotation.z = angle
 
 
-func _metal(parent: Node3D, at: Vector3, size: Vector3, color := Color("#c9d1d6")) -> MeshInstance3D:
-	var mesh := _part(parent, at, size, color)
-	mesh.material_override = _mat(color, 0.6)
-	return mesh
+func _pack_frame(size: Vector3, color: Color) -> void:
+	_shell(_pack, Profile.CLOTH, Vector3(0, -.139, .059), size, color, Grain.METAL)
+	_part(_pack, Vector3(0, -.297, .117), Vector3(size.x * .86, .051, .107), RUBBER)
+
+
+func _air_tank(at: Vector3, width: float, height: float, paint: Color, strap: Color) -> void:
+	_can(_pack, at, Vector3(width, height * .86, width), paint)
+	_shell(_pack, Profile.SAC, at + Vector3(0, height * .40, 0), Vector3(width, height * .27, width), paint, Grain.METAL)
+	_can(_pack, at + Vector3(0, height * .54, 0), Vector3(width * .47, .071, width * .47), RUBBER)
+	_can(_pack, at + Vector3(0, -.066, 0), Vector3(width * 1.07, .058, width * 1.07), strap)
+	_part(_pack, at + Vector3(-width * .14, .057, width * .478), Vector3(width * .42, .099, .017), TAPE)
+
+
+func _hood(suit: Color, seam: Color) -> void:
+	_shell(_head, Profile.HOOD, Vector3(0, .118, .028), Vector3(.321, .334, .334), suit)
+	_shell(_head, Profile.CHAMFER, Vector3(0, -.027, .02), Vector3(.273, .069, .268), seam)
+	_shell(_head, Profile.CHAMFER, Vector3(0, .180, .117), Vector3(.069, .174, .111), suit.lightened(.13))
+
+
+func _visor(at: Vector3, size: Vector3, tint: Color) -> void:
+	_shell(_head, Profile.CHAMFER, at, size, RUBBER, Grain.METAL)
+	var lens := _shell(_head, Profile.CHAMFER, at + Vector3(0, .007, -size.z * .37), size * Vector3(.84, .72, .43), tint, Grain.SLICK)
+	lens.rotation.x = -.10
+	_part(_head, at + Vector3(-size.x * .116, size.y * .203, -size.z * .609),
+		Vector3(size.x * .49, size.y * .154, .017), tint.lightened(.53)).rotation.z = .23
+	_part(_head, at + Vector3(size.x * .236, -size.y * .145, -size.z * .573),
+		Vector3(size.x * .166, size.y * .085, .013), tint.lightened(.30)).rotation.z = .23
+
+
+func _mask_seal() -> void:
+	_shell(_head, Profile.PLATE, Vector3(0, .017, -.151), Vector3(.208, .167, .167), RUBBER, Grain.METAL)
+	_part(_head, Vector3(0, .002, -.224), Vector3(.105, .042, .024), HARDWARE)
+
+
+func _filter(side: float, color: Color) -> void:
+	var filter := _can(_head, Vector3(side * .102, .019, -.204), Vector3(.107, .103, .112), color)
+	filter.rotation = Vector3(PI * .5, side * .26, .15 * side)
+	var ring := _can(_head, Vector3(side * .118, .019, -.260), Vector3(.104, .025, .104), RUBBER)
+	ring.rotation = filter.rotation
+	_part(_head, Vector3(side * .119, .019, -.272), Vector3(.056, .018, .015), HARDWARE)
+
+
+func _hose(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var end := to - from
+	var hose := _can(parent, (from + to) * .5, Vector3(.043, end.length() + .030, .043), RUBBER)
+	hose.basis = Basis(Quaternion(Vector3.UP, end.normalized())) * hose.basis
 
 
 func _process(delta: float) -> void:
 	if _hips == null:
 		return
-	# No Player parent (the lobby preview): idle, standing, aiming level.
 	var state := str(player.get("state")) if player else "ok"
-	var vel := player.velocity if player else Vector3.ZERO
-	var speed := Vector2(vel.x, vel.z).length()
-	_speed_smooth = lerpf(_speed_smooth, speed, 1.0 - exp(-10.0 * delta))
-	var sprinting: bool = _speed_smooth > 6.5
-	_clock += delta * (2.0 + _speed_smooth * 1.6)
-	_down_blend = move_toward(_down_blend, 1.0 if state == "downed" else 0.0, delta * 3.0)
-	var stride := clampf(_speed_smooth / 5.0, 0.0, 1.3)
-	# Local move direction, so strafing and backpedalling read correctly.
-	var local_vel := player.global_basis.inverse() * vel if player else Vector3.ZERO
-	var backwards := -1.0 if local_vel.z > 0.4 else 1.0
+	var velocity := player.velocity if player else Vector3.ZERO
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var local_velocity := player.global_basis.inverse() * velocity if player else Vector3.ZERO
+	var backstep := -1.0 if local_velocity.z > .45 else 1.0
+	var crouching := player != null and bool(player.get("is_crouching")) and state == "ok"
+	var smoothing := 1.0 - exp(-11.0 * delta)
+	_speed_smooth = lerpf(_speed_smooth, planar_speed, smoothing)
+	_sprint_blend = lerpf(_sprint_blend, smoothstep(5.8, 7.5, _speed_smooth), smoothing)
+	_crouch_blend = lerpf(_crouch_blend, float(crouching), smoothing)
+	_down_blend = move_toward(_down_blend, float(state == "downed"), delta * 3.0)
+	_clock += delta * 2.6
+	_stride_phase += delta * (2.0 + _speed_smooth * 1.60)
+	var stride := clampf(_speed_smooth / 5.3, 0.0, 1.22)
+	var strafe := clampf(local_velocity.x / 5.0, -1.0, 1.0)
+	var sway := sin(_stride_phase) * stride
+	var bob := absf(sway) * .042
+	var breath := sin(_clock) * .021
+	var head_node := player.get_node_or_null("Head") as Node3D if player else null
+	var pitch := head_node.rotation.x if head_node else 0.0
+	var aim := pitch * (1.0 - _sprint_blend * .67)
+	_hips.position = Vector3(sway * .018, .90 + bob - _crouch_blend * .37 - _down_blend * .71, _crouch_blend * .12)
+	_hips.rotation = Vector3(0.0, sway * .055, sway * .042 + strafe * -.10)
+	_torso.rotation = Vector3(aim * .26 - .08 - .25 * _sprint_blend - .42 * _crouch_blend + breath,
+		-sway * .11 - .08, .016 - sway * .067)
+	_head.rotation = Vector3(aim * .71 + .11 * _sprint_blend + .29 * _crouch_blend - breath, sway * .052 + .08, sway * .058)
+	var crouch := _crouch_blend * (1.0 - .28 * stride)
 	for i in 2:
-		var phase := PI * i
-		var swing := sin(_clock + phase) * 0.7 * stride * backwards
-		_legs[i].rotation.x = swing
-		_shins[i].rotation.x = -maxf(0.0, -sin(_clock + phase)) * 1.1 * stride - 0.05
-	var bob := absf(sin(_clock)) * 0.05 * stride
-	var breathe := sin(Time.get_ticks_msec() * 0.002) * 0.012
-	_hips.position.y = 0.92 + bob - _down_blend * 0.62
-	# Aim: the torso and arms follow the head's pitch; sprinting lowers the gun.
-	var pitch := 0.0
-	var head_node := (player.get_node_or_null("Head") as Node3D) if player else null
-	if head_node:
-		pitch = head_node.rotation.x
-	_torso.rotation.x = -pitch * 0.35 + (0.25 if sprinting else 0.06) + breathe
-	_head.rotation.x = -pitch * 0.55
-	var aim_lift := -pitch * 0.65
-	if sprinting:
-		# Gun at port arms, arms pumping a little.
-		_arms[0].rotation = Vector3(0.6 + sin(_clock) * 0.25, 0, 0.2)
-		_arms[1].rotation = Vector3(0.9 - sin(_clock) * 0.25, 0, -0.25)
-		_forearms[0].rotation.x = 1.2
-		_forearms[1].rotation.x = 1.1
-	else:
-		# Shouldered: both arms forward toward the gun.
-		_arms[0].rotation = Vector3(1.25 + aim_lift, 0.15, 0.25)
-		_arms[1].rotation = Vector3(1.35 + aim_lift, -0.3, -0.35)
-		_forearms[0].rotation.x = 0.55
-		_forearms[1].rotation.x = 0.25
+		var side := float(i * 2 - 1)
+		var phase := _stride_phase + float(i) * PI
+		var step := sin(phase) * stride
+		var shin := -maxf(0, -sin(phase - .16)) * .95 * stride - crouch * 1.27 - .05
+		_legs[i].rotation = Vector3(step * .64 * backstep + crouch * .86, strafe * -.19, side * .035 + strafe * -.12)
+		_shins[i].rotation.x = shin
+		_boots[i].rotation.x = -(shin + _legs[i].rotation.x) * .60
+		_arms[i].rotation = Vector3(lerpf(1.23, .54 + step * .39, _sprint_blend) + aim * .52 + .26 * crouch,
+			-side * .21 - .09, -side * lerpf(.28, .20, _sprint_blend))
+		_forearms[i].rotation.x = lerpf(.42 + side * -.16, 1.12, _sprint_blend)
+	_pack.rotation.x = (absf(sin(_stride_phase - .53)) - .45) * stride * .11 + breath * .7
+	_tag.rotation = Vector3(-.11 - .37 * _sprint_blend + sway * .22, sway * .2, sin(_stride_phase - .3) * stride * .28)
+	if player == null:
+		_arms[0].rotation = Vector3(.22 + breath, .12, .20)
+		_arms[1].rotation = Vector3(.06 - breath, -.08, -.21)
+		_forearms[0].rotation.x = .24
+		_forearms[1].rotation.x = .33
 	_set_turned(state == "turned")
 	if state == "turned":
-		# Zombie lurch: arms out, head lolled, torso hunched.
-		_arms[0].rotation = Vector3(1.4 + sin(_clock) * 0.15, 0, 0.1)
-		_arms[1].rotation = Vector3(1.4 - sin(_clock) * 0.15, 0, -0.1)
-		_forearms[0].rotation.x = 0.2
-		_forearms[1].rotation.x = 0.3
-		_torso.rotation.x = 0.35
-		_head.rotation = Vector3(0.3, 0, 0.35)
-	# Downed: roll onto the side, one arm reaching out, slow crawl.
-	rotation.z = lerpf(0.0, 1.35, _down_blend)
-	if _down_blend > 0.01:
-		var crawl := sin(Time.get_ticks_msec() * 0.003)
-		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(2.6 + crawl * 0.3, 0, -0.2), _down_blend)
-		_legs[0].rotation.x = lerpf(_legs[0].rotation.x, 0.3 + crawl * 0.2, _down_blend)
-	# Sample the glove after animating the body. The mount survives suit rebuilds.
-	weapon_mount.global_position = _forearms[1].to_global(Vector3(0, -0.29, 0))
-	var aim := Vector3(0.3, 0.6, 0.2) if sprinting else Vector3(aim_lift * 0.9, 0, 0)
-	weapon_mount.global_basis = _torso.global_basis * Basis.from_euler(aim)
+		_pose_turned(sway)
+	if _down_blend > .001:
+		_pose_downed()
+	# Sample the glove afterwards so rebuilding a suit cannot detach the weapon.
+	weapon_mount.global_position = _forearms[1].to_global(Vector3(0, -.29, 0))
+	var port_arms := Vector3(-.24, .29, .29)
+	weapon_mount.global_basis = _torso.global_basis * Basis.from_euler(Vector3(aim * .74, .08, 0).lerp(port_arms, _sprint_blend))
 	weapon_mount.visible = state == "ok"
 
 
-var _turned_shown := false
-static var _turned_overlay: StandardMaterial3D
+func _pose_turned(sway: float) -> void:
+	_torso.rotation.x = -.30 + sway * .19
+	_head.rotation = Vector3(.17, .12, -.26 + sway * .14)
+	_arms[0].rotation = Vector3(1.27 + sway * .23, 0, .12)
+	_arms[1].rotation = Vector3(.90 - sway * .36, .12, -.14)
+	_forearms[0].rotation.x = .22
+	_forearms[1].rotation.x = .33
+
+
+func _pose_downed() -> void:
+	var reach := sin(_clock * 1.35)
+	_hips.rotation = _hips.rotation.lerp(Vector3(.04, .03, 1.31), _down_blend)
+	_torso.rotation = _torso.rotation.lerp(Vector3(-.42, .03, .10), _down_blend)
+	_head.rotation = _head.rotation.lerp(Vector3(.26, -.15, -.33), _down_blend)
+	_arms[0].rotation = _arms[0].rotation.lerp(Vector3(2.18 + reach * .19, .17, .08), _down_blend)
+	_arms[1].rotation = _arms[1].rotation.lerp(Vector3(1.25 - reach * .27, -.29, -.25), _down_blend)
+	_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x, .93, _down_blend)
+	_legs[0].rotation.x = lerpf(_legs[0].rotation.x, .47 - reach * .08, _down_blend)
+	_shins[0].rotation.x = lerpf(_shins[0].rotation.x, -.64, _down_blend)
+	_legs[1].rotation.x = lerpf(_legs[1].rotation.x, -.22, _down_blend)
 
 
 func _set_turned(value: bool) -> void:
@@ -316,32 +377,51 @@ func _set_turned(value: bool) -> void:
 		_turned_overlay = StandardMaterial3D.new()
 		_turned_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_turned_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_turned_overlay.albedo_color = Color(0.55, 0.9, 0.3, 0.55)
-	for mesh in _hips.find_children("*", "MeshInstance3D", true, false):
+		_turned_overlay.albedo_color = Color(.55, .9, .3, .55)
+	for mesh: MeshInstance3D in _hips.find_children("*", "MeshInstance3D", true, false):
 		mesh.material_overlay = _turned_overlay if value else null
 
 
+func _joint(parent: Node3D, at: Vector3) -> Node3D:
+	var joint := Node3D.new()
+	joint.position = at
+	parent.add_child(joint)
+	return joint
+
+
+func _shell(parent: Node3D, profile: CharacterMesh.Profile, at: Vector3, size: Vector3, color: Color, grain := Grain.FABRIC) -> MeshInstance3D:
+	return _shape(parent, CharacterMesh.hull(profile), at, size, color, grain)
+
+
 func _part(parent: Node3D, at: Vector3, size: Vector3, color: Color, glow := false) -> MeshInstance3D:
+	if _unit_box == null:
+		_unit_box = BoxMesh.new()
+	return _shape(parent, _unit_box, at, size, color, Grain.FABRIC, glow)
+
+
+func _can(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	if _can_mesh == null:
+		_can_mesh = CylinderMesh.new()
+		_can_mesh.top_radius = .5
+		_can_mesh.bottom_radius = .5
+		_can_mesh.height = 1.0
+		_can_mesh.radial_segments = 8
+		_can_mesh.rings = 0
+	return _shape(parent, _can_mesh, at, size, color, Grain.METAL)
+
+
+func _shape(parent: Node3D, shape: Mesh, at: Vector3, size: Vector3, color: Color, grain: CharacterMesh.Grain, glow := false) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
+	mesh.mesh = shape
 	mesh.position = at
-	mesh.material_override = _mat(color, 0.0, glow)
-	parent.add_child(mesh)
-	return mesh
-
-
-func _mat(color: Color, metal := 0.0, glow := false) -> StandardMaterial3D:
-	var key := "%s|%s|%s" % [color.to_html(), metal, glow]
-	if not _materials.has(key):
+	mesh.scale = size
+	var key := Vector2i(color.to_rgba32(), int(glow))
+	if not _colors.has(key):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = color
-		material.metallic = metal
-		material.roughness = 0.4 if metal > 0.0 else 0.75
-		if glow:
-			material.emission_enabled = true
-			material.emission = color
-			material.emission_energy_multiplier = 1.2
-		_materials[key] = material
-	return _materials[key]
+		material.emission_enabled = glow
+		_colors[key] = material
+	mesh.material_override = _colors[key]
+	mesh.set_meta(&"grain", grain)
+	parent.add_child(mesh)
+	return mesh
