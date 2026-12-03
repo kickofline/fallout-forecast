@@ -27,6 +27,11 @@ const IMPACT_COLOR := Color(0.7, 1.0, 0.55, 0.6)
 
 static var _segment_mesh: BoxMesh
 static var _ring_mesh: TorusMesh
+static var _core_mat: StandardMaterial3D
+static var _sheath_mat: StandardMaterial3D
+
+var _strike_light: OmniLight3D
+var _strike_light_tween: Tween
 
 
 func _ready() -> void:
@@ -41,6 +46,34 @@ func _ready() -> void:
 		_ring_mesh.outer_radius = 1.0
 		_ring_mesh.rings = 28
 		_ring_mesh.ring_segments = 4
+	if not Net.dedicated and DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
+		# Single pooled strike ground light — avoids dynamic light creation per strike.
+		_strike_light = OmniLight3D.new()
+		_strike_light.name = "StrikeLight"
+		_strike_light.light_color = Color(0.76, 0.94, 1.0)
+		_strike_light.light_energy = 0.0
+		_strike_light.omni_range = 24.0
+		_strike_light.omni_attenuation = 1.25
+		_strike_light.light_volumetric_fog_energy = 3.2
+		_strike_light.shadow_enabled = false
+		_strike_light.visible = false
+		add_child(_strike_light)
+		if _core_mat == null:
+			_core_mat = StandardMaterial3D.new()
+			_core_mat.albedo_color = CORE_COLOR
+			_core_mat.emission_enabled = true
+			_core_mat.emission = Color(0.86, 0.98, 1.0)
+			_core_mat.emission_energy_multiplier = 4.2
+			_core_mat.disable_fog = true
+			_core_mat.roughness = 1.0
+		if _sheath_mat == null:
+			_sheath_mat = StandardMaterial3D.new()
+			_sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_sheath_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_sheath_mat.albedo_color = Color(0.42, 0.88, 1.0, 0.42)
+			_sheath_mat.disable_fog = true
+			_sheath_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
 
 func _exit_tree() -> void:
@@ -55,9 +88,7 @@ func _on_lightning_struck(position: Vector3, strike_seed: int) -> void:
 		return
 	Perf.mark("lightning strike")
 	Juice.shake(0.45, position)
-	var fx := get_parent()
-	if fx and "flash" in fx:
-		fx.flash = maxf(fx.flash, Settings.flash_scale())
+	_notify_weather_flash(position, Settings.flash_scale())
 	flashed.emit(position)
 
 	var rng := RandomNumberGenerator.new()
@@ -77,15 +108,23 @@ func _on_ambient_lightning_struck(position: Vector3, strike_seed: int) -> void:
 		return
 	Perf.mark("ambient lightning strike")
 	Juice.shake(0.22, position)
-	var fx := get_parent()
-	if fx and "flash" in fx:
-		fx.flash = maxf(fx.flash, 0.65 * Settings.flash_scale())
+	_notify_weather_flash(position, 0.72 * Settings.flash_scale())
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = strike_seed
 	_spawn_bolt(position, rng)
 	_spawn_impact(position, false)
 	_schedule_thunder(position, rng, -3.0)
+
+
+func _notify_weather_flash(position: Vector3, strength: float) -> void:
+	var fx := get_parent()
+	if fx == null:
+		return
+	if fx.has_method("trigger_lightning"):
+		fx.trigger_lightning(position, strength)
+	elif "flash" in fx:
+		fx.flash = maxf(fx.flash, strength)
 
 
 func _schedule_thunder(position: Vector3, rng: RandomNumberGenerator, volume_offset_db: float = 0.0) -> void:
@@ -149,10 +188,14 @@ func _fade_pieces(value: float, pieces: Array) -> void:
 			(piece as GeometryInstance3D).transparency = value
 
 
-## One channel piece: a bright core with a faint wider sheath around it.
+## One channel piece: a bright HDR core with a wider electric sheath around it.
 func _add_channel(parent: Node3D, from: Vector3, to: Vector3, width: float) -> void:
-	_add_segment(parent, from, to, width, ShotFX._unshaded(CORE_COLOR))
-	_add_segment(parent, from, to, width * 3.2, ShotFX._unshaded(SHEATH_COLOR))
+	if _core_mat and _sheath_mat:
+		_add_segment(parent, from, to, width, _core_mat)
+		_add_segment(parent, from, to, width * 3.4, _sheath_mat)
+	else:
+		_add_segment(parent, from, to, width, ShotFX._unshaded(CORE_COLOR))
+		_add_segment(parent, from, to, width * 3.2, ShotFX._unshaded(SHEATH_COLOR))
 
 
 func _add_segment(parent: Node3D, from: Vector3, to: Vector3, width: float, material: Material) -> void:
@@ -193,17 +236,15 @@ func _spawn_impact(at: Vector3, show_ring: bool = true) -> void:
 		tween.chain().tween_callback(ring.queue_free)
 	ShotFX.sparks(world, at + Vector3.UP * 0.2, Vector3.UP, 14 if show_ring else 8)
 	ShotFX.puff(world, at + Vector3.UP * 0.25, Color(CORE_COLOR, 0.7), 0.7 if show_ring else 0.45, 0.25)
-	if OS.has_feature("web"):
+	if OS.has_feature("web") or _strike_light == null:
 		return
-	var light := OmniLight3D.new()
-	light.light_color = Color(0.78, 0.92, 1.0)
-	light.light_energy = (7.0 if show_ring else 4.5) * Settings.flash_scale()
-	light.omni_range = 18.0 if show_ring else 14.0
-	light.omni_attenuation = 1.4
-	light.shadow_enabled = false
-	add_child(light)
-	light.global_position = at + Vector3.UP * 2.5
-	var fade := light.create_tween()
-	fade.tween_interval(0.05)
-	fade.tween_property(light, "light_energy", 0.0, 0.4).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	fade.tween_callback(light.queue_free)
+	if _strike_light_tween and _strike_light_tween.is_valid():
+		_strike_light_tween.kill()
+	_strike_light.visible = true
+	_strike_light.omni_range = 24.0 if show_ring else 18.0
+	_strike_light.light_energy = (10.5 if show_ring else 6.8) * Settings.flash_scale()
+	_strike_light.global_position = at + Vector3.UP * 3.0
+	_strike_light_tween = create_tween()
+	_strike_light_tween.tween_interval(0.055)
+	_strike_light_tween.tween_property(_strike_light, "light_energy", 0.0, 0.42).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_strike_light_tween.tween_callback(_strike_light.hide)

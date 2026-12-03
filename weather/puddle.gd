@@ -25,9 +25,13 @@ var _collision := CollisionShape3D.new()
 var _mesh := MeshInstance3D.new()
 var _hazard_rim: MeshInstance3D
 var _material := StandardMaterial3D.new()
+var _shader_material: ShaderMaterial
+var _use_shader := false
 var _draw_water := false
 static var _marked_first_wet := false
 static var _hazard_mesh: TorusMesh
+static var _quad_mesh: QuadMesh
+const PUDDLE_SHADER := preload("res://weather/puddle.gdshader")
 
 
 func _ready() -> void:
@@ -44,38 +48,56 @@ func _ready() -> void:
 		_mesh.free()
 		_apply()
 		return
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.01
-	disc.radial_segments = 20
-	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# Reads as a sheet of toxic water against wet asphalt: green, glossy, sky-lit.
-	_material.roughness = 0.02
-	_material.metallic = 0.3
-	_material.metallic_specular = 1.0
-	_material.albedo_color = color
-	disc.material = _material
-	_mesh.mesh = disc
-	_mesh.position.y = 0.075
-	add_child(_mesh)
-	if _hazard_mesh == null:
-		var edge := StandardMaterial3D.new()
-		edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		edge.albedo_color = Color(0.72, 1.0, 0.34, 0.58)
-		_hazard_mesh = TorusMesh.new()
-		_hazard_mesh.inner_radius = 0.955
-		_hazard_mesh.outer_radius = 1.0
-		_hazard_mesh.rings = 24
-		_hazard_mesh.ring_segments = 4
-		_hazard_mesh.material = edge
-	_hazard_rim = MeshInstance3D.new()
-	_hazard_rim.mesh = _hazard_mesh
-	_hazard_rim.position.y = 0.008
-	_hazard_rim.scale.y = 0.1
-	_hazard_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh.add_child(_hazard_rim)
+	_use_shader = not OS.has_feature("web")
+	if _use_shader:
+		if _quad_mesh == null:
+			_quad_mesh = QuadMesh.new()
+			_quad_mesh.size = Vector2(2.2, 2.2)
+			_quad_mesh.orientation = PlaneMesh.FACE_Y
+		_shader_material = ShaderMaterial.new()
+		_shader_material.shader = PUDDLE_SHADER
+		var seed_val := fmod(absf(global_position.x * 0.37 + global_position.z * 0.71 + 1.3), 100.0)
+		_shader_material.set_shader_parameter("puddle_seed", seed_val)
+		_shader_material.set_shader_parameter("water_color", color)
+		_shader_material.set_shader_parameter("rim_color", Color(0.72, 1.0, 0.34, 0.88))
+		_mesh.mesh = _quad_mesh
+		_mesh.material_override = _shader_material
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh.position.y = 0.075
+		add_child(_mesh)
+	else:
+		var disc := CylinderMesh.new()
+		disc.top_radius = 1.0
+		disc.bottom_radius = 1.0
+		disc.height = 0.01
+		disc.radial_segments = 20
+		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		# Reads as a sheet of toxic water against wet asphalt: green, glossy, sky-lit.
+		_material.roughness = 0.02
+		_material.metallic = 0.3
+		_material.metallic_specular = 1.0
+		_material.albedo_color = color
+		disc.material = _material
+		_mesh.mesh = disc
+		_mesh.position.y = 0.075
+		add_child(_mesh)
+		if _hazard_mesh == null:
+			var edge := StandardMaterial3D.new()
+			edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			edge.albedo_color = Color(0.72, 1.0, 0.34, 0.58)
+			_hazard_mesh = TorusMesh.new()
+			_hazard_mesh.inner_radius = 0.955
+			_hazard_mesh.outer_radius = 1.0
+			_hazard_mesh.rings = 24
+			_hazard_mesh.ring_segments = 4
+			_hazard_mesh.material = edge
+		_hazard_rim = MeshInstance3D.new()
+		_hazard_rim.mesh = _hazard_mesh
+		_hazard_rim.position.y = 0.008
+		_hazard_rim.scale.y = 0.1
+		_hazard_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh.add_child(_hazard_rim)
 	_apply()
 	_settle_water.call_deferred()
 
@@ -116,13 +138,33 @@ func _physics_process(delta: float) -> void:
 	_apply()
 	if not _draw_water:
 		return
-	var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
+	var acid := clampf((intensity - 0.7) / 0.3, 0.0, 1.0)
+	var undertow := 0.0
 	if GameManager.has_mutation("undertow"):
-		var pulse := 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
-		base = base.lerp(Color(0.22, 0.82, 0.9, 0.88), pulse)
-	_material.albedo_color = base
-	if raining and growth > 0.3 and randf() < intensity * (0.35 if OS.has_feature("web") else 0.8):
-		_ripple()
+		undertow = 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
+	if _use_shader:
+		var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
+		_shader_material.set_shader_parameter("water_color", base)
+		_shader_material.set_shader_parameter("rain_intensity", intensity if raining else 0.0)
+		_shader_material.set_shader_parameter("acid_amount", acid if raining else 0.0)
+		_shader_material.set_shader_parameter("is_raining", 1.0 if raining else 0.0)
+		_shader_material.set_shader_parameter("undertow_mix", undertow)
+	else:
+		var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
+		if undertow > 0.0:
+			base = base.lerp(Color(0.22, 0.82, 0.9, 0.88), undertow)
+		_material.albedo_color = base
+		if raining and growth > 0.3 and randf() < intensity * 0.35:
+			_ripple()
+
+
+## Called by WeatherFX on desktop so puddles reflect the live sky tint, moon and lightning flashes.
+func update_atmosphere(sky_reflect: Color, moon_dir: Vector3, lightning_flash: float) -> void:
+	if not _use_shader or _shader_material == null:
+		return
+	_shader_material.set_shader_parameter("sky_reflect_color", sky_reflect)
+	_shader_material.set_shader_parameter("moon_dir", moon_dir)
+	_shader_material.set_shader_parameter("lightning_flash", lightning_flash)
 
 
 static var _ripple_mesh: TorusMesh
@@ -190,7 +232,10 @@ func _apply() -> void:
 			_marked_first_wet = true
 			Perf.mark("first puddle visible")
 		_mesh.visible = wet
-		_hazard_rim.visible = wet and WeatherManager.is_raining()
+		if _hazard_rim:
+			_hazard_rim.visible = wet and WeatherManager.is_raining()
+		if _use_shader and _shader_material:
+			_shader_material.set_shader_parameter("is_raining", 1.0 if WeatherManager.is_raining() else 0.0)
 		if wet:
 			_mesh.scale = Vector3(r, 1.0, r)
 
