@@ -17,13 +17,22 @@ var sign_mount: Vector3
 func shop_base(material: String, trim: String) -> void:
 	shell(material)
 	box(INK, 0, size.y - 0.035, 0, size.x - 0.04, 0.09, size.z - 0.04)
+	# Parapet coping cap around the roof perimeter for crisp twilight silhouettes.
+	box(trim, 0, size.y + 0.06, -size.z * 0.5 + 0.14, size.x + 0.12, 0.14, 0.28)
+	for side_x in [-1.0, 1.0]:
+		box(trim, side_x * (size.x * 0.5 - 0.10), size.y + 0.06, 0, 0.22, 0.14, size.z + 0.08)
 	wall(PI)
 	door(-2.6, INK, trim, false)
+	porch_lantern(-1.72, 2.38, 0.16)
 	window(1.6, 2.2, 2.45, 1.15, 3, trim, NIGHT)
+	window_blinds(1.6, 2.2, 2.45, 1.15, CHROME, 0.45)
 	for i in 7:
 		box(CHROME, -0.6, 0.5 + i * 0.78, 0.22, 0.53, 0.055, 0.06)
 	for x in [-0.88, -0.32]:
 		box(CHROME, x, size.y / 2, 0.19, 0.07, size.y, 0.09)
+	# Rear downspout & splash block.
+	box(INK, 4.45, size.y * 0.5, 0.12, 0.11, size.y - 0.15, 0.11)
+	box(INK, 4.45, 0.16, 0.22, 0.13, 0.12, 0.28)
 	wall(0)
 
 
@@ -51,6 +60,15 @@ func video_vault() -> void:
 		box(ROSE, x, 2.17, 0.08, 0.28, 4.3, 0.2)
 	door(0, "543652", GOLD)
 	walk(0, 1.65)
+	porch_lantern(-0.98, 2.38, 0.18)
+	porch_lantern(0.98, 2.38, 0.18)
+	# Glowing VHS drop-slot & neon accent bar under the marquee.
+	neon_bar(0, 3.88, 0.14, 8.6, "ff659b", 1.55)
+	box(INK, -1.06, 1.24, 0.14, 0.52, 0.42, 0.18)
+	box("66dfda/lit/1.2", -1.06, 1.32, 0.24, 0.34, 0.07, 0.02)
+	# CRT television in a side display alcove playing the storm broadcast.
+	box(INK, 1.08, 1.48, 0.10, 0.84, 0.88, 0.16)
+	crt_tv(1.08, 1.50, 0.20, 0.88, "5ce3e8")
 	for x in [-2.55, 2.55]:
 		box(GOLD, x, 1.63, 0.1, 2.03, 2.44, 0.2)
 		box(INK, x, 1.63, 0.22, 1.85, 2.26, 0.055)
@@ -79,6 +97,8 @@ func video_vault() -> void:
 		disc("523f5e/stucco", sin(angle) * 0.66, 3.1 + cos(angle) * 0.66, 0.032, 0.27)
 	disc("523f5e/stucco", 0, 3.1, 0.033, 0.12)
 	rooftop_unit(-2.6, -1.3)
+	roof_vent(2.4, -1.5, 0.22, 0.55)
+	roof_antenna(3.4, size.y, -2.1, 2.2)
 
 
 func arcade() -> void:
@@ -87,11 +107,12 @@ func arcade() -> void:
 	for x in [-4.38, 4.38]:
 		box("245355", x, 4.77, -0.12, 0.81, 2.35, 0.58)
 		for j in 3:
-			box("71f1ce/lit", x, 5.03 + j * 0.24, 0.19, 0.58, 0.085, 0.07)
+			box("71f1ce/lit/1.4", x, 5.03 + j * 0.24, 0.19, 0.58, 0.085, 0.07)
 	for j in 2:
 		for i in 25:
 			var key := CREAM if (i + j) % 2 == 0 else INK
 			box(key, -4.8 + 0.4 * i, 2.83 + j * 0.21, 0.07, 0.4, 0.21, 0.12)
+	neon_bar(0, 3.85, 0.14, 7.2, "62f5d8", 1.5)
 	door(-0.61, INK, MINT)
 	door(0.64, INK, MINT)
 	walk(0, 2.85)
@@ -100,8 +121,13 @@ func arcade() -> void:
 		for i in 5:
 			for j in 4:
 				var tile := "8fbac1" if (i + 2 * j) % 4 == 0 else "5c999d"
+				if j == 1 and (i == 1 or i == 3):
+					tile = "ff66a3/lit/1.2" if x < 0 else "5ef2e6/lit/1.2"
+				elif j == 2 and i == 2:
+					tile = "ffd466/lit/1.1"
 				box(tile, x + (i - 2) * 0.52, 0.99 + j * 0.47, 0.15, 0.47, 0.42, 0.09)
 	rooftop_unit(2.7, -0.7, 1.8)
+	roof_vent(-2.6, -1.6, 0.24, 0.58)
 
 
 func laundromat() -> void:
@@ -110,14 +136,18 @@ func laundromat() -> void:
 	box("65b8bd", 0, 0.38, 0.04, 9.97, 0.72, 0.09)
 	door(3.74, "56888c", CREAM)
 	walk(3.74, 1.63)
-	window(-0.96, 1.65, 6.68, 2.21, 1, CHROME, BLUE_GLASS)
+	porch_lantern(2.85, 2.38, 0.18)
+	window(-0.96, 1.65, 6.68, 2.21, 1, CHROME, "4f7c86/lit/0.35")
+	# Warm fluorescent shop tube visible along the top of the storefront glass.
+	box("e6fff9/lit/1.4", -0.96, 2.55, 0.17, 5.8, 0.09, 0.04)
+	neon_bar(-0.96, 3.86, 0.14, 6.4, "80e5ff", 1.35)
 	for i in 5:
 		var x := -3.6 + i * 1.32
 		box("c5d0bf", x, 1.23, 0.165, 1.1, 1.12, 0.052)
 		disc(INK, x, 1.23, 0.20, 0.425)
 		disc("81aab0", x, 1.23, 0.213, 0.31)
 		disc("bed9c9", x - 0.09, 1.33, 0.22, 0.09, 8)
-		box("efcc78", x + 0.27, 1.66, 0.2, 0.17, 0.07, 0.04)
+		box("efcc78/lit/0.9", x + 0.27, 1.66, 0.2, 0.17, 0.07, 0.04)
 		if i < 4:
 			box(CHROME, x + 0.66, 1.65, 0.235, 0.09, 2.15, 0.07)
 	wall(-PI / 2)
@@ -127,6 +157,7 @@ func laundromat() -> void:
 			box(INK, x, 1.84 + i * 0.16, 0.2, 0.85, 0.075, 0.06)
 	for i in 3:
 		rooftop_unit(-2.55 + i * 2.45, -1, 1.05)
+	roof_vent(3.2, -2.0, 0.20, 0.48)
 
 
 func diner() -> void:
@@ -141,7 +172,8 @@ func diner() -> void:
 		box("e4d8b3", (i - 1) * 0.35, 5.77, -0.14, 0.21, 1.03 - abs(i - 1) * 0.38, 0.52)
 	door(-3.62, RED, CHROME)
 	walk(-3.62, 1.65)
-	window(0.75, 1.79, 6.32, 1.93, 4, CHROME, "c39e87/lit")
+	neon_bar(0, 4.18, 0.28, 8.8, "ff5668", 1.55)
+	window(0.75, 1.79, 6.32, 1.93, 4, CHROME, "d9a97c/lit/0.62")
 	for i in 4:
 		var x := -1.62 + i * 1.58
 		# Pendant shades and booth backs silhouette against the lit panes.
@@ -156,8 +188,12 @@ func diner() -> void:
 			],
 			Vector3.BACK
 		)
+		# Warm bulb glow tucked beneath each pendant shade.
+		box("ffe199/lit/1.5", x, 2.24, 0.19, 0.16, 0.07, 0.04)
 		box("985758", x, 1.07, 0.16, 1.28, 0.36, 0.05)
 		box("d19579", x, 1.25, 0.19, 1.18, 0.07, 0.05)
+	# Corner CRT television perched behind the diner window playing the forecast.
+	crt_tv(3.22, 1.58, 0.17, 0.72, "6ae8ef")
 	# Rolled sheet metal wraps the alley end of the counter in a quarter circle.
 	frame = Transform3D.IDENTITY
 	var start := Vector3(3.93, 0, front - 0.87)
@@ -200,8 +236,10 @@ func diner() -> void:
 	box(STEEL, start.x, 1.55, front + 0.28, 0.075, 3.1, 0.72)
 	box(STEEL, 5.2, 1.55, start.z, 0.49, 3.1, 0.075)
 	wall(PI / 2)
-	window(-0.15, 1.79, 4.5, 1.93, 4, CREAM, "ca9b76/lit")
+	window(-0.15, 1.79, 4.5, 1.93, 4, CREAM, "ca9b76/lit/0.60")
+	window_blinds(-0.15, 1.79, 4.5, 1.93, CREAM, 0.30)
 	rooftop_unit(1.8, -1.2)
+	roof_vent(-2.2, -1.5, 0.26, 0.64)
 
 
 func pharmacy() -> void:
@@ -209,11 +247,13 @@ func pharmacy() -> void:
 	band(-0.69, 5.22, 8.46, 1.84, GREEN, CREAM)
 	box("376857", 3.88, 4.91, -0.15, 1.78, 2.19, 0.61)
 	box(CREAM, 3.88, 5.08, 0.19, 1.47, 1.47, 0.15)
-	box("67e89a/lit", 3.88, 5.08, 0.29, 1.12, 0.39, 0.1)
-	box("67e89a/lit", 3.88, 5.08, 0.30, 0.4, 1.11, 0.1)
+	box("67e89a/lit/1.4", 3.88, 5.08, 0.29, 1.12, 0.39, 0.1)
+	box("67e89a/lit/1.4", 3.88, 5.08, 0.30, 0.4, 1.11, 0.1)
 	door(2.16, "365d49", CREAM)
 	walk(2.16, 1.62)
-	window(-1.54, 1.67, 5.1, 1.93, 3, CREAM, NIGHT, true)
+	porch_lantern(3.04, 2.38, 0.18)
+	window(-1.54, 1.67, 5.1, 1.93, 3, CREAM, "6a8e85/lit/0.38", true)
+	window_blinds(-1.54, 1.67, 5.1, 1.93, CREAM, 0.32)
 	# Apothecary jars on the lower display shelf.
 	for i in 8:
 		var x := -3.68 + i * 0.59
@@ -223,11 +263,13 @@ func pharmacy() -> void:
 		box(CREAM, x, 0.98 + h, 0.19, 0.13, 0.07, 0.08)
 		box("e6d5b7", x, 1.0 + h / 3, 0.235, 0.18, 0.1, 0.025)
 	box("a77357", -1.56, 0.92, 0.17, 4.87, 0.09, 0.23)
-	window(3.85, 1.67, 1.32, 1.93, 1, CREAM, BLUE_GLASS, true)
+	window(3.85, 1.67, 1.32, 1.93, 1, CREAM, "d4ae7a/lit/0.52", true)
+	window_silhouette(3.85, 1.67, 1.32, 1.93, "pumpkin")
 	for x in [-4.65, 1.16, 4.68]:
 		box(CREAM, x, 1.6, 0.10, 0.26, 3.18, 0.25)
 		box("c1b79c", x, 0.37, 0.15, 0.38, 0.66, 0.32)
 	rooftop_unit(-1.85, -0.4)
+	roof_vent(2.1, -1.4, 0.22, 0.52)
 
 
 func hardware() -> void:
@@ -240,26 +282,36 @@ func hardware() -> void:
 	for i in 12:
 		box("526774", 2.77, 0.22 + i * 0.22, 0.23, 3.1, 0.045, 0.04)
 	box(INK, 2.77, 0.65, 0.25, 0.52, 0.08, 0.08)
+	# Overhead work-bay light above the roll-up door.
+	box(INK, 2.77, 3.18, 0.22, 0.92, 0.16, 0.24)
+	box("ffe39d/lit/1.4", 2.77, 3.10, 0.24, 0.78, 0.08, 0.14)
 	door(0.12, "ad623d", GOLD)
 	walk(0.12, 1.52)
 	walk(2.77, 3.29)
-	window(-2.74, 1.58, 3.36, 1.98, 1, CREAM, NIGHT)
-	# Three long-handled tools on the display rack.
+	window(-2.74, 1.58, 3.36, 1.98, 1, CREAM, "c29a6b/lit/0.46")
+	# Three long-handled tools on the display rack + CRT forecast set on the corner shelf.
 	for i in 3:
 		var x := -3.55 + i * 0.77
 		box("d8ac77", x, 1.52, 0.168, 0.08, 1.23, 0.06)
 		box(CHROME, x, 2.11, 0.20, 0.42, 0.13 + i * 0.05, 0.065)
+	crt_tv(-1.55, 1.12, 0.18, 0.76, "66e5dc")
 	wall(-PI / 2)
 	window(0, 3.92, 4.55, 0.99, 6, INK, BLUE_GLASS)
 	box(INK, -2.78, size.y / 2, 0.12, 0.16, size.y - 0.06, 0.18)
 	rooftop_unit(2.44, -1.3, 1.85)
+	roof_antenna(-2.9, size.y, -1.8, 2.4)
 
 
 func kiosk() -> void:
 	shell("d4ccac/tile")
 	wall(0)
 	door(-2.18, RED, CHROME)
-	window(0.92, 1.72, 4.24, 2.04, 3, INK, "b7bc94/lit")
+	porch_lantern(-1.35, 2.35, 0.18)
+	window(0.92, 1.72, 4.24, 2.04, 3, INK, "c9c492/lit/0.58")
+	window_blinds(0.92, 1.72, 4.24, 2.04, CREAM, 0.28)
+	# Counter CRT TV playing the Fallout Forecast + glowing neon OPEN strip.
+	crt_tv(2.15, 1.28, 0.18, 0.78, "5ce3e8")
+	neon_bar(0.25, 2.28, 0.18, 1.05, "ff5678", 1.55)
 	box(CHROME, 0.92, 0.76, 0.22, 4.37, 0.12, 0.44)
 	for turn in [0.0, PI / 2, PI, -PI / 2]:
 		wall(turn)
@@ -273,3 +325,5 @@ func kiosk() -> void:
 	wall(PI)
 	door(-2.4, INK, CHROME, false)
 	rooftop_unit(1.8, -1.9)
+	roof_vent(-1.6, -1.4, 0.22, 0.55)
+	roof_antenna(-2.1, size.y, -2.2, 2.5)

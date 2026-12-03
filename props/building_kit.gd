@@ -34,7 +34,8 @@ func _init(dimensions: Vector3) -> void:
 	front = size.z * 0.5
 
 
-## Keys combine paint, optional world-triplanar texture, and optional emission.
+## Keys combine paint, optional world-triplanar texture, and optional emission
+## (e.g. "ffcf86/lit" or "66dfda/lit/1.6").
 func surface(key: String) -> SurfaceTool:
 	if not surfaces.has(key):
 		var tool := SurfaceTool.new()
@@ -47,7 +48,10 @@ func surface(key: String) -> SurfaceTool:
 			if fields.size() > 1 and fields[1] == "lit":
 				mat.emission_enabled = true
 				mat.emission = mat.albedo_color
-				mat.emission_energy_multiplier = 0.48
+				mat.emission_energy_multiplier = float(fields[2]) if fields.size() > 2 else 0.48
+			elif fields.size() > 1 and fields[1] == "metal":
+				mat.metallic = 0.55
+				mat.roughness = 0.42
 			elif fields.size() > 1:
 				mat.albedo_texture = TEXTURES[fields[1]]
 				mat.uv1_triplanar = true
@@ -195,6 +199,116 @@ func rooftop_unit(x: float, z: float, width := 1.4) -> void:
 	box(CHROME, x, y + 0.43, z, width, 0.56, 1.05)
 	for i in 4:
 		box(INK, x, y + 0.24 + i * 0.105, z + 0.535, width - 0.22, 0.055, 0.055)
+	# Exhaust fan shroud & duct elbow on top of the AC unit.
+	box(INK, x - width * 0.18, y + 0.74, z, width * 0.46, 0.09, 0.62)
+	box(CHROME, x + width * 0.28, y + 0.52, z - 0.58, 0.34, 0.30, 0.38)
+
+
+func roof_vent(x: float, z: float, radius := 0.22, height := 0.52) -> void:
+	frame = Transform3D.IDENTITY
+	var y := size.y
+	box(INK, x, y + 0.06, z, radius * 2.5, 0.12, radius * 2.5)
+	box(CHROME, x, y + height * 0.5 + 0.08, z, radius * 1.4, height, radius * 1.4)
+	box(INK, x, y + height + 0.13, z, radius * 2.2, 0.10, radius * 2.2)
+
+
+func roof_antenna(x: float, y_base: float, z: float, height := 2.4) -> void:
+	frame = Transform3D.IDENTITY
+	var mast_col := "4c5c66/metal"
+	box(mast_col, x, y_base + height * 0.5, z, 0.06, height, 0.06)
+	# Crossbar boom + Yagi dipole elements.
+	var top := y_base + height - 0.15
+	box(mast_col, x, top, z, 1.35, 0.05, 0.05)
+	for i in 4:
+		var dx := -0.52 + float(i) * 0.35
+		var span := 0.96 - float(i) * 0.16
+		box(CHROME, x + dx, top, z, 0.04, 0.04, span)
+	box(mast_col, x, top - 0.38, z, 0.05, 0.05, 0.76)
+
+
+func porch_lantern(x: float, y: float, z := 0.18) -> void:
+	box(INK, x, y, z - 0.06, 0.14, 0.34, 0.08)
+	box(INK, x, y + 0.14, z + 0.04, 0.24, 0.06, 0.22)
+	box(LAMP + "/lit/1.5", x, y - 0.02, z + 0.04, 0.16, 0.24, 0.16)
+	box(INK, x, y - 0.16, z + 0.04, 0.20, 0.05, 0.20)
+
+
+## Draped side curtains + top valance layered cleanly between glass and mullions.
+func window_curtains(x: float, y: float, w: float, h: float, fabric: String) -> void:
+	var inner_w := w - 0.20
+	var inner_h := h - 0.20
+	var drape_w := clampf(inner_w * 0.22, 0.18, 0.44)
+	# Top valance
+	box(fabric, x, y + inner_h * 0.5 - 0.08, 0.152, inner_w, 0.16, 0.016)
+	# Left & right curtains
+	for side in [-1.0, 1.0]:
+		box(fabric, x + side * (inner_w * 0.5 - drape_w * 0.5), y, 0.152, drape_w, inner_h, 0.016)
+
+
+## Half-drawn horizontal venetian blinds inside a window.
+func window_blinds(x: float, y: float, w: float, h: float, slat: String, coverage := 0.42) -> void:
+	var inner_w := w - 0.22
+	var inner_h := h - 0.22
+	var band_h := inner_h * coverage
+	var top := y + inner_h * 0.5
+	var slats := maxi(2, int(band_h / 0.14))
+	for i in slats:
+		var sy := top - 0.07 - float(i) * (band_h / float(slats))
+		box(slat, x, sy, 0.152, inner_w, 0.055, 0.014)
+
+
+## Backlit interior silhouette ("bat", "cat", "lamp", "pumpkin") for Halloween 1987 windows.
+func window_silhouette(x: float, y: float, w: float, h: float, kind: String) -> void:
+	var cy := y - h * 0.12
+	match kind:
+		"lamp":
+			# Interior table lamp shade + stand silhouette.
+			box(INK, x, cy - 0.16, 0.153, 0.08, 0.24, 0.016)
+			box(INK, x, cy + 0.06, 0.153, 0.34, 0.22, 0.016)
+		"bat":
+			# Paper Halloween bat taped inside an amber window.
+			box(INK, x, y + 0.06, 0.153, 0.16, 0.18, 0.016)
+			for side in [-1.0, 1.0]:
+				box(INK, x + side * 0.22, y + 0.10, 0.153, 0.28, 0.12, 0.016)
+				box(INK, x + side * 0.38, y + 0.04, 0.153, 0.14, 0.09, 0.016)
+		"cat":
+			# Hissing Halloween cat silhouette on the sill.
+			var sy := y - h * 0.5 + 0.26
+			box(INK, x, sy, 0.153, 0.28, 0.24, 0.016)
+			box(INK, x - 0.12, sy + 0.18, 0.153, 0.16, 0.16, 0.016)
+			box(INK, x + 0.20, sy + 0.12, 0.153, 0.07, 0.28, 0.016)
+		"pumpkin":
+			# Glowing jack-o'-lantern perched on the interior sill.
+			var sy := y - h * 0.5 + 0.24
+			box("df6a22", x, sy, 0.154, 0.30, 0.26, 0.02)
+			box("ffdf7a/lit/1.6", x - 0.06, sy + 0.03, 0.168, 0.05, 0.05, 0.01)
+			box("ffdf7a/lit/1.6", x + 0.06, sy + 0.03, 0.168, 0.05, 0.05, 0.01)
+			box("ffdf7a/lit/1.6", x, sy - 0.06, 0.168, 0.14, 0.04, 0.01)
+
+
+## Retro 1987 CRT television in a shop window playing the Fallout Forecast radar.
+func crt_tv(x: float, y: float, z: float, scale_f := 1.0, screen_tint := "5ce3e8") -> void:
+	var w := 0.68 * scale_f
+	var h := 0.54 * scale_f
+	# Woodgrain/charcoal cabinet
+	box("47362e", x, y, z, w, h, 0.14 * scale_f)
+	box(INK, x - 0.05 * scale_f, y, z + 0.072 * scale_f, w * 0.72, h * 0.76, 0.02 * scale_f)
+	# Glowing phosphor CRT tube
+	box(screen_tint + "/lit/1.55", x - 0.05 * scale_f, y, z + 0.084 * scale_f, w * 0.64, h * 0.66, 0.016 * scale_f)
+	# Weather radar storm-band graphic across the phosphor screen
+	box("ff5d78/lit/1.7", x - 0.02 * scale_f, y + 0.03 * scale_f, z + 0.095 * scale_f, w * 0.26, h * 0.22, 0.01 * scale_f)
+	box("ffd864/lit/1.5", x - 0.12 * scale_f, y - 0.06 * scale_f, z + 0.095 * scale_f, w * 0.18, h * 0.14, 0.01 * scale_f)
+	# Channel dials on the right bezel + rabbit-ear antennas on top
+	for dy in [-0.08, 0.08]:
+		box(CHROME, x + w * 0.36, y + dy * scale_f, z + 0.08 * scale_f, 0.07 * scale_f, 0.07 * scale_f, 0.03 * scale_f)
+	for side in [-1.0, 1.0]:
+		box(CHROME, x + side * 0.14 * scale_f, y + h * 0.5 + 0.14 * scale_f, z, 0.025 * scale_f, 0.28 * scale_f, 0.025 * scale_f)
+
+
+## Glowing horizontal neon accent bar mounted on standoffs.
+func neon_bar(x: float, y: float, z: float, w: float, color_hex: String, energy := 1.65) -> void:
+	box(INK, x, y, z - 0.02, w + 0.06, 0.10, 0.04)
+	box("%s/lit/%.2f" % [color_hex, energy], x, y, z + 0.02, w, 0.065, 0.05)
 
 
 func chimney(x: float, z: float, top: float, width: float, masonry: String) -> void:
@@ -202,3 +316,6 @@ func chimney(x: float, z: float, top: float, width: float, masonry: String) -> v
 	box(masonry, x, (bottom + top) * 0.5, z, width, top - bottom, 0.76)
 	box(CREAM, x, top, z, width + 0.17, 0.18, 0.92)
 	box(INK, x, top + 0.13, z, width * 0.64, 0.13, 0.52)
+	# Twin clay flue pots crowning the chimney.
+	for dx in [-width * 0.18, width * 0.18]:
+		box(BRICK, x + dx, top + 0.27, z, 0.18, 0.20, 0.18)
