@@ -225,9 +225,6 @@ func _collect_supply(flavor: String, player: Node) -> bool:
 	if flavor in ["suit", "supply"] and player.suit_integrity < 100.0:
 		player.suit_integrity = minf(100.0, player.suit_integrity + 25.0)
 		collected = true
-	if flavor == "tarp" and not player.has_tarp:
-		player.grant("tarp")
-		collected = true
 	if flavor == "decon" and GameManager.decon_charges < GameManager.decon_max:
 		GameManager.add_decon_charge()
 		collected = true

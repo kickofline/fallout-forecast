@@ -72,7 +72,6 @@ Full keyboard/mouse and gamepad support is built in:
 | Equip Frag Grenade / Shield Dome | `Q` / `F` | D-pad Left / Right |
 | Interact / Pick Up / Revive / Decon | `E` | `Y` / Triangle |
 | Drop Selected Item | `G` | `R3` |
-| Toggle Tarp | `T` | D-pad Up |
 | Ping / Hold for Ping Wheel | `Z` / Middle Mouse | D-pad Down |
 | Ready Up (skip Calm / Clearing) | `H` | `Select` / Back |
 | Draft Starter Kit / Mutation Card | `1` / `2` / `3` | D-pad |

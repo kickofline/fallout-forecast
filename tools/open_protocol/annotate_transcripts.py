@@ -76,7 +76,7 @@ FULL_NOTES = {
     "_report_exposure": "Owner-reported shelter/puddle state; the host trusts it for acid drain (client-responsibilities §Exposure).",
     "_push_transform": "Owner transform at 20 Hz, unreliable-ordered (client-responsibilities §Movement).",
     "_relay_transform": "Host relay of a player's transform to every run peer, *including the owner* (ignore your own).",
-    "_apply_vitals": "Host-owned vitals at 5 Hz: hp, suit, state, bleed, tarp, max_hp, static charge, invulnerable.",
+    "_apply_vitals": "Host-owned vitals at 5 Hz: hp, suit, state, bleed, max_hp, static charge, invulnerable.",
     "GameManager._request_ready": "Skip the rest of Calm/Clearing (counts toward the all-ready threshold).",
     "GameManager._ready_changed": "Ready-up tally `[count, needed]` (broadcast).",
     "Main/Enemies._spawn_enemy": "Spawn `[net_id, kind enum, pos, small, elite, miniboss_wave]`.",

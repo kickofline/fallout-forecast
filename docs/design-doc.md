@@ -31,7 +31,7 @@ Each wave is one storm, about 3–4 minutes long; a run is five waves, and the f
 1. **Calm (30 s).** Clear sky. Crates spawn, players loot, refill decon at showers, and pick a spot near cover.
 2. **Mutation Roll.** Every player pulls a lever on the slot reel; the result changes this wave's enemies.
 3. **Drizzle (60 s).** Infected arrive. Light fog, suit integrity drops slowly. Players push out to thin the horde.
-4. **Downpour (60–90 s).** Enemies get faster and stronger, fog closes in, suit integrity drops fast. Fight from shelter or under the Tarp; lightning reveals enemies.
+4. **Downpour (60–90 s).** Enemies get faster and stronger, fog closes in, suit integrity drops fast. Fight from shelter or under a Shield Dome; lightning reveals enemies.
 5. **Clearing (15 s).** Rain stops, downed players who were Turned respawn, score tally, and a cheesy PSA plays before the next Calm.
 
 **Win:** survive wave 5 and break the boss's storm. **Lose:** every player is downed or Turned at the same moment.
@@ -49,7 +49,7 @@ One value, `storm_intensity` (0–1), owned by the host, drives enemies, visibil
 
 **Suit integrity** is a second bar (100) above health. While a player is exposed it drains at the rate above; at 0, health drains instead at the same rate. Decon showers restore it to 100 and spend one shared charge.
 
-**Shelter.** A player is sheltered when an upward raycast from their head hits a roof, when they stand inside a Shelter area (garage, carport, bus stop, awning), or when they are under a teammate's Tarp. Sheltered players lose no suit integrity.
+**Shelter.** A player is sheltered when an upward raycast from their head hits a roof, when they stand inside a Shelter area (garage, carport, bus stop, awning), or when they are inside a Shield Dome or under an Umbrella Stand. Sheltered players lose no suit integrity.
 
 **Lightning.** During Downpour and Acid Storm a strike flashes the sky, outlines every enemy within 40 m for 2 s, and glitches the VHS overlay. Thunder plays 0.5–2 s later.
 
@@ -74,7 +74,7 @@ Two systems carry the chance theme, and the host makes every roll so all players
 | Result | Chance | Examples |
 | --- | --- | --- |
 | Common | 70% | ammo, med kit, suit patch, base weapon |
-| Rare | 25% | Flare Gun, Tarp, extra decon charge |
+| Rare | 25% | Flare Gun, extra decon charge |
 | Cursed | 5% | Leaky Nailgun, Boombox Launcher, Lucky Penny Revolver |
 
 The **Double-or-nothing crate** (one per wave from wave 2) needs two players to open it together: 50% two rares, 50% one cursed weapon forced on a random player.
@@ -83,7 +83,6 @@ The **Double-or-nothing crate** (one per wave from wave 2) needs two players to 
 
 The game supports 1–4 players, and shared resources give the team a reason to stay together.
 
-- **Tarp.** A rare pickup. The holder raises it to shelter everyone within 2 m and can't shoot while holding it. Teammates have to cover the holder.
 - **Downed, then Turned.** At 0 health a player is downed. Teammates have 20 s to revive them (hold interact for 3 s), and rain cuts that timer in half. If nobody revives them, the player is Turned: they control a Drip for the rest of the wave, can attack their old team, and respawn at Clearing.
 - **Shared decon.** All showers draw from one team pool of charges, so the team decides who gets cleaned.
 - **Group Mutation Roll.** Every player pulls a lever, and the team votes to cancel one mutation on a jackpot (see Chance systems).
@@ -116,7 +115,7 @@ The content list is small on purpose: 3 enemies, 1 boss, 4 base weapons and 3 cu
 | Gutter | Ambusher | 40 | Crawls out of drains and puddles, lunges at legs | Drizzle and later |
 | Mister | Ranged | 80 | Lobs spore arcs that leave a short damage cloud; keeps its distance | Wave 2 and later |
 
-**Boss: Cumulus (wave 5).** A bloated spore cloud that floats over the cul-de-sac and makes its own Acid Storm. It has 3 glowing sacs; each sac destroyed lowers `storm_intensity` by one step and drops the boss lower. Once all three are gone, its core is exposed and keeps about 15 m of horizontal distance. It attacks roughly every two seconds, cycling between an acid downburst, a staggered crosswind volley, and a squall that leads a moving player. Landing rings mark the impacts. It heals while rain falls on it, so the Flare Gun's fog-burn and Tarp-led pushes matter.
+**Boss: Cumulus (wave 5).** A bloated spore cloud that floats over the cul-de-sac and makes its own Acid Storm. It has 3 glowing sacs; each sac destroyed lowers `storm_intensity` by one step and drops the boss lower. Once all three are gone, its core is exposed and keeps about 15 m of horizontal distance. It attacks roughly every two seconds, cycling between an acid downburst, a staggered crosswind volley, and a squall that leads a moving player. Landing rings mark the impacts. It heals while rain falls on it, so the Flare Gun's fog-burn and Shield Dome pushes matter.
 
 **Base weapons**
 
@@ -214,14 +213,14 @@ The host is the server and decides everything that matters; each client controls
 
 **Resources:** `LootTable.tres`, `MutationTable.tres`, `WeaponData.tres` (one per weapon), `EnemyData.tres` (one per enemy).
 
-**Scenes:** `Title`, `Lobby`, `Level_Pinecrest`, `Player`, `Enemy_Base` with `Drip`, `Gutter`, `Mister`, `Boss_Cumulus` inherited from it, `Crate`, `DoubleCrate`, `Tarp`, `DeconShower`, `Shelter` (an `Area3D`), `SlotReelUI`, `HUD`, `RetroScreen` (the SubViewport and shader).
+**Scenes:** `Title`, `Lobby`, `Level_Pinecrest`, `Player`, `Enemy_Base` with `Drip`, `Gutter`, `Mister`, `Boss_Cumulus` inherited from it, `Crate`, `DoubleCrate`, `DeconShower`, `Shelter` (an `Area3D`), `SlotReelUI`, `HUD`, `RetroScreen` (the SubViewport and shader).
 
 **Who has authority**
 
 | Thing | Owner | How it syncs (as built) |
 | --- | --- | --- |
 | Player movement and aim | That player's client (`set_multiplayer_authority`) | Manual RPC: the owner sends its transform to the host at 20 Hz and the host relays it to the other clients |
-| Player health, suit and state | Host | One RPC per player every 0.2 s with health, suit, state, bleed timer and tarp |
+| Player health, suit and state | Host | One RPC per player every 0.2 s with health, suit, state and bleed timer |
 | Shooting and damage | Host | Client plays effects at once and sends `request_shot(weapon path, origin, dir, seed)`; the host validates, raycasts and applies damage, then relays the effects |
 | Enemies and AI | Host | Reliable spawn and despawn by net id, one unreliable packet per tick with every enemy's position and yaw; `NavigationAgent3D` runs on the host only |
 | Crates, loot and mutations | Host | Crates spawn by unique name so paths match; the host rolls, owns the reels and the vote tally, and every client plays the same landing |
@@ -250,7 +249,7 @@ Drew's week 1 and week 2 tasks are done and pushed to `master` (as of Nov 19, 20
 | Piece | Where | What it does now | Hook for the rest of the game |
 | --- | --- | --- | --- |
 | Pinecrest graybox | `levels/pinecrest/level_pinecrest.tscn` | 130 × 130 m downtown map, as in Level design, built from Kenney City Kit, Car Kit, Graveyard Kit and Roads models (CC0, assets/kenney/) with box collision fitted to each model. Shelters (awnings, gazebo, gas canopy, pavilion, bus stops, garages, carports, porches) are CSG with exact Area3Ds. Dynamic props: props/flicker.gd (neon and streetlight flicker), props/traffic\_light.gd, props/police\_lights.gd. Characters: hazmat-yellow worker for the player, Kenney zombie (Drip), prone zombie (Gutter), green ghost (Mister), styled by props/model\_style.gd. Baked `NavigationRegion3D` | Points are found by group: `player_spawn` (4), `enemy_spawn` (5), `drain_spawn` (4), `crate_spawn` (6), `decon_shower` (2), `boss_anchor`; shelters are `Area3D`s in group `shelter` on physics layer 4. Rebake the navmesh in the editor after moving geometry |
-| Player | `player/player.tscn`, `player.gd` (`Player`) | Walk 5, sprint 8, crouch 2.5 m/s, jump \~1.2 m, mouse and gamepad look | Input and physics run only when `is_multiplayer_authority()`; local player is in group `local_player`, all in `players`. `sheltered` + `sheltered_changed` (roof raycast or shelter area), in\_puddle (feet in a puddle area on physics layer 5), and exposed = not sheltered or in a puddle. The owning client sends sheltered and in\_puddle to the host by RPC whenever they change; the host reads exposed for suit integrity and Drip targeting. A Tarp only needs an Area3D on layer 4 to count as shelter |
+| Player | `player/player.tscn`, `player.gd` (`Player`) | Walk 5, sprint 8, crouch 2.5 m/s, jump \~1.2 m, mouse and gamepad look | Input and physics run only when `is_multiplayer_authority()`; local player is in group `local_player`, all in `players`. `sheltered` + `sheltered_changed` (roof raycast or shelter area), in\_puddle (feet in a puddle area on physics layer 5), and exposed = not sheltered or in a puddle. The owning client sends sheltered and in\_puddle to the host by RPC whenever they change; the host reads exposed for suit integrity and Drip targeting. A Shield Dome only needs an Area3D on layer 4 to count as shelter |
 | WeatherManager | autoload, `weather/weather_manager.gd` | Runs Calm 30 s → Mutation Roll 5 s (placeholder) → Drizzle 60 s → Downpour 60–90 s → Clearing 15 s, five waves; Downpour on wave 5 is the Acid Storm | Host runs timers and sends phase changes by RPC; clients ease `storm_intensity` locally. `enemy_buff()`, `suit_loss_per_second()`, `is_raining()`, signals `phase_changed`, `storm_changed`. GameManager can set `auto_cycle = false` and call `set_phase()`; call `sync_to_peer(id)` when someone joins |
 | Weather visuals | `weather/weather_fx.gd` (node `WeatherFX` in main) | Rain that follows the camera and stops on roofs, fog, darker sky and sun; green rain and fog in the Acid Storm | Local only, never networked |
 | Puddles | weather/puddle.gd, 8 puddles under Puddles in the level | Grow while it rains (full size after 45 s of full-intensity rain, radius 1.6 to 2.8 m) and dry in 25 s once it stops; green in the Acid Storm. A player whose feet are in one is exposed even under a roof. Gutters can crawl out once a puddle is half grown | Area3D on physics layer 5, group puddles. clear() dries one instantly (Bug Bomb). Growth follows storm\_intensity on each client, so nothing is networked. Puddle visuals are built at runtime, so they don't show in the editor |
@@ -354,7 +353,7 @@ Sam and Drew build the game in three weeks.
 
 | Developer | Owns |
 | --- | --- |
-| Sam | Networking, lobby, player, weapons and shooting, downed, revive and Turned, Tarp, decon, crates and cursed weapons, mutation rolls, ping wheel, enemy sync, win and lose |
+| Sam | Networking, lobby, player, weapons and shooting, downed, revive and Turned, decon, crates and cursed weapons, mutation rolls, ping wheel, enemy sync, win and lose |
 | Drew | Enemy AI and boss, weather, shelter and suit integrity, lightning, puddles, Pinecrest map, retro and VHS shader, HUD and menus, PSAs, music and sound |
 
 *(The live doc has an embedded timeline chart here; see the link at the top.)*
@@ -398,7 +397,7 @@ Each week ends with both of you playing the gate together in 2+ instances.
 - [x] Solo rules: one self-revive per wave, respawn at Clearing
 - [x] RNG autoload, LootTable.tres, crates and the 3 cursed weapons
 - [x] Mutation roll logic and MutationTable.tres; send the result by RPC
-- [x] Tarp pickup
+- [x] Tarp pickup (removed December 3, 2026)
 - [x] Decon showers with the shared charge pool
 - [x] Suit integrity math on the host (Drew sends the exposed state)
 - [x] Enemy scaling by player count
@@ -470,7 +469,7 @@ Display uses a fixed 960?720 (4:3) canvas with aspect-preserving bars. Road junc
 
 Enemies have a depth-tested acid-yellow silhouette edge. Gutters use a brighter tint. Taking health damage triggers a red edge vignette, TAKING DAMAGE warning and a short impact cue.
 
-Hold right mouse to aim, narrowing FOV and reducing spread and viewmodel bob. Reloading, raising the tarp and leaving the active player state release aim. Wave one skips the mutation roll. Rolls begin before wave two, with tall cards showing mutation names and descriptions.
+Hold right mouse to aim, narrowing FOV and reducing spread and viewmodel bob. Reloading and leaving the active player state release aim. Wave one skips the mutation roll. Rolls begin before wave two, with tall cards showing mutation names and descriptions.
 
 Survive wave one to unlock the Spray Rifle, wave two for the Flare Gun and wave three for Bug Bombs. Unlocks persist in settings.cfg and join the starting inventory on later runs. Cursed guns remain crate rewards. Fixed map signs use extruded TextMesh lettering with the bundled font. Title retains the VHS overlay.
 

@@ -24,6 +24,22 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Tarp removed
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (ships in the same release as replicated crouch below, so no separate bump)
+- **Tiers affected:** Common, Thin, Full, Native.
+- **Breaking:** Yes for Full and native clients (an `_apply_vitals` argument was removed). Thin wire layout is unchanged.
+- **Changes:**
+  - The Tarp utility is gone. Removed RPCs: `Main/Players/P_<id>._grant_tarp()`, `_push_tarp(value: bool)`, `_apply_tarp(value: bool)`.
+  - `Main/Players/P_<id>._apply_vitals` is now `(hp: float, suit: float, new_state: String, bleed: float, max_hp: float = 100.0, charge: float = 0.0, invuln: bool = false)`. The 5th argument `tarp: bool` was removed, so later arguments move up one position.
+  - Supply flavor `tarp` no longer spawns (removed from `rare_items` in crate loot), and ping kind `tarp` is no longer accepted.
+  - Players no longer carry a layer-4 `TarpShelter` area. Shelter comes from level shelter areas, roofs, canopies, Shield Domes and Umbrella Stands.
+  - Thin held-input bit `128` (formerly "use utility" / tarp toggle) is reserved and ignored.
+- **Client action:**
+  - **Thin:** Stop sending bit `128` (harmless if you do). Remove any tarp UI and the `tarp` supply/ping handling.
+  - **Full:** Decode `_apply_vitals` with the new 7-argument layout (`max_hp` is now argument 5). Drop `_grant_tarp` / `_push_tarp` / `_apply_tarp` handlers and the per-player tarp shelter cylinder in exposure checks. Load the regenerated schema.
+- **Docs updated:** `spec-thin.md`, `spec-full.md`, `client-responsibilities.md`, `open-protocol-schema.json`, `rpc-catalog.md`, `level-markers.json` (regenerated; auto-generated canopy area names renumbered).
+
 ## 2026-12-03 — Replicated player crouch
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21`

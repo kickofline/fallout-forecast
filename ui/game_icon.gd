@@ -74,9 +74,6 @@ func _draw() -> void:
 			draw_line(Vector2(3,-7),Vector2(24,-7),color,5,true)
 			for x in [6,14,22]:
 				draw_line(Vector2(x,1),Vector2(x-4,19),color,3,true)
-		"tarp":
-			var spread := lerpf(7,26,value)
-			_line([Vector2(-spread,17),Vector2(0,-22),Vector2(spread,17),Vector2(-spread,17)], 4)
 		"weather":
 			for i in 3:
 				draw_circle(Vector2(-16+i*16,-12), 10, color)
@@ -312,12 +309,6 @@ static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String,
 			canvas.draw_line(p.call(2, -3), p.call(12, -3), tint, maxf(1.5, 2.4 * u), true)
 			for x in [3.0, 7.0, 11.0]:
 				canvas.draw_line(p.call(x, 1), p.call(x - 2, 10), tint, maxf(1.0, 1.5 * u), true)
-		"tarp":
-			var spread := lerpf(4.0, 13.0, clampf(val, 0.0, 1.0))
-			var tri := PackedVector2Array([p.call(-spread, 9), p.call(0, -11), p.call(spread, 9), p.call(-spread, 9)])
-			if val > 0.5:
-				canvas.draw_colored_polygon(PackedVector2Array([p.call(-spread, 9), p.call(0, -11), p.call(spread, 9)]), Color(tint, 0.22 * tint.a))
-			canvas.draw_polyline(tri, tint, maxf(1.2, 2.0 * u), true)
 		"static":
 			var bolt := PackedVector2Array([p.call(3, -13), p.call(-6, 0), p.call(1, 0), p.call(-3, 13), p.call(7, -2), p.call(0, -2)])
 			canvas.draw_colored_polygon(bolt, tint)

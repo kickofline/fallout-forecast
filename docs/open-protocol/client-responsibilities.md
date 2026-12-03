@@ -43,7 +43,7 @@ constants ([game-data.json](game-data.json) → `player`):
 | --- | --- |
 | walk / sprint / crouch speed | 5.0 / 8.0 / 2.5 m/s |
 | crawl (downed) / turned speed | 1.0 / 5.5 m/s |
-| aiming or tarp raised | speed capped at 3.5 m/s (0.7 × walk) |
+| aiming | speed capped at 3.5 m/s (0.7 × walk) |
 | ground / air acceleration | 60 / 12 m/s² |
 | jump velocity | 4.8 m/s (coyote time 0.12 s, jump buffer 0.12 s; no jump while crouched or downed) |
 | gravity | 9.8 m/s² |
@@ -95,9 +95,7 @@ Compute every physics frame:
   - shelter volume: the head/eye point (feet + height − 0.15) is inside any
     shelter area (layer 4): the map's `shelter_areas` in
     [level-markers.json](level-markers.json) (boxes, cylinders and tree canopies,
-    with world position and yaw), plus every teammate's **raised tarp** — a
-    vertical cylinder of radius 2.0 m and height 2.6 m with its base at that
-    player's feet (tarp state from `_apply_tarp` / `_apply_vitals`).
+    with world position and yaw).
 - `in_puddle` = the point feet + (0, 0.05, 0) is inside an active puddle: a
   vertical cylinder at the puddle's position (`puddles` in level-markers.json),
   height 0.4 m centred on that position, radius `max_radius × growth`, active
@@ -126,10 +124,10 @@ shots resolve against stale positions.
 
 ## 5. Vitals and player state
 
-The host pushes `P_<id>._apply_vitals(hp, suit, new_state, bleed, tarp, max_hp, charge, invuln)`
+The host pushes `P_<id>._apply_vitals(hp, suit, new_state, bleed, max_hp, charge, invuln)`
 every 0.2 s (unreliable-ordered) for every player, **including you**. Treat it
 as authoritative: health, suit (0–100), state (`ok`, `downed`, `turned`, `out`),
-bleed-out seconds left (starts at 20 s solo, 30 s co-op), tarp raised, max health (100, 125
+bleed-out seconds left (starts at 20 s solo, 30 s co-op), max health (100, 125
 with Chitin Suit), static charge 0–1, invulnerable (spawn/revive grace).
 
 - `downed`: crawl at 1 m/s, low camera; teammates revive you (§8).
@@ -137,8 +135,6 @@ with Chitin Suit), static charge 0–1, invulnerable (spawn/revive grace).
 - `out`: spectate (no input). Clearing brings you back (`_teleport`).
 - Damage feedback: `ME._receive_hurt_from(at: Vector3)` (direction of the hit);
   health drops arrive in `_apply_vitals`.
-- Tarp: `ME._grant_tarp()` gives you a tarp; toggle it with
-  `ME._push_tarp(value: bool)`; the host answers everyone with `_apply_tarp`.
 
 ## 6. Starter kit, inventory and weapons
 
@@ -188,7 +184,7 @@ ignored; re-read `_private_state`.
   `dir` = view direction (unit vector, from yaw/pitch:
   `(-sin y·cos p, sin p, -cos y·cos p)`).
 - The host rejects it unless: you are in the run and `ok`; `run` and `serial`
-  match, no pouch is selected, no tarp is raised, sprint is inactive, the
+  match, no pouch is selected, sprint is inactive, the
   weapon-switch delay is over and you have fire credit. Credit refills in real
   time up to `fire_interval + 0.2 s` (`fire_interval` × 0.8 with Reflex
   Tendons — see `items[].weapon` in game-data.json), and each shot spends one
@@ -254,7 +250,7 @@ server paths ([level-markers.json](level-markers.json)).
 | **Decon shower** (refills suit to 100, spends one shared charge) | Hold interact **1.0 s** locally, then `GameManager._request_interact(path)` with the **absolute** NodePath `"/root/Main/Level/DeconShowers/<Name>/Interact"` (`interact_path` in level-markers.json, prefixed with `/root/`). | You are `ok`, within 3.7 m (2.2 + 1.5) of the Interact node (marker + 1 m up), suit < 99, shared charges > 0. Success: `.../Interact.play_spray()` to run peers and `GameManager._sync_decon`. |
 | **Revive a downed teammate** | Hold **3.0 s** within 2.2 m, then `GameManager._request_interact("/root/Main/Players/P_<their id>/ReviveSpot")`. Solo: once per wave on your own ReviveSpot while downed. | Target `downed`; you `ok` (or self-revive allowed); within 3.7 m. |
 | **World pickup** (weapon or item on the ground) | When within 2.55 m and the pickup (+0.28 m) is in view with clear line of sight, `Main/RunLoot._claim(run, pickup_id, expected = held serial, slot = selected slot)`. Frags/domes fill the pouches. | Reach + line of sight, your selection unchanged. The replaced item drops. |
-| **Supplies & scrap** (`flavor` ammo/supply/ammo_box/health/suit/scrap/scrap_large/tarp/decon) | Nothing — walk over them. | Host auto-collects within 1.8 m (5 m with Magnet Hands) every 0.12 s → `RunLoot._remove(run, id, collector)`. |
+| **Supplies & scrap** (`flavor` ammo/supply/ammo_box/health/suit/scrap/scrap_large/decon) | Nothing — walk over them. | Host auto-collects within 1.8 m (5 m with Magnet Hands) every 0.12 s → `RunLoot._remove(run, id, collector)`. |
 | **Vending cabinet bay / ammo / airdrop** | `GameManager/CrateManager._hold_request(run, key, mode, step, offer_serial)`: `step:"begin"` when you start holding, `"finish"` after ≥ **0.6 s** (host minimum 0.48 s), `"cancel"` if you let go. `key` = cabinet key (`vending_stations[].key`) or `"Airdrop"`; `mode` = `"offer_1"`, `"offer_2"`, `"offer_3"`, `"ammo"`, or `"airdrop"`; `offer_serial` = that bay's offer serial (`offer[3]`), else 0. | You are `ok` within 2.8 m of the pad, clear line of sight from your eye, enough scrap. |
 
 Pickup lifecycle: `RunLoot._spawn(run, id, [pos, item, flavor, claim_peer])`,
@@ -342,7 +338,7 @@ which also reveals and shocks enemies. Sound/visual only on the client.
   blocked.
 - **Pings:** `Main/Pings._request_ping(kind, pos, enemy_id)` with `kind` one of
   `enemy`, `go`, `revive` (only while downed), `shelter`, `danger`, `crate`,
-  `decon`, `ammo`, `health`, `suit`, `supply`, `ammo_box`, `tarp`; max 4/s,
+  `decon`, `ammo`, `health`, `suit`, `supply`, `ammo_box`; max 4/s,
   120 m. Everyone (you included) gets `Main/Pings._show_ping(peer, kind, pos, enemy_id)`.
 - **Pause:** `GameManager._request_pause_rpc(paused, who)` → `GameManager._sync_pause(paused, who)`.
   A pause stops the run for every player. A late joiner receives `_sync_pause(true, who)` in the
@@ -387,6 +383,6 @@ which also reveals and shocks enemies. Sound/visual only on the client.
 6. Render enemies, other players, weather; HUD from `_apply_vitals`,
    `_private_state`, `_sync_progress`.
 7. Shooting with `_request_shot`; reload/select; hit markers.
-8. Pickups, decon, revive, vending, pouches, tarp, pings, draft, results.
+8. Pickups, decon, revive, vending, pouches, pings, draft, results.
 
 Each step has a matching check in [conformance.md](conformance.md).

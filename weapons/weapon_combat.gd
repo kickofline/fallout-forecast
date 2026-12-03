@@ -476,7 +476,7 @@ static func target_aim_profile(node: Node3D, allow_submerged := false) -> Dictio
 static func find_aim_assist_target(holder: WeaponHolder, origin: Vector3, forward: Vector3, max_cone_deg: float, allow_submerged := false) -> Dictionary:
 	if holder == null or not holder.is_inside_tree() or not is_instance_valid(holder.player):
 		return {}
-	if not holder.active_pouch.is_empty() or holder.player.tarp_raised or holder.player.state != "ok":
+	if not holder.active_pouch.is_empty() or holder.player.state != "ok":
 		return {}
 	var data := holder.selected_weapon()
 	if data == null or not (data.kind in [WeaponData.Kind.HITSCAN, WeaponData.Kind.ROCKET, WeaponData.Kind.FLARE]):

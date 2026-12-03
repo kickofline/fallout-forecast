@@ -266,11 +266,11 @@ func _handle_input() -> void:
 	var block_fire := _loadout_fire_blocked
 	_loadout_fire_blocked = block_fire and player.action_pressed("fire")
 	if _pouch_ack_left > 0.0:
-		if not block_fire and not _pending_pouch.is_empty() and player.action_just_pressed("fire") and not player.tarp_raised:
+		if not block_fire and not _pending_pouch.is_empty() and player.action_just_pressed("fire"):
 			_fire_buffer = _pouch_ack_left
 		return
 	var data := selected_weapon()
-	if data == null or player.tarp_raised:
+	if data == null:
 		_local_charging = false
 		return
 	if player.action_just_pressed("reload") and active_pouch.is_empty():
@@ -420,7 +420,7 @@ func fire() -> void:
 	else:
 		var data := selected_weapon()
 		var predict: bool = data.kind == WeaponData.Kind.HITSCAN and data.charge_time <= 0.0 \
-			and data.jam_chance == 0.0 and not player.is_sprinting and not player.tarp_raised \
+			and data.jam_chance == 0.0 and not player.is_sprinting \
 			and _cooldown <= 0.0 and _jam_left <= 0.0 and selected().count > 0 \
 			and (_reload_left <= 0.0 or data.shell_reload)
 		var ads := _aim > 0.5
@@ -474,7 +474,7 @@ func _expire_shots_in_flight() -> void:
 			item.count += 1
 
 func _throw_pouch(id: String) -> void:
-	if id != active_pouch or not Net.can_send_run_rpc() or not can_act() or player.tarp_raised \
+	if id != active_pouch or not Net.can_send_run_rpc() or not can_act() \
 			or _throw_cooldown > 0.0 or pouch_count(id) <= 0 or InventoryMenu.is_open():
 		return
 	if not player.thin_input and not TouchInput.combat_pointer_active() and not _pad_connected():
@@ -496,7 +496,7 @@ func _request_throw(run: int, id: String, origin: Vector3, dir: Vector3) -> void
 
 func _host_throw(run: int, id: String, origin: Vector3, dir: Vector3, predicted: bool) -> bool:
 	if not Net.is_host() or not can_act() or run != loot.run_id or not ItemCatalog.is_pouch(id) \
-			or id != active_pouch or player.tarp_raised or pouch_count(id) <= 0:
+			or id != active_pouch or pouch_count(id) <= 0:
 		return false
 	# A little looser than the owner's cooldown so jittered packets still land.
 	if loot.clock - _last_throw_at < THROW_COOLDOWN * 0.6:
@@ -680,7 +680,7 @@ func _host_action(run: int, action: String, expected: int, slot: int) -> void:
 			# A remote owner's cooldown started half a round trip earlier than ours.
 			var ready := _cooldown <= (SHOT_JITTER_S if not player.is_multiplayer_authority() else 0.0)
 			if selected_weapon().charge_time > 0.0 and ready and _switch_lock <= 0.0 and _reload_serial == 0 \
-					and selected().count > 0 and not player.tarp_raised and _charge_serial == 0:
+					and selected().count > 0 and _charge_serial == 0:
 				_charge_serial = expected
 				_charge_at = loot.clock
 				_play_charge(loot.run_id, expected)
@@ -761,7 +761,7 @@ func _cancel_actions() -> void:
 func _start_reload_host() -> void:
 	var definition := selected_definition()
 	if definition == null or definition.kind != ItemDefinition.Kind.GUN or _reload_serial != 0 \
-			or selected().count >= definition.weapon.mag_size or selected_reserve() <= 0 or player.tarp_raised:
+			or selected().count >= definition.weapon.mag_size or selected_reserve() <= 0:
 		return
 	_charge_serial = 0
 	_reload_serial = selected_serial()
@@ -805,7 +805,7 @@ func _request_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aimi
 
 func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming: bool, rewind_ms: int, predicted := false) -> bool:
 	if not Net.is_host() or not can_act() or run != loot.run_id or serial == 0 or selected_serial() != serial \
-			or not active_pouch.is_empty() or player.tarp_raised or player.is_sprinting:
+			or not active_pouch.is_empty() or player.is_sprinting:
 		return false
 	var remote := not player.is_multiplayer_authority()
 	if _switch_lock > 0.0 or (not remote and _cooldown > 0.0):
@@ -1316,7 +1316,7 @@ func _animate(delta: float) -> void:
 		return
 	# Only the owning player aims down sights; Input on this machine says
 	# nothing about anyone else's.
-	var aiming: bool = can_act() and not player.get("tarp_raised") \
+	var aiming: bool = can_act() \
 			and _reload_left <= 0.0 and not InventoryMenu.is_open() \
 			and (player.thin_input or TouchInput.combat_pointer_active() or _pad_connected()) and player.action_pressed("aim")
 	if player.is_multiplayer_authority():
@@ -1460,7 +1460,7 @@ var _previous_id := ""
 
 func _update_throw_preview(delta: float) -> void:
 	var data := selected_weapon()
-	var wanted: bool = data != null and can_act() and not player.tarp_raised and active_count() > 0 \
+	var wanted: bool = data != null and can_act() and active_count() > 0 \
 		and data.kind in [WeaponData.Kind.GRENADE, WeaponData.Kind.FLARE]
 	if not wanted:
 		if _arc:

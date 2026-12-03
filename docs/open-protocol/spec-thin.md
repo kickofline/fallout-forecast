@@ -161,7 +161,7 @@ show everyone ready. Use `status loading` as the transition.
 | 16 | Sprint | Held; only while moving forward (`mv.y < -0.1`), not aiming/crouching. Sprinting blocks firing. |
 | 32 | Reload | Press edge. |
 | 64 | Interact | Held: hold-to-use (decon shower 1 s, revive 3 s, pickups/vending per `interact_progress`). |
-| 128 | Use utility | Press edge: raise/lower a tarp if you have one. |
+| 128 | Reserved | Ignored since protocol 21 (was the tarp toggle). |
 | 256 | Drop selected item | Press edge. |
 | 512 | Context ping | Press edge (revive ping while downed). |
 | 1024 | Ready for next phase | Press edge: skip the rest of Calm/Clearing (all players must ready; only when > 3 s remain). |
@@ -297,7 +297,7 @@ Cumulus stays listed with `anim:"die"` for a moment.
 `{id, item, pos, kind}`. `kind` ∈ `weapon` (a gun), `ammo`, `health`, `suit`,
 `scrap`, `item` (any other catalog item, e.g. `frag`, `med_tin`), `airdrop`,
 `station` (vending cabinet). `item` is the catalog id, or the supply flavour
-(`ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`, `tarp`,
+(`ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`,
 `decon`), or `"airdrop"`/`"station"`. Cabinets and airdrops have **negative
 64-bit** ids (e.g. `-303080413257`). Supplies and scrap are collected
 automatically by walking within reach; weapons/items need Interact.

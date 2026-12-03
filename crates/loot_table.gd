@@ -6,7 +6,7 @@ extends Resource
 @export var cursed_weight := 5.0
 @export var legendary_weight := 1.0
 @export var common_items: Array[String] = ["ammo_box", "med_tin", "suit_patch", "sandbag", "nail_driver", "rock_salt", "pump_shotgun"]
-@export var rare_items: Array[String] = ["tarp", "decon", "hunting_rifle", "pressure_washer", "battery_zapper",
+@export var rare_items: Array[String] = ["decon", "hunting_rifle", "pressure_washer", "battery_zapper",
 	"flare_launcher", "harpoon", "leaf_blower", "umbrella", "lightning_rod", "bleach_bomb", "bait_radio"]
 @export var cursed_items: Array[String] = ["leaky_nailgun", "boombox_launcher", "lucky_penny_revolver"]
 ## Between-wave airdrops scale by the wave they land before:
@@ -69,4 +69,4 @@ func display_name(id: String) -> String:
 	var item := ItemCatalog.definition(id)
 	if item:
 		return item.display_name.to_upper()
-	return {"ammo_box": "AMMO BOX", "tarp": "TARP", "decon": "DECON CHARGE"}.get(id, id.to_upper())
+	return {"ammo_box": "AMMO BOX", "decon": "DECON CHARGE"}.get(id, id.to_upper())

@@ -4,7 +4,7 @@ extends Control
 ## - Live scrolling ECG vital-sign oscilloscope + segmented health meter
 ## - Respirator filter-cartridge suit-integrity gauge with etched ticks
 ## - Analog Geiger / acid dosimeter semicircular dial with jittering needle
-## - Pure icon + key-cap utility strip (decon, tarp, static charge)
+## - Pure icon utility strip (decon, static charge)
 ## - Active enemy/squad mutation glyph pills (no text)
 
 const SIZE := Vector2(224.0, 116.0)
@@ -41,9 +41,6 @@ var _breach := false
 var _leaky := false
 
 var _decon := 0
-var _has_tarp := false
-var _tarp_raised := false
-var _tarp_key := "T"
 var _static_active := false
 var _static_val := 0.0
 
@@ -233,9 +230,6 @@ func update_vitals(player: Player, delta: float) -> bool:
 
 	# Utility strip state.
 	_decon = GameManager.decon_charges
-	_has_tarp = player.has_tarp
-	_tarp_raised = player.tarp_raised
-	_tarp_key = BroadcastUI.input_hint("use_item")
 	_static_active = GameManager.has_mutation("static_charge") and player.static_charge > 0.01
 	_static_val = player.static_charge
 
@@ -444,7 +438,7 @@ func _draw() -> void:
 		Color(suit_col, 0.88), HORIZONTAL_ALIGNMENT_CENTER, 48.0)
 
 	# =========================================================================
-	# 4. BOTTOM STRIP: DECON CHARGES + TARP + STATIC CHARGE (ICONS + KEY-CAPS)
+	# 4. BOTTOM STRIP: DECON CHARGES + STATIC CHARGE
 	# =========================================================================
 	var ux := 12.0
 	var uy := 96.0
@@ -453,13 +447,6 @@ func _draw() -> void:
 	GameIcon.helmet_draw_glyph(self, Vector2(ux + 7.0, uy + 1.0), "shower", decon_col, 15.0)
 	BroadcastUI.helmet_draw_text(self, Vector2(ux + 18.0, uy + 7.0), str(_decon), 18, decon_col)
 	ux += 42.0
-
-	# Tarp canopy indicator + etched key-cap.
-	if _has_tarp:
-		var t_col := BroadcastUI.HELMET_CYAN if _tarp_raised else BroadcastUI.HELMET_AMBER
-		GameIcon.helmet_draw_glyph(self, Vector2(ux + 8.0, uy + 1.0), "tarp", t_col, 15.0, 1.0 if _tarp_raised else 0.35)
-		var kw := BroadcastUI.helmet_draw_key_cap(self, Vector2(ux + 19.0, uy - 9.0), _tarp_key, 14, t_col)
-		ux += 26.0 + kw
 
 	# Static charge lightning arc + %.
 	if _static_active:

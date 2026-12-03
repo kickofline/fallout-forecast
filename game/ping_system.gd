@@ -36,7 +36,6 @@ const KINDS := {
 	"suit": {"label": "SUIT PATCH", "icon": "suit", "cue": "ping_item"},
 	"supply": {"label": "SUPPLIES", "icon": "ammo", "cue": "ping_item"},
 	"ammo_box": {"label": "AMMO BOX", "icon": "ammo", "cue": "ping_item"},
-	"tarp": {"label": "TARP", "icon": "shelter", "cue": "ping_item"},
 }
 ## Live pings, oldest first: {owner, kind, pos, enemy_id, age, life, color,
 ## name, marker}. ui/ping_hud.gd draws these.

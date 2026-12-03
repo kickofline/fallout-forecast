@@ -4,7 +4,7 @@ extends CharacterBody3D
 ##
 ## Movement and look run on the owning client (multiplayer authority).
 ## Exposure: the owning client works out `sheltered` (roof raycast, or head in a
-## layer-4 Shelter area such as a teammate's raised Tarp) and `in_puddle` (feet in
+## layer-4 Shelter area such as a Shield Dome) and `in_puddle` (feet in
 ## a layer-5 puddle) and reports them to the host. exposed = not sheltered or in
 ## a puddle.
 ##
@@ -96,8 +96,6 @@ var display_name := "You"
 var suit_color := Color(1.0, 0.85, 0.2)
 ## Cosmetics.SKINS index; main.gd sets both from the roster (or Settings solo).
 var skin := 0
-var has_tarp := false
-var tarp_raised := false
 ## Set by WeaponHolder: the held weapon drains the suit even in shelter.
 var holding_leaky := false
 ## Set by WeaponHolder: aiming down sights slows movement and blocks sprint.
@@ -158,9 +156,6 @@ var _melee_left := 0.0
 var _touch_look_linger := 0.0
 var _last_touch_look_delta := Vector2.ZERO
 var _shown_state := ""
-var _tarp_area: Area3D
-var _tarp_shape: CollisionShape3D
-var _tarp_mesh: MeshInstance3D
 var _turned_model: Node3D
 
 @onready var head: Node3D = $Head
@@ -216,33 +211,6 @@ func _build_children() -> void:
 	spot.name = "ReviveSpot"
 	add_child(spot)
 
-	_tarp_area = Area3D.new()
-	_tarp_area.name = "TarpShelter"
-	_tarp_area.collision_layer = SHELTER_LAYER
-	_tarp_area.collision_mask = 0
-	_tarp_area.monitoring = false
-	_tarp_area.monitorable = false
-	var shape := CollisionShape3D.new()
-	_tarp_shape = shape
-	shape.disabled = true
-	var cyl := CylinderShape3D.new()
-	cyl.radius = 2.0
-	cyl.height = 2.6
-	shape.shape = cyl
-	shape.position.y = 1.3
-	_tarp_area.add_child(shape)
-	add_child(_tarp_area)
-	_tarp_mesh = MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(3.4, 0.05, 3.4)
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(0.2, 0.45, 0.9)
-	box.material = tm
-	_tarp_mesh.mesh = box
-	_tarp_mesh.position.y = 2.3
-	_tarp_mesh.visible = false
-	add_child(_tarp_mesh)
-
 	_turned_model = (load("res://assets/kenney/characters/character-zombie.glb") as PackedScene).instantiate()
 	_turned_model.name = "TurnedModel"
 	_turned_model.set_script(ModelStyle)
@@ -292,10 +260,6 @@ func _process(delta: float) -> void:
 		_host_tick(delta)
 	if state != _shown_state:
 		_apply_state_visuals()
-	var up := tarp_raised and state == "ok"
-	if _tarp_shape.disabled == up:
-		_tarp_shape.disabled = not up
-	_tarp_mesh.visible = up
 
 
 func _physics_process(delta: float) -> void:
@@ -374,7 +338,7 @@ func _physics_process(delta: float) -> void:
 			elif is_sprinting:
 				speed = sprint_speed
 			speed *= GameManager.player_speed_scale()
-			if tarp_raised or aiming:
+			if aiming:
 				speed = minf(speed, walk_speed * 0.7)
 
 	var accel := ground_accel if is_on_floor() else air_accel
@@ -427,8 +391,6 @@ func _physics_process(delta: float) -> void:
 				_melee()
 			else:
 				_request_melee.rpc_id(1)
-	if not loadout_input and has_tarp and state == "ok" and not GameManager.is_voting() and action_just_pressed("use_item"):
-		_set_tarp(not tarp_raised)
 
 
 # ------------------------------------------------------------------ host rules
@@ -764,11 +726,7 @@ func _teleport(xf: Transform3D) -> void:
 func grant(item: String) -> void:
 	if not Net.is_host():
 		return
-	if item == "tarp":
-		has_tarp = true
-		if not is_multiplayer_authority():
-			_grant_tarp.rpc_id(get_multiplayer_authority())
-	elif item.begins_with("weapon:"):
+	if item.begins_with("weapon:"):
 		var loot := RunLoot.find(get_tree())
 		var id := ItemCatalog.id_for_weapon_path(item.trim_prefix("weapon:"))
 		if id != "" and id != "disruptor":
@@ -810,12 +768,6 @@ func targeted_item_info() -> Dictionary:
 	if pickup and pickup.item != null:
 		return {"id": pickup.item.id, "tier": pickup.item.tier, "count": pickup.item.count, "price": 0, "source": "pickup"}
 	return {}
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _grant_tarp() -> void:
-	if multiplayer.get_remote_sender_id() == 1:
-		has_tarp = true
 
 
 # ------------------------------------------------------------------ interact
@@ -915,8 +867,6 @@ func _apply_state_visuals() -> void:
 			collision_layer = 0
 		_:
 			collision_layer = PLAYER_LAYER
-	if state != "ok":
-		tarp_raised = false
 
 
 func get_move_state() -> String:
@@ -1043,7 +993,7 @@ func _set_exposure(is_sheltered: bool, is_in_puddle: bool) -> void:
 ## authority is its owner, so a host relaying on behalf of a client would be
 ## rejected by an "authority" check. Each handler validates the sender instead.
 const NET_RATE := 20.0
-## How often the host resends health, suit, state and the tarp.
+## How often the host resends health, suit and state.
 const VITALS_RATE := 0.2
 const DamageNumbers := preload("res://weapons/damage_number.gd")
 
@@ -1072,7 +1022,7 @@ func _net_step(delta: float) -> void:
 	_vitals_left -= delta
 	if _vitals_left <= 0.0:
 		_vitals_left = VITALS_RATE
-		Net.rpc_to_run(_apply_vitals, [health, suit_integrity, state, bleed_left, tarp_raised, max_health, static_charge, invulnerable])
+		Net.rpc_to_run(_apply_vitals, [health, suit_integrity, state, bleed_left, max_health, static_charge, invulnerable])
 
 
 ## Send the latest transform when a peer loads, including during a squad pause.
@@ -1136,7 +1086,7 @@ func _smooth_remote(delta: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _apply_vitals(hp: float, suit: float, new_state: String, bleed: float, tarp: bool, max_hp := 100.0, charge := 0.0, invuln := false) -> void:
+func _apply_vitals(hp: float, suit: float, new_state: String, bleed: float, max_hp := 100.0, charge := 0.0, invuln := false) -> void:
 	if Net.is_host() or multiplayer.get_remote_sender_id() != 1:
 		return
 	max_health = max_hp
@@ -1145,37 +1095,11 @@ func _apply_vitals(hp: float, suit: float, new_state: String, bleed: float, tarp
 	static_charge = charge
 	invulnerable = invuln
 	bleed_left = bleed
-	tarp_raised = tarp and new_state == "ok"
 	# Assigned, not _set_state(): a remote player's change must not replay the
 	# downed/revive stingers on this machine.
 	state = new_state
 	if state != "ok":
 		is_crouching = false
-
-
-func _set_tarp(value: bool) -> void:
-	tarp_raised = value
-	if not Net.is_online() or not is_multiplayer_authority():
-		return
-	if Net.is_host():
-		Net.rpc_to_run(_apply_tarp, [value])
-	else:
-		_push_tarp.rpc_id(1, value)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _push_tarp(value: bool) -> void:
-	if not Net.is_host() or multiplayer.get_remote_sender_id() != get_multiplayer_authority():
-		return
-	tarp_raised = value and has_tarp and state == "ok" and not GameManager.is_voting()
-	Net.rpc_to_run(_apply_tarp, [tarp_raised])
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _apply_tarp(value: bool) -> void:
-	if multiplayer.get_remote_sender_id() != 1:
-		return
-	tarp_raised = value
 
 
 var _hit_batch_depth := 0

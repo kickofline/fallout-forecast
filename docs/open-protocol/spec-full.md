@@ -495,7 +495,6 @@ Guard against double-applying your own:
 | `GameManager._sync_pause` | Authoritative pause state. |
 | `Main/Pings._show_ping` | Authoritative ping (draw it once). |
 | `Main/Players/P_<id>._relay_transform(pos, yaw, pitch, vel, crouch)` | The fifth argument is a bool for a remote player's crouch pose, including in late-join sync. **Ignore for your own id** (you own your transform). |
-| `Main/Players/P_<id>._apply_tarp` | Authoritative tarp state (also for you). |
 | `.../WeaponHolder._shot_fx` | If it is yours and `predicted` is true, skip re-playing muzzle/recoil/sound; still draw `traces`. |
 | `.../WeaponHolder._throw_fx` | The echo for a Full throw carries `predicted:true`. Skip presentation already played locally, or play it on receipt if you deferred it. |
 | `.../WeaponHolder._equip_state` | Ignore for your own player's model (use `_private_state`); apply for others. |
@@ -507,7 +506,7 @@ Guard against double-applying your own:
 | Item (`ItemInstance.encode()`) | `[serial:int, id:String, tier:int, count:int]`; `[]` = empty. `tier`: 0 Standard, 1 Tuned, 2 Overclocked. `count` = loaded rounds for guns, stack size otherwise. |
 | `_private_state` | `(run, rev, rows:[5 items], stash:{ammo_type:int}, slot:int 0–4, pouch:String, new_scrap:int, frags:int, shield_domes:int, reload_left:float, reload_total:float, jam_left:float, cooldown:float)` (`cooldown` = weapon-switch delay, not the fire cooldown) |
 | `_equip_state` | `(run, rev, id:String held item or pouch id or "", tier:int, left:float reload seconds left, total:float reload length)` |
-| `RunLoot._spawn` row | `[pos:Vector3, item:Item, flavor:String, claim_peer:int]` (flavor `""` for items; supplies: `ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`, `tarp`, `decon`; `claim_peer` ≠ 0 reserves it for that peer for 7 s) |
+| `RunLoot._spawn` row | `[pos:Vector3, item:Item, flavor:String, claim_peer:int]` (flavor `""` for items; supplies: `ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`, `decon`; `claim_peer` ≠ 0 reserves it for that peer for 7 s) |
 | `RunLoot._snapshot` | `(run, rows:[[pickup_id, row], ...], effects:[[seq, projectile], ...], found:[weapon ids discovered], chosen:bool starter already taken)` |
 | projectile (`WeaponProjectile.snapshot()`) | `[id:String, pos:Vector3, vel:Vector3, tier:int, deployed:bool, life_left:float, yaw:float]` |
 | `RunLoot._flight` rows | `[[seq, pos:Vector3, vel:Vector3], ...]` (10 Hz) |

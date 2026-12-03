@@ -4,7 +4,7 @@
   "game_protocol": 21,
   "generated_by": "tools/open_protocol/gen_schema.gd",
   "node_count": 13,
-  "rpc_count": 102,
+  "rpc_count": 99,
   "nodes": [
     {
       "node": "Main/Enemies/BossCumulus",
@@ -83,8 +83,8 @@
       "script": "res://player/player.gd",
       "authority": "owner",
       "phase": "run",
-      "rpc_count": 12,
-      "rpc_md5": "3350595e525e6cbb562f0f9f65e2fe80",
+      "rpc_count": 9,
+      "rpc_md5": "32427e43b274f93e563a92ef827cfdf2",
       "notes": "One node per peer in Net.roster, authority = owning peer_id. All RPCs use any_peer + explicit sender validation."
     },
     {
@@ -1839,29 +1839,8 @@
     {
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
-      "method": "_apply_tarp",
-      "rpc_id": 0,
-      "direction": "relayed",
-      "scope": "run_peers",
-      "rpc_mode": "any_peer",
-      "sync": "call_remote",
-      "transfer_mode": "reliable",
-      "reliable": true,
-      "channel": 0,
-      "args": [
-        {
-          "name": "value",
-          "type": "bool",
-          "type_id": 1,
-          "optional": false
-        }
-      ]
-    },
-    {
-      "node": "Main/Players/P_<peer_id>",
-      "script": "res://player/player.gd",
       "method": "_apply_vitals",
-      "rpc_id": 1,
+      "rpc_id": 0,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "any_peer",
@@ -1895,12 +1874,6 @@
           "optional": false
         },
         {
-          "name": "tarp",
-          "type": "bool",
-          "type_id": 1,
-          "optional": false
-        },
-        {
           "name": "max_hp",
           "type": "float",
           "type_id": 3,
@@ -1926,43 +1899,8 @@
     {
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
-      "method": "_grant_tarp",
-      "rpc_id": 2,
-      "direction": "host->client",
-      "scope": "single_peer",
-      "rpc_mode": "any_peer",
-      "sync": "call_remote",
-      "transfer_mode": "reliable",
-      "reliable": true,
-      "channel": 0,
-      "args": []
-    },
-    {
-      "node": "Main/Players/P_<peer_id>",
-      "script": "res://player/player.gd",
-      "method": "_push_tarp",
-      "rpc_id": 3,
-      "direction": "client->host",
-      "scope": "host",
-      "rpc_mode": "any_peer",
-      "sync": "call_remote",
-      "transfer_mode": "reliable",
-      "reliable": true,
-      "channel": 0,
-      "args": [
-        {
-          "name": "value",
-          "type": "bool",
-          "type_id": 1,
-          "optional": false
-        }
-      ]
-    },
-    {
-      "node": "Main/Players/P_<peer_id>",
-      "script": "res://player/player.gd",
       "method": "_push_transform",
-      "rpc_id": 4,
+      "rpc_id": 1,
       "direction": "client->host",
       "scope": "host",
       "rpc_mode": "any_peer",
@@ -2007,7 +1945,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_receive_enemy_pull",
-      "rpc_id": 5,
+      "rpc_id": 2,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "any_peer",
@@ -2028,7 +1966,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_receive_hits",
-      "rpc_id": 6,
+      "rpc_id": 3,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "any_peer",
@@ -2055,7 +1993,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_receive_hurt_from",
-      "rpc_id": 7,
+      "rpc_id": 4,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "any_peer",
@@ -2076,7 +2014,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_relay_transform",
-      "rpc_id": 8,
+      "rpc_id": 5,
       "direction": "relayed",
       "scope": "run_peers",
       "rpc_mode": "any_peer",
@@ -2121,7 +2059,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_report_exposure",
-      "rpc_id": 9,
+      "rpc_id": 6,
       "direction": "client->host",
       "scope": "host",
       "rpc_mode": "any_peer",
@@ -2148,7 +2086,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_request_melee",
-      "rpc_id": 10,
+      "rpc_id": 7,
       "direction": "client->host",
       "scope": "host",
       "rpc_mode": "any_peer",
@@ -2162,7 +2100,7 @@
       "node": "Main/Players/P_<peer_id>",
       "script": "res://player/player.gd",
       "method": "_teleport",
-      "rpc_id": 11,
+      "rpc_id": 8,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "any_peer",
