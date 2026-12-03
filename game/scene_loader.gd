@@ -42,6 +42,7 @@ var _bar := ProgressBar.new()
 var _caption := Label.new()
 var _district := Label.new()
 var _counter := Label.new()
+var _reels: _ReelTransport
 var _clock := 0.0
 var _wipe := ColorRect.new()
 var _wipe_tween: Tween
@@ -51,43 +52,76 @@ func _ready() -> void:
 	layer = 120
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var back := ColorRect.new()
-	back.color = BroadcastUI.INK
+	back.color = Color("#060a0f")
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
-	BroadcastUI.backdrop(back)
+	var test_card := _TestCardBackdrop.new()
+	test_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	test_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(test_card)
+
 	var center := CenterContainer.new()
 	center.theme = BroadcastUI.theme()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", BroadcastUI.panel(BroadcastUI.OVERLAY, BroadcastUI.CYAN))
+	panel.add_theme_stylebox_override("panel", BroadcastUI.front_bezel(BroadcastUI.FRONT_GLASS_DEEP, BroadcastUI.FRONT_AMBER, 3, 22, 18))
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 460
+	box.custom_minimum_size.x = 490
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	box.add_child(head)
+	var tag := Label.new()
+	tag.text = "VHS TRANSPORT  //  CH 03"
+	BroadcastUI.text(tag, 17, BroadcastUI.FRONT_CYAN, 1)
+	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tag)
+	var mode_lbl := Label.new()
+	mode_lbl.text = "EBS-87"
+	BroadcastUI.text(mode_lbl, 17, BroadcastUI.FRONT_AMBER, 1)
+	head.add_child(mode_lbl)
+
+	_reels = _ReelTransport.new()
+	_reels.custom_minimum_size = Vector2(490, 74)
+	box.add_child(_reels)
+
 	_caption.text = "LOADING TAPE"
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_caption, 42, BroadcastUI.PAPER)
+	BroadcastUI.text(_caption, 42, BroadcastUI.FRONT_PAPER, 2)
 	box.add_child(_caption)
 	_district.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_district, 24, BroadcastUI.CYAN)
+	BroadcastUI.text(_district, 24, BroadcastUI.FRONT_AMBER_BRIGHT, 1)
 	box.add_child(_district)
-	_bar.custom_minimum_size = Vector2(460, 10)
+	_bar.custom_minimum_size = Vector2(490, 12)
 	_bar.show_percentage = false
 	_bar.max_value = 1.0
-	BroadcastUI.bar(_bar, BroadcastUI.CYAN)
+	BroadcastUI.bar(_bar, BroadcastUI.FRONT_AMBER)
 	box.add_child(_bar)
 	_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_counter, 20, BroadcastUI.MUTED)
+	BroadcastUI.text(_counter, 20, BroadcastUI.FRONT_CYAN, 1)
 	box.add_child(_counter)
-	# Same OSD corner as the title screen (ui/title.gd): glyph and caption sit apart.
-	for spec: Array in [[">" if OS.has_feature("web") else "▶", Vector2(51, 36), 17], ["PLAY", Vector2(78, 34), 22]]:
+
+	# Broadcast OSD corner stamps matching Title
+	for spec: Array in [[">" if OS.has_feature("web") else "▶", Vector2(36, 22), 18], ["PLAY  //  TAPE FEED", Vector2(58, 20), 20]]:
 		var corner := Label.new()
 		corner.text = str(spec[0])
-		BroadcastUI.text(corner, int(spec[2]), Color("CCEADB"), 2)
+		BroadcastUI.text(corner, int(spec[2]), BroadcastUI.FRONT_PAPER, 2)
 		corner.position = spec[1]
-		add_child(corner)
+		back.add_child(corner)
+	var stamp_right := Label.new()
+	stamp_right.text = "OCT 31 1987"
+	BroadcastUI.text(stamp_right, 19, BroadcastUI.FRONT_AMBER, 2)
+	stamp_right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	stamp_right.offset_left = -160
+	stamp_right.offset_right = -36
+	stamp_right.offset_top = 20
+	stamp_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	back.add_child(stamp_right)
+
 	var tracking := CanvasLayer.new()
 	tracking.layer = 121
 	add_child(tracking)
@@ -103,6 +137,18 @@ func _ready() -> void:
 	visible = false
 	set_process(false)
 	set_process_input(false)
+
+
+## Presentation helper for capture/testing.
+func preview_loading_card(caption: String, district: String, progress: float, detail: String) -> void:
+	_caption.text = caption
+	_district.text = district
+	_district.visible = not district.is_empty()
+	_bar.value = clampf(progress, 0.0, 1.0)
+	_counter.text = detail
+	if _reels:
+		_reels.angle = progress * 6.0
+		_reels.queue_redraw()
 
 
 ## Light menus switch on the normal scene-change frame while the wipe plays.
@@ -199,6 +245,9 @@ func _process(delta: float) -> void:
 			set_process(false)
 		return
 	_clock += delta
+	if _reels and not Settings.reduced_flash:
+		_reels.angle = _clock * 5.2
+		_reels.queue_redraw()
 	if _announcement != "" and _clock < MAP_REVEAL_SECONDS:
 		return
 	_caption.text = "LOADING TAPE"
@@ -299,3 +348,57 @@ func _abort(message: String) -> void:
 	if not message.is_empty():
 		push_error("SceneLoader: " + message)
 		load_failed.emit(message)
+
+
+class _TestCardBackdrop extends Control:
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#070c11"))
+		# Subtle dark SMPTE calibration strip across top & bottom borders
+		var bars := [
+			Color("#3c3e36"), Color("#4d3c1a"), Color("#193d44"),
+			Color("#1f3a1f"), Color("#3e1e36"), Color("#471d22"), Color("#192844"),
+		]
+		var bw := w / float(bars.size())
+		for i in bars.size():
+			draw_rect(Rect2(i * bw, 0.0, bw + 1.0, 10.0), bars[i])
+			draw_rect(Rect2(i * bw, h - 10.0, bw + 1.0, 10.0), bars[i].darkened(0.25))
+		# Quiet CRT graticule lines
+		var gcol := Color(0.36, 0.88, 0.90, 0.05)
+		for gx in range(1, 12):
+			draw_line(Vector2(w * float(gx) / 12.0, 12.0), Vector2(w * float(gx) / 12.0, h - 12.0), gcol, 1.0)
+		for gy in range(1, 9):
+			draw_line(Vector2(0.0, h * float(gy) / 9.0), Vector2(w, h * float(gy) / 9.0), gcol, 1.0)
+		# Center crosshair framing the tape window
+		var cx := w * 0.5
+		var cy := h * 0.5
+		var tcol := Color(BroadcastUI.FRONT_AMBER, 0.16)
+		draw_line(Vector2(24.0, cy), Vector2(cx - 280.0, cy), tcol, 1.0)
+		draw_line(Vector2(cx + 280.0, cy), Vector2(w - 24.0, cy), tcol, 1.0)
+
+
+class _ReelTransport extends Control:
+	var angle := 0.0
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var win := Rect2(w * 0.5 - 150.0, 6.0, 300.0, h - 12.0)
+		draw_rect(win, Color("#0a0f14"))
+		draw_rect(win, Color(BroadcastUI.FRONT_AMBER, 0.42), false, 1.5)
+		var left_c := Vector2(win.position.x + 76.0, win.get_center().y)
+		var right_c := Vector2(win.end.x - 76.0, win.get_center().y)
+		# Magnetic tape bridge between spools
+		draw_line(left_c + Vector2(0, 21), right_c + Vector2(0, 14), Color("#2d2018"), 3.0)
+		_spool(left_c, 24.0)
+		_spool(right_c, 18.0)
+		draw_string(BroadcastUI.FONT, Vector2(win.position.x, win.get_center().y + 6.0), "T-120", HORIZONTAL_ALIGNMENT_CENTER, win.size.x, 18, Color(BroadcastUI.FRONT_MUTED, 0.72))
+
+	func _spool(c: Vector2, pack: float) -> void:
+		draw_circle(c, pack, Color("#3a281d"))
+		draw_circle(c, 11.0, Color("#ded8c6"))
+		for i in 6:
+			var a := angle + i * TAU / 6.0
+			draw_line(c + Vector2.from_angle(a) * 4.0, c + Vector2.from_angle(a) * 10.0, Color("#11161c"), 2.0)
+		draw_circle(c, 3.5, Color("#11161c"))

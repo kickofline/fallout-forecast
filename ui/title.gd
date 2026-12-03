@@ -1,5 +1,7 @@
 extends Control
-## Cold open on the tape loader, then switch to the VCR's playback menu.
+## Cold open on the 1987 Civil Defense VCR deck, then switch into Station 03's
+## live 3D Ready-Room with camera transitions between the Broadcast Desk,
+## Decon Suit Locker, and CRT Calibration Terminal.
 
 const LOBBY_SCENE := "res://ui/lobby.tscn"
 const RETRO_SCREEN := preload("res://retro/retro_screen.tscn")
@@ -8,45 +10,54 @@ const WHIRR := preload("res://assets/audio/sfx/vcr_whirr.wav")
 const EJECT := preload("res://assets/audio/sfx/vcr_eject.wav")
 const FAST_FORWARD := preload("res://assets/audio/sfx/vcr_ff.wav")
 const TRACKING := preload("res://assets/audio/sfx/vhs_glitch.ogg")
+const RELEASES := "https://github.com/kickofline/fallout-forecast/releases"
 const ENGAGE := 0.22
 const THREAD := 0.36
 const TRACK := 0.72
 const PLAY := 0.96
-const OSD_COLOR := Color("CCEADB")
 
 var _playback := Control.new()
-var _content := Control.new()
+var _room: CommandRoom3D
+var _ui_root := MarginContainer.new()
+var _desk_view := Control.new()
 var _menu := VBoxContainer.new()
 var _settings_panel := PanelContainer.new()
 var _settings := VBoxContainer.new()
 var _settings_initial: HSlider
 var _suit_panel := PanelContainer.new()
-var _suit := VBoxContainer.new()
+var _suit_rig: SuitRigDrawer
 var _intro := Control.new()
 var _deck := VcrDeck.new()
 var _snow := ColorRect.new()
 var _snow_material := ShaderMaterial.new()
 var _transport := AudioStreamPlayer.new()
 var _tracking := AudioStreamPlayer.new()
-var _backdrop_viewport: SubViewport
 var _counter: Label
+var _station_tag: Label
 var _settings_button: Button
 var _suit_button: Button
 var _feats_button: Button
-var _suit_picker: SuitPicker
 var _feats_screen: FeatsScreen
+var _status_banner: PanelContainer
+var _status_label: Label
+var _error_panel: PanelContainer
 var _t := 0.0
 var _menu_ready := false
 var _ejecting := false
 var _seconds := 0
+var _dragging_suit := false
 
 
 func _ready() -> void:
-	theme = BroadcastUI.theme()
+	theme = FrontEndTheme.make_theme()
 	TouchInput.release_pointer()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if Net.dedicated:
+		set_process(false)
+		return
+
 	_add_full_rect(_playback, self)
-	_build_street_backdrop()
+	_build_ready_room_backdrop()
 	_build_playback_menu()
 	TouchInput.layout_changed.connect(_layout_touch_menu)
 	_layout_touch_menu()
@@ -76,23 +87,28 @@ func _build_tape_loader() -> void:
 	var wall_material := ShaderMaterial.new()
 	var wall_shader := Shader.new()
 	wall_shader.code = """shader_type canvas_item;
-
 void fragment() {
-	vec2 p = UV - vec2(.5, .54);
-	float light = max(0.0, 1.0 - length(p * vec2(1.6, 1.3)));
-	float shelf = smoothstep(.894, .909, UV.y);
-	vec3 wall = mix(vec3(.022, .021, .033), vec3(.107, .091, .118), light * light);
-	COLOR = vec4(wall * (1.0 - shelf * .35), 1.0);
+	vec2 p = UV - vec2(.5, .52);
+	float light = max(0.0, 1.0 - length(p * vec2(1.45, 1.25)));
+	vec3 wall = mix(vec3(.018, .022, .030), vec3(.075, .072, .062), light * light);
+	COLOR = vec4(wall, 1.0);
 }"""
 	wall_material.shader = wall_shader
 	wall.material = wall_material
 	_add_full_rect(wall, _intro)
 	_intro.add_child(_deck)
 	_deck.tape_depth = -84.0
-	var skip := _label(_intro, "SKIP >>", Vector2(0, 674), 18, BroadcastUI.MUTED, 960.0)
-	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	skip.offset_top = -45
-	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var skip_wrap := CenterContainer.new()
+	skip_wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	skip_wrap.offset_top = -40
+	skip_wrap.offset_bottom = -12
+	skip_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intro.add_child(skip_wrap)
+	var skip_caps := FrontEndTheme.KeyCapBar.new([{"glyph": "ANY KEY", "label": "FAST-FORWARD >>"}])
+	skip_caps.custom_minimum_size = Vector2(210, 24)
+	skip_wrap.add_child(skip_caps)
+
 	_snow_material.shader = _snow_shader()
 	_snow_material.set_shader_parameter("steady", Settings.reduced_flash)
 	_snow.material = _snow_material
@@ -100,123 +116,358 @@ void fragment() {
 	_add_full_rect(_snow, self)
 
 
+func _build_ready_room_backdrop() -> void:
+	_room = CommandRoom3D.new()
+	_playback.add_child(_room)
+
+	# Directional dark-glass scrim: darkens left column for effortless legibility
+	# while keeping the right-side 3D Decon Locker & hazmat suit luminous.
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = """shader_type canvas_item;
+void fragment() {
+	float left = 1.0 - smoothstep(.20, .66, UV.x);
+	float top = (1.0 - smoothstep(0.0, .14, UV.y)) * .45;
+	float bot = smoothstep(.86, 1.0, UV.y) * .50;
+	float opacity = .14 + .52 * left + top + bot;
+	COLOR = vec4(.014, .022, .032, clamp(opacity, 0.0, .82));
+}"""
+	mat.shader = shader
+	shade.material = mat
+	_playback.add_child(shade)
+
+	# Quiet rain-streak reflection across the bunker atmosphere
+	var rain := ColorRect.new()
+	rain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rmat := ShaderMaterial.new()
+	var rshader := Shader.new()
+	rshader.code = """shader_type canvas_item;
+void fragment(){
+	vec2 p = UV * vec2(170.0, 35.0);
+	p.y += TIME * 8.5;
+	float streak = step(.975, fract(p.x + p.y * .07)) * step(.74, fract(p.y));
+	COLOR = vec4(.55, .82, .85, streak * .10);
+}"""
+	rmat.shader = rshader
+	rain.material = rmat
+	_playback.add_child(rain)
+
+
 func _build_playback_menu() -> void:
-	_add_full_rect(_content, _playback)
-	_content.anchor_left = 0.5
-	_content.anchor_right = 0.5
-	_content.offset_left = -480
-	_content.offset_right = 480
-	_label(_content, "PLAY", Vector2(78, 34), 22, OSD_COLOR)
-	_label(_content, ">" if OS.has_feature("web") else "▶", Vector2(51, 36), 17, OSD_COLOR)
-	_counter = _label(_content, "SP   00:00:00", Vector2(702, 34), 22, OSD_COLOR, 206.0)
+	_ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side: String in ["left", "right"]:
+		_ui_root.add_theme_constant_override("margin_" + side, 34)
+	_ui_root.add_theme_constant_override("margin_top", 20)
+	_ui_root.add_theme_constant_override("margin_bottom", 18)
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_playback.add_child(_ui_root)
+
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", 10)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_root.add_child(frame)
+
+	# --- Top Broadcast Telemetry Strip ---
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(top)
+
+	var rec_led := FrontEndTheme.StatusLed.new(9.0, FrontEndTheme.DANGER, true, 1.2)
+	rec_led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(rec_led)
+	var play_lbl := FrontEndTheme.label("PLAY  //  EBS-87", 20, FrontEndTheme.PAPER, 2)
+	top.add_child(play_lbl)
+
+	_station_tag = FrontEndTheme.label("STATION 03 : BROADCAST DESK", 18, FrontEndTheme.AMBER, 2)
+	_station_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_station_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(_station_tag)
+
+	_counter = FrontEndTheme.label("SP   00:00:00", 20, FrontEndTheme.CYAN, 2)
 	_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_label(_content, "OCT 31 1987", Vector2(52, 658), 19, OSD_COLOR)
+	top.add_child(_counter)
 
-	var first := _label(_content, "FALLOUT", Vector2(96, 91), 99, Color("E6EEE2"))
-	var second := _label(_content, "FORECAST", Vector2(96, 174), 99, Color("A9E9D9"))
-	for line in [first, second]:
-		line.add_theme_constant_override("shadow_offset_x", 3)
-		line.add_theme_constant_override("shadow_offset_y", 3)
-		line.add_theme_color_override("font_shadow_color", Color("267E75"))
+	frame.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.AMBER, 0.30), 1.0))
 
-	_menu.position = Vector2(104, 328)
-	_menu.custom_minimum_size.x = 354.0
+	# --- Middle Content Area (Desk Switchbank / Suit Locker / CRT Terminal) ---
+	var stage := Control.new()
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(stage)
+
+	_build_desk_station(stage)
+	_build_settings_terminal(stage)
+	_build_suit_locker_station(stage)
+
+	# --- Bottom Key-Cap Strip ---
+	frame.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22), 1.0))
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 12)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(bottom)
+	var caps := FrontEndTheme.KeyCapBar.new([
+		{"action": "nav", "label": "SELECT"},
+		{"action": "confirm", "label": "ENGAGE"},
+		{"action": "cancel", "label": "BACK"},
+	])
+	caps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(caps)
+	var date_stamp := FrontEndTheme.label("OCT 31 1987  //  CH 03", 18, Color(FrontEndTheme.AMBER, 0.80), 1)
+	bottom.add_child(date_stamp)
+
+	_playback.hide()
+
+
+func _build_desk_station(parent: Control) -> void:
+	_desk_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_desk_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(_desk_view)
+
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	col.offset_left = 10
+	col.offset_top = 18
+	col.offset_right = 430
+	col.offset_bottom = -8
+	col.add_theme_constant_override("separation", 12)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_view.add_child(col)
+
+	# Hero Broadcast Title Lockup
+	var title_box := VBoxContainer.new()
+	title_box.add_theme_constant_override("separation", -18)
+	title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(title_box)
+
+	var first := FrontEndTheme.label("FALLOUT", 96, Color("#f2ecda"), 2)
+	first.add_theme_constant_override("shadow_offset_x", 3)
+	first.add_theme_constant_override("shadow_offset_y", 3)
+	first.add_theme_color_override("font_shadow_color", Color("#194b4d"))
+	title_box.add_child(first)
+
+	var second := FrontEndTheme.label("FORECAST", 96, FrontEndTheme.AMBER, 2)
+	second.add_theme_constant_override("shadow_offset_x", 3)
+	second.add_theme_constant_override("shadow_offset_y", 3)
+	second.add_theme_color_override("font_shadow_color", Color("#4a2908"))
+	title_box.add_child(second)
+
+	# Compact Civil Defense Warning Strip
+	var alert_row := HBoxContainer.new()
+	alert_row.add_theme_constant_override("separation", 8)
+	alert_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(alert_row)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.24, 0.14, 0.03, 0.90), FrontEndTheme.AMBER, 3, 8, 2))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	alert_row.add_child(badge)
+	badge.add_child(FrontEndTheme.label("CIVIL DEFENSE ALERT", 16, FrontEndTheme.AMBER_BRIGHT, 0))
+	alert_row.add_child(FrontEndTheme.label("ACID FRONT // PINECREST", 17, FrontEndTheme.CYAN, 1))
+
+	# Connection status strip (shown only while connecting)
+	_status_banner = PanelContainer.new()
+	_status_banner.add_theme_stylebox_override("panel", FrontEndTheme.bezel(FrontEndTheme.GLASS_DEEP, FrontEndTheme.CYAN, 3, 10, 5))
+	_status_banner.hide()
+	col.add_child(_status_banner)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 8)
+	_status_banner.add_child(srow)
+	srow.add_child(FrontEndTheme.StatusLed.new(8.0, FrontEndTheme.CYAN, true, 3.0))
+	_status_label = FrontEndTheme.label("", 19, FrontEndTheme.CYAN, 1)
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	srow.add_child(_status_label)
+
+	# Broadcast Switchbank Menu
+	_menu.custom_minimum_size.x = 368.0
 	_menu.add_theme_constant_override("separation", 7)
-	_content.add_child(_menu)
+	col.add_child(_menu)
+
 	if OS.has_feature("web"):
-		# Web: PLAY SOLO shares its row with a DOWNLOAD button for the desktop build.
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 7)
 		_menu.add_child(row)
-		var play := _button(row, "PLAY SOLO", _on_play)
+		var play := _switch(row, "01  PLAY SOLO", _on_play, "primary")
 		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		BroadcastUI.button_role(play, true)
-		var download := _button(row, "DOWNLOAD", _on_download)
+		var download := _switch(row, "DESKTOP", _on_download, "channel")
 		download.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		download.custom_minimum_size.x = 148
+		download.custom_minimum_size.x = 132
 		download.tooltip_text = "Windows / Linux build"
-		BroadcastUI.button_role(download, false, false)
 	else:
-		BroadcastUI.button_role(_button(_menu, "PLAY SOLO", _on_play), true)
-	_button(_menu, "CLOUD PLAY", _on_join)
-	_suit_button = _button(_menu, "SUIT", _on_suit)
-	_feats_button = _button(_menu, "ACHIEVEMENTS", func(): _open_feats(FeatsScreen.Filter.ALL, _feats_button))
-	_settings_button = _button(_menu, "SETTINGS", _on_settings)
-	var quit := _button(_menu, "QUIT", _on_quit)
-	BroadcastUI.button_role(quit, false, true)
+		_switch(_menu, "01  PLAY SOLO", _on_play, "primary")
+	_switch(_menu, "02  CLOUD PLAY", _on_join, "system")
+	_suit_button = _switch(_menu, "03  SUIT LOCKER", _on_suit, "default")
+	_feats_button = _switch(_menu, "04  PATCH WALL", func(): _open_feats(FeatsScreen.Filter.ALL, _feats_button), "default")
+	_settings_button = _switch(_menu, "05  CRT TERMINAL", _on_settings, "default")
+	var quit := _switch(_menu, "06  EJECT TAPE", _on_quit, "ghost")
 	quit.visible = not OS.has_feature("web")
 	_set_menu_enabled(false)
 
-	var panel_style := BroadcastUI.panel(BroadcastUI.OVERLAY, BroadcastUI.CYAN)
-	panel_style.content_margin_left = 16
-	panel_style.content_margin_right = 16
-	panel_style.content_margin_top = 14
-	panel_style.content_margin_bottom = 14
+	# Subtle diegetic nameplate tag pointing at Locker 01 on the right
+	var locker_tag := PanelContainer.new()
+	locker_tag.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	locker_tag.offset_left = -216
+	locker_tag.offset_top = -54
+	locker_tag.offset_right = -10
+	locker_tag.offset_bottom = -8
+	locker_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	locker_tag.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.025, 0.04, 0.055, 0.72), Color(FrontEndTheme.AMBER, 0.40), 3, 10, 5))
+	_desk_view.add_child(locker_tag)
+	var lt_box := HBoxContainer.new()
+	lt_box.add_theme_constant_override("separation", 8)
+	lt_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	locker_tag.add_child(lt_box)
+	var lt_led := FrontEndTheme.StatusLed.new(8.0, FrontEndTheme.ACID, true)
+	lt_led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lt_box.add_child(lt_led)
+	var lt_col := VBoxContainer.new()
+	lt_col.add_theme_constant_override("separation", -2)
+	lt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lt_box.add_child(lt_col)
+	lt_col.add_child(FrontEndTheme.label("LOCKER 01 // READY", 16, FrontEndTheme.AMBER_BRIGHT, 1))
+	var callsign := Settings.player_name.to_upper() if Settings.player_name != "" else "UNIT-01"
+	lt_col.add_child(FrontEndTheme.label(callsign + "  /  " + Cosmetics.skin_name(Settings.suit_skin), 15, FrontEndTheme.MUTED, 0))
 
-	_settings_panel.position = Vector2(492, 68)
-	_settings_panel.custom_minimum_size.x = 380.0
-	_settings_panel.add_theme_stylebox_override("panel", panel_style)
+
+func _build_settings_terminal(parent: Control) -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(center)
+
+	_settings_panel.custom_minimum_size.x = 486
+	_settings_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(FrontEndTheme.GLASS_DEEP, FrontEndTheme.AMBER, 3, 18, 14))
 	_settings_panel.hide()
-	_content.add_child(_settings_panel)
-	_settings.add_theme_constant_override("separation", 5)
+	center.add_child(_settings_panel)
+	_settings_panel.add_child(FrontEndTheme.CrtCornerOverlay.new(Color(FrontEndTheme.AMBER, 0.65), 12.0))
+
+	_settings.add_theme_constant_override("separation", 6)
 	_settings_panel.add_child(_settings)
-	var heading := Label.new()
-	heading.text = "SETTINGS"
-	BroadcastUI.text(heading, 34, BroadcastUI.CYAN)
-	_settings.add_child(heading)
-	_settings_initial = _slider(_settings, "SENSITIVITY", 0.0005, 0.006, Settings.mouse_sensitivity, func(v: float): Settings.mouse_sensitivity = v)
-	_slider(_settings, "VOLUME", 0.0, 1.0, Settings.master_volume, _set_volume)
-	_toggle("RETRO VHS EFFECT", Settings.retro_enabled, Settings.set_retro)
-	_toggle("REDUCED FLASHING", Settings.reduced_flash, Settings.set_reduced_flash)
-	_toggle("LARGE HUD", Settings.hud_scale > 1.0, Settings.set_large_hud)
-	_toggle("FPS OVERLAY", Settings.perf_overlay, func(on: bool):
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_settings.add_child(head)
+	var led := FrontEndTheme.StatusLed.new(9.0, FrontEndTheme.AMBER, true)
+	led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(led)
+	var title := FrontEndTheme.label("SYS://CALIBRATION_TERM_87", 28, FrontEndTheme.AMBER_BRIGHT, 1)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(FrontEndTheme.label("REV 4.7", 17, FrontEndTheme.CYAN, 1))
+	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.AMBER, 0.35)))
+
+	# Calibration sliders (segmented phosphor bars)
+	var sens_meter := FrontEndTheme.MeterSlider.new(
+		"AIM SENSITIVITY", 0.0005, 0.006, Settings.mouse_sensitivity,
+		func(v: float): Settings.mouse_sensitivity = v,
+		func(v: float) -> String: return "%d%%" % int(round(inverse_lerp(0.0005, 0.006, v) * 100.0))
+	)
+	_settings.add_child(sens_meter)
+	_settings_initial = sens_meter.slider
+
+	var vol_meter := FrontEndTheme.MeterSlider.new(
+		"AUDIO GAIN", 0.0, 1.0, Settings.master_volume,
+		_set_volume,
+		func(v: float) -> String: return "%d%%" % int(round(v * 100.0))
+	)
+	_settings.add_child(vol_meter)
+
+	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22)))
+
+	# Bakelite Rocker Switches
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("RETRO VHS SIGNAL", Settings.retro_enabled, Settings.set_retro))
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("REDUCED FLASHING", Settings.reduced_flash, Settings.set_reduced_flash))
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("LARGE HELMET HUD", Settings.hud_scale > 1.0, Settings.set_large_hud))
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("FPS TELEMETRY", Settings.perf_overlay, func(on: bool):
 		Settings.perf_overlay = on
-		Settings.save())
-	_toggle("SEND TELEMETRY", Settings.telemetry_enabled, func(on: bool):
+		Settings.save()))
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("SEND DIAGNOSTICS", Settings.telemetry_enabled, func(on: bool):
 		Settings.telemetry_enabled = on
-		Settings.save())
-	var server_caption := Label.new()
-	server_caption.text = "SERVER"
-	BroadcastUI.text(server_caption, 20, BroadcastUI.CYAN)
-	_settings.add_child(server_caption)
+		Settings.save()))
+
+	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22)))
+
+	# Server Relay Address
+	var srv_row := HBoxContainer.new()
+	srv_row.add_theme_constant_override("separation", 8)
+	_settings.add_child(srv_row)
+	srv_row.add_child(FrontEndTheme.label("RELAY (WSS)", 18, FrontEndTheme.CYAN, 1))
 	var server_edit := LineEdit.new()
+	server_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	server_edit.text = Settings.server_url
 	server_edit.placeholder_text = Net.CLOUD_URL
-	server_edit.custom_minimum_size.y = 36
+	server_edit.custom_minimum_size.y = 34
 	server_edit.text_changed.connect(func(t: String): Settings.server_url = t.strip_edges())
 	server_edit.text_submitted.connect(func(_t: String):
 		Sound.play("ui_click")
 		Settings.save())
 	BroadcastUI.focus_sound(server_edit)
-	_settings.add_child(server_edit)
-	var export := _button(_settings, "EXPORT PERF REPORT", func(): pass, 40)
+	srv_row.add_child(server_edit)
+
+	# Bottom action row: Export Perf + Back
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	_settings.add_child(foot)
+	var export := _switch(foot, "EXPORT PERF LOG", func(): pass, "channel", 38, true)
+	export.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	export.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	export.pressed.connect(func():
 		Perf.export_report()
-		export.text = "PERF REPORT DOWNLOADED" if OS.has_feature("web") else "PERF REPORT SAVED")
-	var settings_back := _button(_settings, "BACK", _on_back, 40)
-	BroadcastUI.button_role(settings_back, false, true)
+		export.text = "REPORT DOWNLOADED" if OS.has_feature("web") else "REPORT SAVED")
+	var settings_back := _switch(foot, "BACK", _on_back, "primary", 38, true)
+	settings_back.custom_minimum_size.x = 128
+	settings_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_suit_panel.position = Vector2(492, 92)
-	_suit_panel.custom_minimum_size.x = 380.0
-	_suit_panel.add_theme_stylebox_override("panel", panel_style)
+
+func _build_suit_locker_station(parent: Control) -> void:
+	var aligner := VBoxContainer.new()
+	aligner.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	aligner.offset_left = 10
+	aligner.offset_right = 398
+	aligner.alignment = BoxContainer.ALIGNMENT_CENTER
+	aligner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(aligner)
+
+	_suit_panel.custom_minimum_size.x = 388
+	_suit_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(FrontEndTheme.GLASS_DEEP, FrontEndTheme.AMBER, 3, 16, 14))
 	_suit_panel.hide()
-	_content.add_child(_suit_panel)
-	_suit.add_theme_constant_override("separation", 8)
-	_suit_panel.add_child(_suit)
-	var suit_heading := Label.new()
-	suit_heading.text = "SUIT"
-	BroadcastUI.text(suit_heading, 34, BroadcastUI.CYAN)
-	_suit.add_child(suit_heading)
-	_suit_picker = SuitPicker.new(Vector2i(264, 214))
-	_suit_picker.changed.connect(func(color: int, skin: int):
-		Settings.suit_color = color
-		Settings.suit_skin = skin)
-	_suit.add_child(_suit_picker)
+	aligner.add_child(_suit_panel)
+	_suit_panel.add_child(FrontEndTheme.CrtCornerOverlay.new(Color(FrontEndTheme.AMBER, 0.55), 10.0))
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_suit_panel.add_child(col)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	col.add_child(head)
+	var led := FrontEndTheme.StatusLed.new(9.0, FrontEndTheme.ACID, true)
+	led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(led)
+	var heading := FrontEndTheme.label("DECON LOCKER 01", 28, FrontEndTheme.AMBER_BRIGHT, 1)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(heading)
+	col.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.AMBER, 0.35)))
+
+	_suit_rig = SuitRigDrawer.new(false)
+	_suit_rig.changed.connect(func(c: int, s: int):
+		Settings.suit_color = c
+		Settings.suit_skin = s
+		Settings.save())
+	_suit_rig.preview_changed.connect(func(c: int, s: int, locked: bool):
+		if _room:
+			_room.set_suit_look(c, s, locked))
+	col.add_child(_suit_rig)
+
 	var suit_feats: Button
-	suit_feats = _button(_suit, "FEATS  /  SUIT UNLOCKS", func(): _open_feats(FeatsScreen.Filter.SUITS, suit_feats), 40)
-	var suit_back := _button(_suit, "BACK", _on_back, 40)
-	BroadcastUI.button_role(suit_back, false, true)
-	_playback.hide()
+	suit_feats = _switch(col, "PATCH WALL  //  UNLOCKS", func(): _open_feats(FeatsScreen.Filter.SUITS, suit_feats), "system", 40, true)
+	suit_feats.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var suit_back := _switch(col, "BACK TO DESK", _on_back, "primary", 40, true)
+	suit_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _layout_touch_menu() -> void:
@@ -224,9 +475,6 @@ func _layout_touch_menu() -> void:
 	var target := maxf(44.0, 44.0 * TouchInput.units_per_css_pixel()) if touch else 44.0
 	for button in _menu_buttons():
 		button.custom_minimum_size.y = target
-	_menu.position = Vector2(500, 112) if touch and TouchInput.landscape else Vector2(104, 328)
-	_settings_panel.position.x = 274.0 if touch and not TouchInput.landscape else 492.0
-	_suit_panel.position.x = _settings_panel.position.x
 
 
 func _process(delta: float) -> void:
@@ -261,8 +509,8 @@ func _process(delta: float) -> void:
 		var switch := smoothstep(TRACK, PLAY, _t)
 		_intro.modulate.a = 1.0 - switch
 		_playback.show()
-		if _backdrop_viewport:
-			_backdrop_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		if _room:
+			_room.set_active(true)
 		_set_tracking(sin(PI * switch) * (0.22 if Settings.reduced_flash else 0.58))
 
 
@@ -275,7 +523,13 @@ func _input(event: InputEvent) -> void:
 		_play_transport(FAST_FORWARD)
 		_finish_intro()
 		get_viewport().set_input_as_handled()
-	elif (_settings_panel.visible or _suit_panel.visible) and event.is_action_pressed("ui_cancel"):
+		return
+	if _suit_panel.visible and _room:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging_suit = event.pressed and event.position.x > 420.0
+		elif event is InputEventMouseMotion and _dragging_suit:
+			_room.spin_suit(event.relative.x * 0.012)
+	if (_settings_panel.visible or _suit_panel.visible) and event.is_action_pressed("ui_cancel"):
 		Sound.play("ui_click")
 		_on_back()
 		get_viewport().set_input_as_handled()
@@ -288,8 +542,9 @@ func _finish_intro() -> void:
 	_intro.hide()
 	_snow.hide()
 	_playback.show()
-	if _backdrop_viewport:
-		_backdrop_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	if _room:
+		_room.set_active(true)
+		_room.set_suit_look(Settings.suit_color, Settings.suit_skin, false)
 	_set_menu_enabled(true)
 	_menu_buttons()[0].grab_focus()
 
@@ -311,61 +566,21 @@ func _add_full_rect(control: Control, parent: Control) -> void:
 	parent.add_child(control)
 
 
-func _label(parent: Control, text: String, at: Vector2, font_size: int, color: Color, width := 0.0) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.position = at
-	label.size.x = width
-	BroadcastUI.text(label, font_size, color, 2)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(label)
-	return label
-
-
-func _button(parent: Control, text: String, action: Callable, height := 44) -> Button:
+func _switch(parent: Control, caption: String, action: Callable, role := "default", height := 44, quiet := false) -> Button:
 	var button := Button.new()
-	button.text = text
+	button.text = caption
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.custom_minimum_size.y = height
-	BroadcastUI.button_role(button)
-	BroadcastUI.animate_button(button)
+	FrontEndTheme.style_switch(button, role, quiet)
+	FrontEndTheme.wire_switch(button, "ui_click")
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 
 
-func _toggle(caption: String, checked: bool, action: Callable) -> void:
-	var toggle := CheckButton.new()
-	toggle.text = caption
-	toggle.custom_minimum_size.y = 36
-	toggle.button_pressed = checked
-	toggle.toggled.connect(action)
-	BroadcastUI.animate_button(toggle)
-	_settings.add_child(toggle)
-
-
-func _slider(parent: Control, caption: String, lo: float, hi: float, value: float, on_change: Callable) -> HSlider:
-	var label := Label.new()
-	label.text = caption
-	BroadcastUI.text(label, 20, BroadcastUI.CYAN)
-	parent.add_child(label)
-	var slider := HSlider.new()
-	slider.min_value = lo
-	slider.max_value = hi
-	slider.step = (hi - lo) / 100.0
-	slider.value = value
-	slider.custom_minimum_size = Vector2(320, 20)
-	slider.value_changed.connect(on_change)
-	slider.value_changed.connect(func(_value: float): Sound.ui_focus())
-	BroadcastUI.focus_sound(slider)
-	parent.add_child(slider)
-	return slider
-
-
 func _set_volume(value: float) -> void:
 	Settings.master_volume = value
 	Settings.apply()
-
 
 
 func _on_play() -> void:
@@ -374,7 +589,6 @@ func _on_play() -> void:
 	SceneLoader.cut_to(Maps.SELECT_SCENE)
 
 
-## CLOUD PLAY goes straight to the cloud server (or the address in Settings).
 func _on_join() -> void:
 	Settings.save()
 	var err := Net.join_cloud()
@@ -382,7 +596,7 @@ func _on_join() -> void:
 		_show_error("Can't reach server (%d)" % err)
 		return
 	_set_menu_enabled(false)
-	_join_status("CONNECTING...")
+	_join_status("TUNING RELAY...")
 	if not Net.joined_server.is_connected(_on_joined):
 		Net.joined_server.connect(_on_joined, CONNECT_ONE_SHOT)
 	if not Net.connection_failed.is_connected(_on_join_failed):
@@ -401,24 +615,12 @@ func _on_join_failed() -> void:
 	_join_status("")
 	_set_menu_enabled(true)
 	var why: String = Net.last_error if Net.last_error != "" else "NO ANSWER"
-	_show_error("Join failed  -  %s" % why)
-
-
-var _status_label: Label
+	_show_error("JOIN FAILED  //  %s" % why)
 
 
 func _join_status(text: String) -> void:
-	if _status_label == null:
-		_status_label = Label.new()
-		BroadcastUI.text(_status_label, 20, BroadcastUI.CYAN)
-		BroadcastUI.back_label(_status_label, BroadcastUI.CYAN, 6)
-		_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_status_label.custom_minimum_size.x = _menu.custom_minimum_size.x
-		_status_label.size.x = _menu.custom_minimum_size.x
-		_status_label.position = _menu.position + Vector2(0, -48)
-		_content.add_child(_status_label)
 	_status_label.text = text
-	_status_label.visible = text != ""
+	_status_banner.visible = text != ""
 
 
 func _set_menu_enabled(enabled: bool) -> void:
@@ -426,7 +628,6 @@ func _set_menu_enabled(enabled: bool) -> void:
 		button.disabled = not enabled
 
 
-## Every menu button, including the ones inside the web PLAY / DOWNLOAD row.
 func _menu_buttons() -> Array[Button]:
 	var out: Array[Button] = []
 	for child in _menu.get_children():
@@ -439,11 +640,6 @@ func _menu_buttons() -> Array[Button]:
 	return out
 
 
-const RELEASES := "https://github.com/kickofline/fallout-forecast/releases"
-
-
-## Web only: download the desktop build that matches the visitor's OS (the
-## rolling "nightly" release CI refreshes on every master push).
 func _on_download() -> void:
 	var file := ""
 	if OS.has_feature("web"):
@@ -458,6 +654,8 @@ func _on_download() -> void:
 func _on_quit() -> void:
 	_ejecting = true
 	_playback.hide()
+	if _room:
+		_room.set_active(false)
 	_intro.modulate.a = 1.0
 	_intro.show()
 	_deck.display = "EJECT"
@@ -477,48 +675,55 @@ func _finish_eject() -> void:
 	get_tree().quit()
 
 
-## A failed join attempt keeps the error and its Back action in the menu area.
 func _show_error(text: String) -> void:
+	if is_instance_valid(_error_panel):
+		_error_panel.queue_free()
 	_menu.hide()
-	var panel := PanelContainer.new()
-	panel.position = _menu.position
-	panel.custom_minimum_size.x = _menu.custom_minimum_size.x
-	panel.add_theme_stylebox_override("panel", BroadcastUI.panel(BroadcastUI.OVERLAY, BroadcastUI.PINK))
-	_content.add_child(panel)
+	_error_panel = PanelContainer.new()
+	_error_panel.custom_minimum_size.x = 380.0
+	_error_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(FrontEndTheme.GLASS_DEEP, FrontEndTheme.DANGER, 4, 14, 12))
+	_menu.get_parent().add_child(_error_panel)
 	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
-	var label := Label.new()
-	label.text = text.to_upper()
+	row.add_theme_constant_override("separation", 10)
+	_error_panel.add_child(row)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	row.add_child(head)
+	head.add_child(FrontEndTheme.StatusLed.new(8.0, FrontEndTheme.DANGER, true, 2.5))
+	head.add_child(FrontEndTheme.label("SIGNAL FAULT", 20, FrontEndTheme.DANGER, 1))
+	var label := FrontEndTheme.label(text.to_upper(), 20, FrontEndTheme.PAPER, 1)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	BroadcastUI.text(label, 21, BroadcastUI.PINK)
 	row.add_child(label)
-	var back := _button(row, "BACK", func():
-		panel.queue_free()
+	var back := _switch(row, "DISMISS", func():
+		_error_panel.queue_free()
+		_error_panel = null
 		_menu.show()
-		_menu_buttons()[0].grab_focus())
-	BroadcastUI.button_role(back, true)
+		_menu_buttons()[0].grab_focus(), "danger", 40, true)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.grab_focus()
-	BroadcastUI.reveal(panel)
+	BroadcastUI.reveal(_error_panel)
 
 
 func _on_settings() -> void:
-	_menu.hide()
+	_desk_view.hide()
+	_suit_panel.hide()
 	_settings_panel.show()
+	_station_tag.text = "STATION 03 : CRT CALIBRATION TERMINAL"
+	if _room:
+		_room.set_station("terminal")
 	_settings_initial.grab_focus()
+	Sound.play("vcr_whirr", -20.0, 1.35)
 	SceneLoader.tracking_wipe()
 
 
-## The feats list over the menu; focus returns to `from` when it closes.
 func _open_feats(start: FeatsScreen.Filter, from: Control) -> void:
 	if is_instance_valid(_feats_screen):
 		return
 	_feats_screen = FeatsScreen.new(start)
-	# Hide the menu behind it so keyboard focus can't wander off the list.
-	_content.hide()
+	_ui_root.hide()
 	_feats_screen.closed.connect(func():
-		_content.show()
-		_suit_picker.refresh_locks()
+		_ui_root.show()
+		_suit_rig.refresh_locks()
 		if is_instance_valid(from):
 			from.grab_focus())
 	add_child(_feats_screen)
@@ -526,36 +731,44 @@ func _open_feats(start: FeatsScreen.Filter, from: Control) -> void:
 
 
 func _on_suit() -> void:
-	_menu.hide()
+	_desk_view.hide()
+	_settings_panel.hide()
 	_suit_panel.show()
-	_suit_picker.focus_selected()
+	_station_tag.text = "STATION 03 : DECON LOCKER 01"
+	if _room:
+		_room.set_station("suit")
+		_room.set_suit_look(_suit_rig.color, _suit_rig.skin, false)
+	_suit_rig.refresh_locks()
+	_suit_rig.focus_selected()
+	Sound.play("vcr_whirr", -20.0, 1.25)
 	SceneLoader.tracking_wipe()
 
 
 func _on_back() -> void:
 	Settings.save()
 	var button := _suit_button if _suit_panel.visible else _settings_button
+	_dragging_suit = false
 	_settings_panel.hide()
 	_suit_panel.hide()
-	_menu.show()
+	_desk_view.show()
+	_station_tag.text = "STATION 03 : BROADCAST DESK"
+	if _room:
+		_room.set_station("desk")
+		_room.set_suit_look(Settings.suit_color, Settings.suit_skin, false)
 	button.grab_focus()
+	Sound.play("vcr_whirr", -22.0, 1.15)
 	SceneLoader.tracking_wipe()
 
 
 func _snow_shader() -> Shader:
 	var shader := Shader.new()
 	shader.code = """shader_type canvas_item;
-
 uniform float strength = 0.0;
 uniform bool steady = false;
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(13.37, 78.233))) * 43758.5453);
-}
-
+float hash(vec2 p) { return fract(sin(dot(p, vec2(13.37, 78.233))) * 43758.5453); }
 void fragment() {
 	if (steady) {
-		COLOR = vec4(.09, .18, .34, strength);
+		COLOR = vec4(.09, .14, .18, strength);
 	} else {
 		float time = floor(TIME * 23.0);
 		float line = floor(UV.y * 240.0);
@@ -563,78 +776,8 @@ void fragment() {
 		vec2 cell = vec2(floor(UV.x * 320.0 + slip), line);
 		float grain = hash(cell + time);
 		float band = 1.0 - smoothstep(.04, .23, abs(fract(UV.y + TIME * 1.7) - .5));
-		vec3 snow = vec3(.10, .19, .31) + vec3(grain * .55 + band * .15);
+		vec3 snow = vec3(.10, .14, .18) + vec3(grain * .55 + band * .15);
 		COLOR = vec4(snow, strength);
 	}
 }"""
 	return shader
-
-
-func _build_street_3d(viewport: SubViewport) -> void:
-	# The VCR cover always depicts Pinecrest, independently of the run map.
-	var scene := load(Maps.entry(Maps.DEFAULT_ID).scene) as PackedScene
-	var level := scene.instantiate() as Node3D
-	viewport.add_child(level)
-	preload("res://props/building_restyle.gd").apply(level)
-	var signs := Node.new()
-	signs.set_script(preload("res://props/map_signs.gd"))
-	level.add_child(signs)
-	var camera := Camera3D.new()
-	viewport.add_child(camera)
-	camera.position = Vector3(-28, 2.2, -2)
-	camera.look_at(Vector3(-5, 1.5, 1))
-
-
-func _build_street_backdrop() -> void:
-	if OS.has_feature("web") or Net.dedicated:
-		# Building the whole map just for a backdrop froze the browser on the
-		# VHS screen; web shows a pre-rendered still of the same view instead
-		# (assets/ui/title_street.png, re-bake if the street changes).
-		var still := TextureRect.new()
-		still.texture = preload("res://assets/ui/title_street.png")
-		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_playback.add_child(still)
-	else:
-		var container := SubViewportContainer.new()
-		container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		container.stretch = true
-		container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_playback.add_child(container)
-		var viewport := SubViewport.new()
-		viewport.size = Vector2i(960, 720)
-		viewport.own_world_3d = true
-		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		container.add_child(viewport)
-		_backdrop_viewport = viewport
-		# Build the 3D street after the first frame so the screen shows at once.
-		_build_street_3d.call_deferred(viewport)
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade_material := ShaderMaterial.new()
-	var shade_shader := Shader.new()
-	shade_shader.code = """shader_type canvas_item;
-
-void fragment() {
-	float left = 1.0 - smoothstep(.28, .80, UV.x);
-	float rim = 2.0 * abs(UV.y - .5);
-	float opacity = .48 + .31 * left + .14 * pow(rim, 4.0);
-	COLOR = vec4(.014, .027, .052, opacity);
-}"""
-	shade_material.shader = shade_shader
-	shade.material = shade_material
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_playback.add_child(shade)
-	# A quiet streak texture animates the wet street without changing gameplay weather.
-	var rain := ColorRect.new()
-	rain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	var shader := Shader.new()
-	shader.code = """shader_type canvas_item;
-void fragment(){ vec2 p=UV*vec2(170.0,35.0); p.y+=TIME*9.0; float streak=step(.97,fract(p.x+p.y*.08))*step(.72,fract(p.y)); COLOR=vec4(.55,.8,.86,streak*.16); }"""
-	material.shader = shader
-	rain.material = material
-	_playback.add_child(rain)
