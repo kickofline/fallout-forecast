@@ -4,7 +4,9 @@ extends SceneTree
 ##        godot --path . -s tools/ui_bake/bake_ui_assets.gd -- preview <district> <outfile> <w> <h> <cam xyz> <target xyz>
 ## Then: python tools/ui_bake/finish_icons.py <outdir> assets/ui/items <sheet.png>
 ## Camera framings used (Dec 2026): pinecrest 960x720 -28 2.2 -2 -5 1.5 1 (title_street.png);
-## harbor 960x480 -30 13 5 35 0 40; maple_hollow 960x480 -34 12 20 -12 7 -4 (downscaled to 384x192 webp).
+## pinecrest card 960x480 -28 2.6 -2 -5 1.8 1; harbor 960x480 -30 13 5 35 0 40; maple_hollow 960x480 -34 12 20 -12 7 -4.
+## Map cards are baked with BAKE_RETRO=1 at 960x480 and kept at that size (pinecrest.webp, harbor.webp,
+## maple_hollow.webp); title_street.png stays clean because the title adds its own VHS pass.
 ## Run windowed with a private APPDATA so user settings stay untouched.
 
 const ICON_IDS := ["bait_radio", "battery_zapper", "bleach_bomb", "boombox_launcher", "disruptor",
@@ -111,7 +113,9 @@ func _bounds(node: Node3D) -> AABB:
 func _preview(district: String, outfile: String, size: Vector2i, cam_args: Array) -> void:
 	var settings := root.get_node("Settings")
 	settings.solo_map_id = district
-	settings.retro_enabled = false
+	# BAKE_RETRO=1 bakes the in-game PS1 + VHS look into the still (map cards).
+	var retro := OS.get_environment("BAKE_RETRO") == "1"
+	settings.retro_enabled = retro
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -131,6 +135,11 @@ func _preview(district: String, outfile: String, size: Vector2i, cam_args: Array
 	for layer in main.find_children("*", "CanvasLayer", true, false):
 		if layer.name != "RetroScreen":
 			layer.visible = false
+	var retro_screen := main.get_node_or_null("RetroScreen")
+	if retro_screen:
+		# Keep the signal look, drop the REC / timestamp OSD text.
+		for label in retro_screen.find_children("*", "Label", true, false):
+			label.visible = false
 	var weather := root.get_node("WeatherManager")
 	weather.auto_lightning = false
 	main.get_node("Enemies").set_physics_process(false)
