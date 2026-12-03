@@ -13,6 +13,9 @@ extends Node3D
 signal defeated
 
 const BossPart := preload("res://enemies/boss/boss_part.gd")
+const StormArt := preload("res://enemies/boss/fx/storm_art.gd")
+const StormColossus := preload("res://enemies/boss/fx/storm_colossus.gd")
+const CORE_OFFSET := Vector3(0.0, -1.8, 0.0)
 const BOSS_SCALE := 1.42
 const STORM_STEPS := [0.8, 0.55, 0.35]
 
@@ -64,9 +67,9 @@ var _parts: Array[Node] = []
 var _sac_halos: Array[MeshInstance3D] = []
 var _shell: MeshInstance3D
 var _body: Node3D
-var _cloud_material := StandardMaterial3D.new()
-var _sac_material := StandardMaterial3D.new()
-var _core_material := StandardMaterial3D.new()
+var _cloud_material: StandardMaterial3D
+var _sac_material: StandardMaterial3D
+var _core_material: StandardMaterial3D
 var _core_rings: Node3D
 var _storm_crown_outer: MeshInstance3D
 var _storm_crown_inner: MeshInstance3D
@@ -111,6 +114,33 @@ func _build() -> void:
 	_body = Node3D.new()
 	_body.name = "Body"
 	add_child(_body)
+	var visible_client := StormArt.visible_client()
+	var desktop := StormArt.desktop()
+	if visible_client and not desktop:
+		_build_compatibility_body()
+	for i in 3:
+		var a := TAU * i / 3.0
+		_parts.append(_make_part("Sac%d" % i, i, 1.7, Vector3(cos(a) * 5.0, -1.2, sin(a) * 5.0), _sac_material))
+	var core := _make_part("Core", 3, 2.2, CORE_OFFSET, _core_material)
+	_parts.append(core)
+	if not visible_client:
+		return
+	_core_rings = Node3D.new()
+	_core_rings.visible = false
+	core.add_child(_core_rings)
+	_shell = MeshInstance3D.new()
+	_shell.position = CORE_OFFSET
+	add_child(_shell)
+	if desktop:
+		var fx := StormColossus.new()
+		add_child(fx)
+		fx.build(self, _body, _parts, _shell, _core_rings, preview_only)
+	else:
+		_build_compatibility_parts()
+
+
+func _build_compatibility_body() -> void:
+	_cloud_material = StandardMaterial3D.new()
 	_cloud_material.albedo_color = Color(0.36, 0.48, 0.28)
 	_cloud_material.roughness = 1.0
 	_cloud_material.disable_fog = true
@@ -150,33 +180,29 @@ func _build() -> void:
 	_storm_crown_inner.material_override = inner_crown_mat
 	_body.add_child(_storm_crown_inner)
 
+	_sac_material = StandardMaterial3D.new()
 	_sac_material.albedo_color = Color(0.85, 1.0, 0.3)
 	_sac_material.emission_enabled = true
 	_sac_material.emission = Color(0.6, 1.0, 0.2)
 	_sac_material.emission_energy_multiplier = 2.8
+	_core_material = StandardMaterial3D.new()
+	_core_material.albedo_color = Color(1.0, 0.3, 0.6)
+	_core_material.emission_enabled = true
+	_core_material.emission = Color(1.0, 0.2, 0.5)
+	_core_material.emission_energy_multiplier = 2.2
+
+
+func _build_compatibility_parts() -> void:
 	var halo_mat := StandardMaterial3D.new()
 	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	halo_mat.albedo_color = Color(0.82, 1.0, 0.32, 0.82)
 	for i in 3:
-		var a := TAU * i / 3.0
-		var sac := _make_part("Sac%d" % i, i, 1.7, Vector3(cos(a) * 5.0, -1.2, sin(a) * 5.0), _sac_material)
 		var halo := MeshInstance3D.new()
 		halo.mesh = _ring_mesh(2.05, 2.32)
 		halo.material_override = halo_mat
-		sac.add_child(halo)
+		_parts[i].add_child(halo)
 		_sac_halos.append(halo)
-		_parts.append(sac)
-
-	_core_material.albedo_color = Color(1.0, 0.3, 0.6)
-	_core_material.emission_enabled = true
-	_core_material.emission = Color(1.0, 0.2, 0.5)
-	_core_material.emission_energy_multiplier = 2.2
-	var core := _make_part("Core", 3, 2.2, Vector3(0, -1.8, 0), _core_material)
-	_parts.append(core)
-	_core_rings = Node3D.new()
-	_core_rings.visible = false
-	core.add_child(_core_rings)
 	var ring_mat := StandardMaterial3D.new()
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.albedo_color = Color("#ff5689")
@@ -195,14 +221,11 @@ func _build() -> void:
 		rmesh.material_override = ring_mat
 		_core_rings.add_child(rmesh)
 
-	_shell = MeshInstance3D.new()
 	var shell_mat := StandardMaterial3D.new()
 	shell_mat.albedo_color = Color(0.5, 0.7, 0.4, 0.58)
 	shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shell.mesh = _part_mesh(2.85)
 	_shell.material_override = shell_mat
-	_shell.position = Vector3(0, -1.8, 0)
-	add_child(_shell)
 
 
 func _make_part(part_name: String, i: int, radius: float, pos: Vector3, material: Material) -> Node:
@@ -215,10 +238,11 @@ func _make_part(part_name: String, i: int, radius: float, pos: Vector3, material
 	sphere.radius = radius
 	cs.shape = sphere
 	body.add_child(cs)
-	var m := MeshInstance3D.new()
-	m.mesh = _part_mesh(radius)
-	m.material_override = material
-	body.add_child(m)
+	if material:
+		var m := MeshInstance3D.new()
+		m.mesh = _part_mesh(radius)
+		m.material_override = material
+		body.add_child(m)
 	add_child(body)
 	body.boss = self
 	body.index = i
@@ -265,13 +289,6 @@ static func _ring_mesh(inner: float, outer: float) -> TorusMesh:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_body.rotation.y += delta * 0.15
-	if _storm_crown_outer:
-		_storm_crown_outer.rotation.y -= delta * 1.15
-		_storm_crown_outer.rotation.z = -0.18 + sin(_t * 1.4) * 0.1
-	if _storm_crown_inner:
-		_storm_crown_inner.rotation.y += delta * 1.55
-		_storm_crown_inner.rotation.x = -0.26 + cos(_t * 1.7) * 0.1
 	var orbit_rate := 0.55 + 0.22 * (3 - sacs_left)
 	_orbit_angle = fposmod(_orbit_angle + delta * orbit_rate, TAU)
 	if not Net.is_host() and not is_nan(_net_orbit):
@@ -284,19 +301,8 @@ func _process(delta: float) -> void:
 		if is_instance_valid(sac) and sac.visible:
 			var a := TAU * i / 3.0 + sac_orbit
 			sac.position = Vector3(cos(a) * 5.0, -1.2, sin(a) * 5.0)
-	_sac_material.emission_energy_multiplier = 2.6 + sin(_t * 5.0) * 1.3
-	for i in _sac_halos.size():
-		var halo := _sac_halos[i]
-		if is_instance_valid(halo):
-			halo.rotation.x += delta * 1.4
-			halo.rotation.y += delta * 1.9
-			var s := 1.0 + 0.12 * sin(_t * 5.0 + i * 2.1)
-			halo.scale = Vector3.ONE * s
-	if _core_rings and _core_rings.visible:
-		_core_rings.rotation.y += delta * 2.2
-		_core_rings.rotation.x += delta * 1.1
-		_core_material.emission_energy_multiplier = 3.2 + sin(_t * 7.5) * 1.5
-	_cloud_material.emission = Color(0.75, 0.3, 0.1) if is_burning() else Color(0.16, 0.28, 0.1)
+	if _cloud_material:
+		_animate_compatibility(delta)
 	# Clients only draw it: position, part health and the burn timer ride one
 	# unreliable packet ten times a second, the kill is sent reliably below.
 	if Net.is_host() and Net.is_online():
@@ -341,6 +347,30 @@ func _process(delta: float) -> void:
 	if _summon_timer <= 0.0:
 		_summon_timer = summon_interval
 		_summon()
+
+
+func _animate_compatibility(delta: float) -> void:
+	_body.rotation.y += delta * 0.15
+	if _storm_crown_outer:
+		_storm_crown_outer.rotation.y -= delta * 1.15
+		_storm_crown_outer.rotation.z = -0.18 + sin(_t * 1.4) * 0.1
+	if _storm_crown_inner:
+		_storm_crown_inner.rotation.y += delta * 1.55
+		_storm_crown_inner.rotation.x = -0.26 + cos(_t * 1.7) * 0.1
+	var pulse := 0.0 if Settings.reduced_flash else 1.0
+	_sac_material.emission_energy_multiplier = 2.6 + sin(_t * 5.0) * 1.3 * pulse
+	for i in _sac_halos.size():
+		var halo := _sac_halos[i]
+		if is_instance_valid(halo):
+			halo.rotation.x += delta * 1.4
+			halo.rotation.y += delta * 1.9
+			var s := 1.0 + 0.12 * pulse * sin(_t * 5.0 + i * 2.1)
+			halo.scale = Vector3.ONE * s
+	if _core_rings and _core_rings.visible:
+		_core_rings.rotation.y += delta * 2.2
+		_core_rings.rotation.x += delta * 1.1
+		_core_material.emission_energy_multiplier = 3.2 + sin(_t * 7.5) * 1.5 * pulse
+	_cloud_material.emission = Color(0.75, 0.3, 0.1) if is_burning() else Color(0.16, 0.28, 0.1)
 
 
 ## A flare burning near the boss stops its healing for a moment.
@@ -406,7 +436,8 @@ func _pop_sac(i: int) -> void:
 	# Sac shatter: a wet low burst plus a rising reel tick per sac popped.
 	Sound.play("spore_burst", -4.0, 0.6)
 	Sound.play("reel_land", -8.0, 0.9 + 0.15 * (3 - sacs_left))
-	ShotFX.flash(get_parent(), part.global_position, Color(0.8, 1.0, 0.3), 8.0, 0.18)
+	if StormArt.visible_client() and not Settings.reduced_flash:
+		ShotFX.flash(get_parent(), part.global_position, Color(0.8, 1.0, 0.3), 8.0, 0.18)
 	GameManager.spawn_cloud(part.global_position, 10.0, 4.0)
 	Perf.mark("boss sac broken (%d left)" % sacs_left)
 	part.visible = false
@@ -433,27 +464,15 @@ func _pop_sac(i: int) -> void:
 func _shatter_shell() -> void:
 	Perf.mark("boss core exposed")
 	_spore_timer = minf(_spore_timer, 0.9)
-	Sound.play_at("explosion_big", _shell.global_position)
-	ShotFX.flash(get_parent(), _shell.global_position, Color("#ff5689"), 10.0, 0.25)
-	_shell.visible = false
+	var at := to_global(CORE_OFFSET)
+	Sound.play_at("explosion_big", at)
+	if StormArt.visible_client() and not Settings.reduced_flash:
+		ShotFX.flash(get_parent(), at, Color("#ff5689"), 10.0, 0.25)
+	if _shell:
+		_shell.visible = false
 	if _core_rings:
 		_core_rings.visible = true
-	for k in 8:
-		var shard := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.7, 0.45, 0.3)
-		shard.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.55, 0.78, 0.45)
-		shard.material_override = mat
-		get_parent().add_child(shard)
-		shard.global_position = _shell.global_position
-		var dir := Vector3(randf_range(-1, 1), randf_range(-0.4, 1.0), randf_range(-1, 1)).normalized()
-		var t := shard.create_tween().set_parallel(true)
-		t.tween_property(shard, "global_position", shard.global_position + dir * randf_range(5.0, 9.0), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		t.tween_property(shard, "rotation", Vector3(randf() * 6, randf() * 6, randf() * 6), 0.7)
-		t.tween_property(shard, "scale", Vector3.ZERO, 0.35).set_delay(0.35)
-		t.chain().tween_callback(shard.queue_free)
+
 
 
 func _die() -> void:

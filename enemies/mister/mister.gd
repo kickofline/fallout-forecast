@@ -9,6 +9,12 @@ extends EnemyBase
 var _cast_rain_ring := false
 
 
+func model_script() -> Script:
+	if miniboss_wave == 3 and preload("res://enemies/boss/fx/storm_art.gd").desktop():
+		return preload("res://enemies/mister/cloudburst_model.gd")
+	return super.model_script()
+
+
 func in_range_move(to_target: Vector3, buff: float) -> Vector3:
 	if to_target.length() >= keep_away:
 		return Vector3.ZERO

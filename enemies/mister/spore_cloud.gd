@@ -15,6 +15,11 @@ const MAX_LOBES := 8
 const CIRCLE_SEGMENTS := 36
 const RIM_WIDTH := 0.09
 const COINCIDENT_EPS := 0.12
+const StormArt := preload("res://enemies/boss/fx/storm_art.gd")
+const ACID_SURFACE := preload("res://enemies/mister/acid_surface.gdshader")
+
+static var _steam_quad: QuadMesh
+static var _steam_mat: ShaderMaterial
 
 var damage_per_second := 6.0
 var radius := 2.5
@@ -28,8 +33,11 @@ var _damage_time := 0.0
 var _lobes: Array[Dictionary] = []
 var _shapes: Array[CollisionShape3D] = []
 var _hazard_ids: Array[int] = []
-var _mesh_material := StandardMaterial3D.new()
-var _rim_material := StandardMaterial3D.new()
+var _mesh_material: StandardMaterial3D
+var _rim_material: StandardMaterial3D
+var _acid_material: ShaderMaterial
+var _steam: MultiMeshInstance3D
+var _steady_acid := false
 var _fill_mesh_instance: MeshInstance3D = null
 var _rim_mesh_instance: MeshInstance3D = null
 var _spore_meshes: Array[MeshInstance3D] = []
@@ -45,7 +53,7 @@ static func spawn(parent: Node, at: Vector3, is_acid: bool, cloud_radius: float,
 		dps: float, cloud_source: Variant = null, cloud_hazard_id := 0) -> Node:
 	var tree := parent.get_tree()
 	if _in_dome(at, tree, cloud_radius * 0.35):
-		if not Net.dedicated:
+		if StormArt.visible_client():
 			ShotFX.puff(parent, at + Vector3.UP * 0.3, Color(0.55, 0.95, 1.0, 0.7), 0.4, 0.5)
 		return null
 	var matches: Array[Area3D] = []
@@ -179,7 +187,7 @@ func _absorb(at: Vector3, other_radius: float, other_lifetime: float, dps: float
 	_register_hazard_id(other_hazard_id)
 	var rel := at - global_position
 	rel.y = 0.0
-	if _append_lobe_if_needed(rel, other_radius) and not Net.dedicated:
+	if _append_lobe_if_needed(rel, other_radius) and _mesh_material:
 		_rebuild_visuals()
 
 
@@ -209,7 +217,7 @@ func _absorb_cloud(other: Area3D) -> void:
 		rel.y = 0.0
 		if _append_lobe_if_needed(rel, float(other.get("radius"))):
 			changed = true
-	if changed and not Net.dedicated:
+	if changed and _mesh_material:
 		_rebuild_visuals()
 
 
@@ -294,7 +302,8 @@ func _build_rim_mesh() -> ArrayMesh:
 	for i in lobe_count:
 		var c_i := Vector2((_lobes[i].offset as Vector3).x, (_lobes[i].offset as Vector3).z)
 		var r_i := float(_lobes[i].radius)
-		var r_inner := maxf(r_i - RIM_WIDTH, 0.01)
+		var width := 0.15 if _acid_material else RIM_WIDTH
+		var r_inner := maxf(r_i - width, 0.01)
 		for k in CIRCLE_SEGMENTS:
 			var a0 := float(k) / float(CIRCLE_SEGMENTS) * TAU
 			var a1 := float((k + 1) % CIRCLE_SEGMENTS) / float(CIRCLE_SEGMENTS) * TAU
@@ -345,10 +354,12 @@ func _rebuild_visuals() -> void:
 		if _fill_mesh_instance == null:
 			_fill_mesh_instance = MeshInstance3D.new()
 			_fill_mesh_instance.position.y = 0.05
-			_fill_mesh_instance.material_override = _mesh_material
+			_fill_mesh_instance.material_override = _acid_material if _acid_material else _mesh_material
 			_fill_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_fill_mesh_instance)
 		_fill_mesh_instance.mesh = _build_acid_fill_mesh()
+		if _acid_material:
+			_rebuild_steam()
 	else:
 		for old_mesh in _spore_meshes:
 			if is_instance_valid(old_mesh):
@@ -377,6 +388,34 @@ func _rebuild_visuals() -> void:
 	_rim_mesh_instance.mesh = _build_rim_mesh()
 
 
+func _rebuild_steam() -> void:
+	# One surface for all the wisps, including when neighboring pools merge.
+	if _steam_quad == null:
+		_steam_quad = QuadMesh.new()
+		_steam_quad.size = Vector2(2.0, 1.0)
+	if _steam_mat == null:
+		_steam_mat = StormArt.veil(Color("#ceda78"), 0.25)
+	_steam_mat.set_shader_parameter("steady", Settings.reduced_flash)
+	if _steam == null:
+		_steam = MultiMeshInstance3D.new()
+		_steam.material_override = _steam_mat
+		_steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_steam.multimesh = MultiMesh.new()
+		_steam.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		_steam.multimesh.mesh = _steam_quad
+		add_child(_steam)
+	_steam.multimesh.instance_count = _lobes.size() * 2
+	for i in _lobes.size():
+		var lobe := _lobes[i]
+		var r := float(lobe.radius)
+		for j in 2:
+			var angle := i * 1.98 + j * PI * 0.58
+			var scale := Vector3(r * 0.76, 1.02 + j * 0.22, 1.0)
+			var at: Vector3 = lobe.offset + Vector3(sin(angle) * r * 0.38, 0.55 + j * 0.27, cos(angle) * r * 0.38)
+			var basis := Basis.from_scale(scale).rotated(Vector3.UP, angle)
+			_steam.multimesh.set_instance_transform(i * 2 + j, Transform3D(basis, at))
+
+
 func _ready() -> void:
 	add_to_group("spore_clouds")
 	add_to_group("enemy_hazards")
@@ -385,6 +424,15 @@ func _ready() -> void:
 	monitorable = false
 	_register_hazard_id(hazard_id)
 	_add_lobe(Vector3.ZERO, radius)
+	if not StormArt.visible_client():
+		return
+	_mesh_material = StandardMaterial3D.new()
+	_rim_material = StandardMaterial3D.new()
+	if acid and StormArt.desktop():
+		_acid_material = ShaderMaterial.new()
+		_acid_material.shader = ACID_SURFACE
+		_steady_acid = Settings.reduced_flash
+		_acid_material.set_shader_parameter("steady", _steady_acid)
 	_mesh_material.albedo_color = Color(0.64, 0.84, 0.12, 0.65) if acid else Color(0.45, 0.9, 0.25, 0.35)
 	_mesh_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mesh_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -392,8 +440,8 @@ func _ready() -> void:
 	_rim_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_rim_material.albedo_color = Color("#e7fc45") if acid else Color(0.7, 1.0, 0.3)
 	_rim_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if Net.dedicated:
-		return
+	if _acid_material:
+		_rim_material.albedo_color = Color("#dce780")
 	_rebuild_visuals()
 
 
@@ -405,7 +453,15 @@ func _physics_process(delta: float) -> void:
 		if _in_dome(pos, tree):
 			_age += delta * 6.0
 			break
-	_mesh_material.albedo_color.a = (0.65 if acid else 0.35) * clampf(1.0 - _age / lifetime, 0.0, 1.0)
+	var left := clampf(1.0 - _age / lifetime, 0.0, 1.0)
+	if _acid_material:
+		if _steady_acid != Settings.reduced_flash:
+			_steady_acid = Settings.reduced_flash
+			_acid_material.set_shader_parameter("steady", _steady_acid)
+			_steam_mat.set_shader_parameter("steady", _steady_acid)
+		_acid_material.set_shader_parameter("opacity", lerpf(0.46, 0.86, smoothstep(0.0, 0.24, left)))
+	elif _mesh_material:
+		_mesh_material.albedo_color.a = (0.65 if acid else 0.35) * left
 	if _age >= lifetime or GameManager.victory_locked or GameManager.finished:
 		queue_free()
 		return
