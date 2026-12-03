@@ -271,3 +271,43 @@ static func reveal(control: Control) -> void:
 	control.modulate.a = 0.0
 	var tween := control.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(control, "modulate:a", 1.0, .2)
+
+
+# ------------------------------------------------------------------ front-end helpers (append-only)
+const FRONT_AMBER := Color("#ffb347")
+const FRONT_AMBER_BRIGHT := Color("#ffd98e")
+const FRONT_AMBER_DIM := Color("#8a5d22")
+const FRONT_CYAN := Color("#5ce1e6")
+const FRONT_ACID := Color("#9be04a")
+const FRONT_DANGER := Color("#ff4757")
+const FRONT_PAPER := Color("#eae2cc")
+const FRONT_MUTED := Color("#899aa6")
+const FRONT_GLASS := Color(0.032, 0.048, 0.064, 0.84)
+const FRONT_GLASS_DEEP := Color(0.018, 0.028, 0.040, 0.92)
+const FRONT_BAKELITE := Color("#16191f")
+const FRONT_STEEL := Color("#262d36")
+
+
+static func front_bezel(bg := FRONT_GLASS, border := FRONT_AMBER_DIM, left_bar := 2, pad_x := 12, pad_y := 8) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(1)
+	s.border_width_left = left_bar
+	s.content_margin_left = pad_x
+	s.content_margin_right = pad_x
+	s.content_margin_top = pad_y
+	s.content_margin_bottom = pad_y
+	return s
+
+
+static func front_input_glyph(action: String) -> String:
+	if Settings.using_gamepad:
+		return {
+			"confirm": "A", "cancel": "B", "nav": "D-PAD",
+			"lr": "LB/RB", "tab": "X", "ready": "Y",
+		}.get(action, "A")
+	return {
+		"confirm": "ENTER", "cancel": "ESC", "nav": "↑↓",
+		"lr": "←→", "tab": "TAB", "ready": "R",
+	}.get(action, "ENTER")

@@ -14,17 +14,18 @@
   <style>
     :root {
       color-scheme: dark;
-      --ink: #0c1422;
-      --surround: #05090f;
-      --paper: #e8e9d5;
-      --cyan: #66dfda;
-      --pink: #ff5689;
-      --amber: #ffbf68;
-      --acid: #b8e56d;
-      --muted: #aabac7;
-      --panel: #14232d;
-      --primary: #244d57;
-      --hover: #2f626e;
+      --ink: #070b10;
+      --surround: #04070b;
+      --paper: #eae2cc;
+      --cyan: #5ce1e6;
+      --pink: #ff4757;
+      --amber: #ffb347;
+      --amber-bright: #ffd98e;
+      --acid: #9be04a;
+      --muted: #899aa6;
+      --panel: #10171f;
+      --primary: #2e1f0a;
+      --hover: #452d0d;
       --inset-top: env(safe-area-inset-top, 0px);
       --inset-right: env(safe-area-inset-right, 0px);
       --inset-bottom: env(safe-area-inset-bottom, 0px);
@@ -105,9 +106,9 @@
       text-align: center;
       overflow: hidden;
       background:
-        radial-gradient(circle at 50% 44%, #142838 0%, var(--ink) 74%);
-      border: 2px solid rgba(102, 223, 218, .35);
-      box-shadow: 0 0 60px rgba(0, 0, 0, .85);
+        radial-gradient(circle at 50% 44%, #151e27 0%, var(--ink) 74%);
+      border: 2px solid rgba(255, 179, 71, .42);
+      box-shadow: 0 0 60px rgba(0, 0, 0, .88);
     }
     @media (orientation: portrait) {
       #launch {
@@ -166,9 +167,9 @@
       letter-spacing: .02em;
       user-select: none;
     }
-    #title span { display: block; text-shadow: .035em .035em 0 #267e75; }
-    #title .a { color: #e6eee2; }
-    #title .b { color: #a9e9d9; }
+    #title span { display: block; text-shadow: .035em .035em 0 #3a2308; }
+    #title .a { color: #f2ecda; text-shadow: .035em .035em 0 #194b4d; }
+    #title .b { color: var(--amber); }
     #actions {
       position: relative;
       z-index: 1;
@@ -192,16 +193,16 @@
       min-height: clamp(3.4rem, 8.5vmin, 4.4rem);
       padding: .45rem clamp(1rem, 3vw, 2.2rem);
       font-size: clamp(1.7rem, 4vmin, 2.3rem);
-      color: var(--paper);
+      color: var(--amber-bright);
       background: var(--primary);
-      border: 1px solid rgba(102, 223, 218, .55);
-      border-left: 4px solid var(--cyan);
-      box-shadow: 0 0 28px rgba(102, 223, 218, .18);
+      border: 1px solid rgba(255, 179, 71, .58);
+      border-left: 4px solid var(--amber);
+      box-shadow: 0 0 28px rgba(255, 179, 71, .16);
     }
     #start:hover:not(:disabled) {
       background: var(--hover);
-      color: var(--cyan);
-      border-color: var(--cyan);
+      color: #fff;
+      border-color: var(--amber-bright);
       transform: scale(1.02);
     }
     #start:active:not(:disabled) { transform: scale(.985); }
