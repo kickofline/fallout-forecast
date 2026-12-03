@@ -40,6 +40,9 @@ const DOME_WARNING_COLOR := Color("#ffc365")
 const ROD_ARC_COLOR := Color(0.62, 0.95, 1.0)
 const ROD_STUN := 1.1
 const ROD_REVEAL := 3.0
+## Deployed throwables with local ambience (bleach fizz, flare sputter).
+const FX_ZONES := ["bleach_bomb", "flare_launcher"]
+var _fx_tick_left := 0.0
 
 func configure(system: RunLoot, key: int, definition_id: String, at: Vector3, motion: Vector3, quality: int, source: Node3D) -> void:
 	registry = system
@@ -186,8 +189,19 @@ func deploy(at: Vector3, duration: float, angle: float, announce := true) -> voi
 		_dome_replica_left = duration
 		_update_dome_warning(duration)
 		set_process(true)
+	elif not Net.dedicated and id in FX_ZONES:
+		if announce and id == "bleach_bomb":
+			CombatFX.puff(global_position + Vector3.UP * 0.3, Color(data.tracer_color.lerp(Color.WHITE, 0.4), 0.9), data.effect_radius * 0.22, 0.5)
+		set_process(true)
 
 func _process(delta: float) -> void:
+	if id in FX_ZONES:
+		_fx_tick_left -= delta
+		if _fx_tick_left <= 0.0:
+			_fx_tick_left = 0.3
+			CombatFX.zone_tick(id, global_position, data.effect_radius, data.tracer_color)
+		if not _dome_shell:
+			return
 	# Deploy events and late-join snapshots already carry the lifetime.
 	# Replicas count it down for visuals while the host owns removal.
 	if Net.is_host():
@@ -209,7 +223,12 @@ func _update_dome_warning(remaining: float) -> void:
 	_dome_warning = warning
 	var bright := warning == DomeWarning.PULSE
 	_dome_rim.material_override = _zone_material(DOME_WARNING_COLOR, 0.96 if bright else 0.64)
-	_dome_shell.material_override = _zone_material(DOME_WARNING_COLOR, 0.29 if bright else 0.13)
+	var shell := _dome_shell.material_override as ShaderMaterial
+	if shell:
+		shell.set_shader_parameter("tint", DOME_WARNING_COLOR)
+		shell.set_shader_parameter("strength", 1.6 if bright else 1.0)
+	else:
+		_dome_shell.material_override = _zone_material(DOME_WARNING_COLOR, 0.29 if bright else 0.13)
 
 func _make_shelter() -> void:
 	var area := Area3D.new()
@@ -315,13 +334,24 @@ func _build_zone(announce: bool) -> void:
 			_hemisphere.rings = 8
 		var dome := MeshInstance3D.new()
 		dome.mesh = _hemisphere
-		dome.material_override = _zone_material(color, 0.16)
+		if id == "shield_dome":
+			var shell := CombatFX.dome_material(color)
+			dome.material_override = shell
+		else:
+			dome.material_override = _zone_material(color, 0.16)
 		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		dome.scale = Vector3(data.effect_radius, 2.4 if id == "umbrella" else data.effect_radius, data.effect_radius)
 		add_child(dome)
 		if id == "shield_dome":
 			_dome_rim = rim
 			_dome_shell = dome
+			if announce and not Settings.reduced_flash:
+				var shell := dome.material_override as ShaderMaterial
+				shell.set_shader_parameter("pop", 0.6)
+				dome.create_tween().tween_property(shell, "shader_parameter/pop", 0.0, 0.45).set_ease(Tween.EASE_OUT)
+			if announce:
+				CombatFX.sparks(global_position + Vector3.UP * 0.2, Vector3.UP, 10, color)
+				CombatFX.light(global_position + Vector3.UP, color, 3.0, 0.3, data.effect_radius * 1.8)
 	if not OS.has_feature("web") and not Net.dedicated and id in ["shield_dome", "flare_launcher"]:
 		_light = OmniLight3D.new()
 		_light.light_color = color
@@ -512,14 +542,11 @@ func finish(at: Vector3, blast: bool) -> void:
 			# The strike itself (LightningFX) brings the bolt, flash, shake
 			# and thunder; this is the electric splash on the ground.
 			Sound.play_at("static_shock", at + Vector3.UP * 0.5, -2.0, 0.8)
-			ShotFX.puff(registry, at + Vector3.UP * 0.3, Color(ROD_ARC_COLOR, 0.8), data.effect_radius * 0.22, 0.32)
-			ShotFX.sparks(registry, at + Vector3.UP * 0.3, Vector3.UP, 16)
+			CombatFX.explosion(at, data.effect_radius, "rod", ROD_ARC_COLOR)
 		elif blast:
 			Juice.shake(0.7, at)
 			Sound.play_at(data.blast_sound, at)
-			ShotFX.puff(registry, at + Vector3.UP * 0.4, data.tracer_color, data.effect_radius * 0.3, 0.45)
-			ShotFX.sparks(registry, at + Vector3.UP * 0.3, Vector3.UP, 12)
-			ShotFX.flash(registry, at + Vector3.UP, data.tracer_color, 8.0, 0.15)
+			CombatFX.explosion(at, data.effect_radius, "rocket" if data.kind == WeaponData.Kind.ROCKET else "frag", data.tracer_color)
 		elif id == "shield_dome" and deployed:
 			Sound.play_at("dome_collapse", at, -10.0)
 	queue_free()

@@ -393,6 +393,7 @@ func _warm_combat_fx(base: Vector3, right: Vector3, up: Vector3) -> void:
 	ShotFX.flash(_holder, base, Color(1.0, 0.7, 0.4), 2.0, 0.3)
 	ShotFX.puff(_holder, base + up * 0.5, Color(1.0, 0.6, 0.2, 0.8), 0.3, 0.4)
 	ShotFX.sparks(_holder, base + up * 0.4, Vector3.UP, 4)
+	CombatFX.warm(_holder, base, right, up)
 	var numbers := preload("res://weapons/damage_number.gd").new()
 	_holder.add_child(numbers)
 	numbers.add_hit(base + up - right * 0.5, 12, false)
