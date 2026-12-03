@@ -1,60 +1,58 @@
 class_name ItemStatCard
 extends PanelContainer
-## Shared VHS broadcast item stats card: the Field Kit starter picker, the
-## Inventory inspector and the HUD vending / ground pickup readout all build
-## from this one component and its static helpers, so every screen reads the
-## same copy, colors, bar thickness and stat scaling.
+## Shared 1987 visor-glass item readout: used by the HUD targeting overlay
+## (vending bays & ground pickups) and the Loadout inventory inspector.
 ##
 ## Build once with ItemStatCard.new(layout, compact), then call set_item()
 ## (or configure()) whenever the item changes. Nodes are created up front and
-## only their text / values change, so updating never churns the scene tree.
+## only their values change, so updating never churns the scene tree.
 ##
 ## opts / info keys (all optional):
-##   badge: String       custom header badge text (starter picker key hint)
+##   badge: String       custom header badge text
 ##   source: String      "vending", "pickup" or "inventory" footer context
 ##   count: int          loaded rounds (guns) or stack size (everything else)
 ##   reserve, reserve_cap: int   carried reserve ammo (inventory guns)
 ##   price: int, affordable: bool, pouch_full: bool, swap: bool
-##   max_power, max_rate, max_mag: float   custom gun bar normalization
+##   max_power, max_rate, max_range, max_mag: float   custom gun bar normalization
 
 enum Layout { TALL, ROW }
 
 const AMMO_BOX := "ammo_box"
-const STAT_ROWS := 3
+const STAT_ROWS := 4
 ## HUD overlay width (compact mode).
 const COMPACT_WIDTH := 236.0
-const BAR_HEIGHT := 8
-const STAT_FONT := 16
-const SUPPLY_TINT := BroadcastUI.CYAN
-const CURSED_TINT := Color("#ff8fc8")
-const EMPTY_TEXT := "EMPTY SLOT — PICK UP GEAR OR BUY AT A STATION"
+const BAR_HEIGHT := 7
+const STAT_FONT := 15
+const SUPPLY_TINT := RunTheme.CYAN
+const CURSED_TINT := Color("#ff7bc2")
+const EMPTY_TEXT := "EMPTY RACK SLOT"
 
 const TAGLINES := {
-	"service_revolver": "Accurate heavy sidearm · tight hip & ADS spread",
-	"pump_shotgun": "8-pellet piercing buckshot · shell-by-shell reload",
-	"spray_rifle": "Full-auto 40-rd carbine · red-dot reflex sight",
-	"nail_driver": "Auto nailer · pins infected against nearby walls",
-	"hunting_rifle": "4x scoped bolt rifle · 3-pierce, 2.4x crits",
-	"pressure_washer": "Drenches foes (-35%), clears acid & repairs ally suits",
-	"rock_salt": "Double-barrel stagger blast · hard-stuns Statics",
-	"battery_zapper": "Chains lightning · puddles boost reach & bonus hops",
-	"flare_launcher": "Ignites foes (18 DPS) & dries acid rain (-75%)",
-	"harpoon": "Winch spear reels foes & yanks submerged Undertows",
-	"leaf_blower": "Cone blast pushes hordes, clears clouds & blunts slams",
-	"disruptor": "Hold fire: EMP field strips mutations & weakens foes",
-	"leaky_nailgun": "3-pierce auto nails · CURSE: drains suit -2%/s held",
-	"boombox_launcher": "Huge 110-dmg rockets · CURSE: blasts pull foes to you",
-	"lucky_penny_revolver": "25% instant-kill shots · CURSE: 10% chance to jam 2s",
-	"frag": "Quick-throw belt grenade · 90-dmg explosive blast",
-	"shield_dome": "Belt shelter bubble · blocks rain, repels & weakens foes",
-	"umbrella": "35s rain canopy · keeps squad dry & slowly repairs suits",
-	"bleach_bomb": "Scours foes (16 DPS), clears acid & repairs squad suits",
-	"bait_radio": "Loud noise lure · pulls infected within 20m for 18s",
-	"sandbag": "Deploys 90s waist-high barricade to block choke points",
-	"lightning_rod": "Calls lightning after 0.9s · 140 dmg, stuns (squad-safe)",
-	"med_tin": "Instant medical tin · restores +45 health",
-	"suit_patch": "Emergency seal kit · repairs +55% suit integrity",
-	AMMO_BOX: "Refills reserve ammo for all carried weapons",
+	"service_revolver": "Tight hip & ADS sidearm",
+	"pump_shotgun": "8-pellet buckshot · shell reload",
+	"spray_rifle": "Full-auto carbine · reflex dot",
+	"nail_driver": "Auto nailer · wall pins",
+	"hunting_rifle": "4x bolt rifle · 3-pierce",
+	"pressure_washer": "Drenches foes · clears acid",
+	"rock_salt": "Double-barrel stagger blast",
+	"battery_zapper": "Chains lightning in puddles",
+	"flare_launcher": "Ignites foes · dries rain",
+	"harpoon": "Reels foes · yanks Undertows",
+	"leaf_blower": "Cone push · clears clouds",
+	"disruptor": "EMP field strips mutations",
+	"leaky_nailgun": "3-pierce · -2%/s suit curse",
+	"boombox_launcher": "110-dmg rockets · pulls foes",
+	"lucky_penny_revolver": "25% lethal · 10% jam curse",
+	"frag": "Belt grenade · 90-dmg blast",
+	"shield_dome": "Belt shelter · blocks rain",
+	"umbrella": "35s canopy · repairs suits",
+	"bleach_bomb": "Scours acid · repairs suits",
+	"bait_radio": "20m horde lure · 18s",
+	"sandbag": "90s waist barricade",
+	"lightning_rod": "Calls lightning · squad-safe",
+	"med_tin": "Instant +45 health",
+	"suit_patch": "Instant +55% suit seal",
+	AMMO_BOX: "Refills all carried reserves",
 }
 
 ## Short live-HUD action/mechanic cues shown under the equipped weapon name.
@@ -83,18 +81,18 @@ const HUD_HINTS := {
 const ROLE_TAGS := {
 	"service_revolver": "SIDEARM",
 	"pump_shotgun": "SHOTGUN",
-	"spray_rifle": "AUTO RIFLE",
-	"nail_driver": "AUTO NAILER",
+	"spray_rifle": "CARBINE",
+	"nail_driver": "NAILER",
 	"hunting_rifle": "SNIPER",
 	"pressure_washer": "SUPPORT",
 	"rock_salt": "SHOTGUN",
-	"battery_zapper": "SPECIAL",
-	"flare_launcher": "LAUNCHER",
-	"harpoon": "SPECIAL",
-	"leaf_blower": "SPECIAL",
-	"disruptor": "LEGENDARY",
-	"leaky_nailgun": "AUTO NAILER",
-	"boombox_launcher": "LAUNCHER",
+	"battery_zapper": "ARC",
+	"flare_launcher": "FLARE",
+	"harpoon": "WINCH",
+	"leaf_blower": "BLOWER",
+	"disruptor": "EMP",
+	"leaky_nailgun": "NAILER",
+	"boombox_launcher": "ROCKET",
 	"lucky_penny_revolver": "SIDEARM",
 	AMMO_BOX: "SUPPLY",
 }
@@ -102,12 +100,12 @@ const ROLE_TAGS := {
 const MECHANIC_TRAITS := {
 	"pin": "WALL PIN",
 	"salt": "STAGGER + STUN",
-	"zap": "WET CHAIN ARC",
+	"zap": "WET ARC",
 	"reel": "REEL + SURFACE",
 	"wash": "DRENCH + REPAIR",
-	"gust": "CONE PUSH + CLEAR",
-	"burn": "BURN + DRY ZONE",
-	"suppress": "EMP STRIPS MUTATIONS",
+	"gust": "PUSH + CLEAR",
+	"burn": "BURN + DRY",
+	"suppress": "EMP STRIP",
 }
 
 ## Non-gun bar maxima (damage, radius in m, duration in s).
@@ -121,8 +119,10 @@ var layout := Layout.TALL
 var compact := false
 var item_id := ""
 var item_tier := 0
+var _accent := RunTheme.CYAN
+var _empty := true
 
-## Exposed so the starter picker can restyle focus / confirm states.
+## Public references for callers.
 var content: VBoxContainer
 var badge: PanelContainer
 var badge_label: Label
@@ -140,7 +140,8 @@ var _divider: ColorRect
 var _rows: Array[Dictionary] = []
 var _footer: HBoxContainer
 var _meta_label: Label
-var _price_pill: PanelContainer
+var _price_box: PanelContainer
+var _price_gear: GameIcon
 var _price_label: Label
 var _empty_label: Label
 var _item_nodes: Array[Control] = []
@@ -157,6 +158,14 @@ func _init(card_layout := Layout.TALL, is_compact := false) -> void:
 	clear()
 
 
+func _draw() -> void:
+	var rect := Rect2(Vector2.ZERO, size)
+	var bg := Color(0.018, 0.030, 0.042, 0.72) if _empty else (Color(0.020, 0.034, 0.046, 0.84) if compact else Color(0.022, 0.036, 0.048, 0.80))
+	RunTheme.draw_visor_glass(self, rect, _accent, not _empty and compact, bg, 9.0 if compact else 11.0)
+	if not _empty:
+		draw_rect(Rect2(1.0, 2.0, 3.0, size.y - 4.0), _accent)
+
+
 # ------------------------------------------------------------------ static metadata
 static func tagline(id: String) -> String:
 	return str(TAGLINES.get(id, ""))
@@ -170,11 +179,11 @@ static func role_tag(id: String) -> String:
 		return "ITEM"
 	match definition.kind:
 		ItemDefinition.Kind.THROWABLE:
-			return "THROWABLE"
+			return "THROW"
 		ItemDefinition.Kind.DEPLOYABLE:
-			return "DEPLOYABLE"
+			return "DEPLOY"
 		ItemDefinition.Kind.CONSUMABLE:
-			return "CONSUMABLE"
+			return "MED/SEAL"
 	return "WEAPON"
 
 
@@ -191,21 +200,19 @@ static func badge_text(id: String, tier: int) -> String:
 	return ItemCatalog.tier_name(id, clampi(tier, 0, ItemCatalog.TIER_NAMES.size() - 1))
 
 
-## Trim / badge color: tier tint, amber for legendary, cyan for supplies.
 static func accent_color(id: String, tier: int) -> Color:
 	var definition := ItemCatalog.definition(id)
 	if definition == null:
 		return SUPPLY_TINT
 	if definition.legendary:
-		return BroadcastUI.AMBER
+		return RunTheme.AMBER
 	return ItemCatalog.tier_color(id, clampi(tier, 0, ItemCatalog.TIER_COLORS.size() - 1))
 
 
-## Name tint: paper for standard gear, the tier tint for anything rarer.
 static func name_color(id: String, tier: int) -> Color:
 	var definition := ItemCatalog.definition(id)
 	if definition == null or (tier <= 0 and not definition.is_cursed() and not definition.legendary):
-		return BroadcastUI.PAPER
+		return RunTheme.PAPER
 	return accent_color(id, tier)
 
 
@@ -219,12 +226,13 @@ static func gun_numbers(data: WeaponData, tier := 0) -> Dictionary:
 		"pellets": pellets,
 		"power": damage * float(pellets),
 		"rate": 1.0 / maxf(data.fire_interval, 0.01),
+		"range": maxf(data.max_range, 1.0),
 		"mag": maxi(1, data.mag_size),
 	}
 
 
 ## Bar maxima across `ids` (all guns by default, at the top tier) so cards
-## compare apples to apples. The starter picker passes its three kits.
+## compare apples to apples.
 static func gun_maxima(ids: Array = [], tier := -1) -> Dictionary:
 	var everything := ids.is_empty()
 	if everything and not _gun_maxima.is_empty():
@@ -232,7 +240,7 @@ static func gun_maxima(ids: Array = [], tier := -1) -> Dictionary:
 	if everything:
 		ids = ItemCatalog.GUNS.keys()
 	var top := ItemCatalog.DAMAGE_SCALE.size() - 1 if tier < 0 else tier
-	var result := {"max_power": 1.0, "max_rate": 0.1, "max_mag": 1.0}
+	var result := {"max_power": 1.0, "max_rate": 0.1, "max_range": 10.0, "max_mag": 1.0}
 	for id in ids:
 		var definition := ItemCatalog.definition(str(id))
 		if definition == null or definition.weapon == null or definition.kind != ItemDefinition.Kind.GUN:
@@ -240,6 +248,7 @@ static func gun_maxima(ids: Array = [], tier := -1) -> Dictionary:
 		var numbers := gun_numbers(definition.weapon, top)
 		result.max_power = maxf(result.max_power, numbers.power)
 		result.max_rate = maxf(result.max_rate, numbers.rate)
+		result.max_range = maxf(result.max_range, numbers.range)
 		result.max_mag = maxf(result.max_mag, float(numbers.mag))
 	if everything:
 		_gun_maxima = result
@@ -249,7 +258,10 @@ static func gun_maxima(ids: Array = [], tier := -1) -> Dictionary:
 ## The bar rows for an item: [[name, ratio, value_text, color], ...].
 static func stat_rows(id: String, tier := 0, opts := {}) -> Array:
 	if id == AMMO_BOX:
-		return [["FILL", 1.0, "100%", BroadcastUI.AMBER], ["SCOPE", 1.0, "ALL", BroadcastUI.CYAN]]
+		return [
+			["FILL", 1.0, "100%", RunTheme.AMBER],
+			["SCOPE", 1.0, "ALL GUNS", RunTheme.CYAN],
+		]
 	var definition := ItemCatalog.definition(id)
 	if definition == null or definition.weapon == null:
 		return []
@@ -258,6 +270,7 @@ static func stat_rows(id: String, tier := 0, opts := {}) -> Array:
 		var maxima := gun_maxima()
 		var max_power := float(opts.get("max_power", maxima.max_power))
 		var max_rate := float(opts.get("max_rate", maxima.max_rate))
+		var max_range := float(opts.get("max_range", maxima.max_range))
 		var max_mag := float(opts.get("max_mag", maxima.max_mag))
 		var n := gun_numbers(data, tier)
 		var dmg_text := "%dx%d" % [roundi(n.damage), n.pellets] if n.pellets > 1 else "%d" % roundi(n.damage)
@@ -265,30 +278,31 @@ static func stat_rows(id: String, tier := 0, opts := {}) -> Array:
 		var rounds := int(opts.get("count", n.mag)) if disposable else int(n.mag)
 		var capacity := float(n.mag) if disposable else max_mag
 		return [
-			["DMG", clampf(sqrt(n.power / maxf(max_power, 0.01)), 0.14, 1.0), dmg_text, BroadcastUI.AMBER],
-			["RATE", clampf(sqrt(n.rate / maxf(max_rate, 0.01)), 0.14, 1.0), "%.1f/S" % n.rate, BroadcastUI.CYAN],
-			["SHOTS" if disposable else "MAG", clampf(float(rounds) / maxf(capacity, 1.0), 0.14, 1.0), str(rounds), BroadcastUI.ACID],
+			["DMG", clampf(sqrt(n.power / maxf(max_power, 0.01)), 0.14, 1.0), dmg_text, RunTheme.AMBER],
+			["ROF", clampf(sqrt(n.rate / maxf(max_rate, 0.01)), 0.14, 1.0), "%.1f/S" % n.rate, RunTheme.CYAN],
+			["RNG", clampf(n.range / maxf(max_range, 1.0), 0.16, 1.0), "%dM" % roundi(n.range), RunTheme.PAPER],
+			["USE" if disposable else "MAG", clampf(float(rounds) / maxf(capacity, 1.0), 0.14, 1.0), str(rounds), RunTheme.ACID],
 		]
 	var rows: Array = []
 	match id:
 		"med_tin":
-			rows.append(["HEAL", clampf(data.damage / 100.0, 0.14, 1.0), "%d" % roundi(data.damage), BroadcastUI.PINK])
+			rows.append(["HEAL", clampf(data.damage / 100.0, 0.14, 1.0), "+%d HP" % roundi(data.damage), RunTheme.DANGER])
 		"suit_patch":
-			rows.append(["SUIT", clampf(data.damage / 100.0, 0.14, 1.0), "%d%%" % roundi(data.damage), BroadcastUI.CYAN])
+			rows.append(["SEAL", clampf(data.damage / 100.0, 0.14, 1.0), "+%d%%" % roundi(data.damage), RunTheme.CYAN])
 		"shield_dome", "umbrella", "sandbag":
 			var cover := data.effect_radius
-			rows.append(["COVER", clampf(cover / ITEM_MAX_RADIUS, 0.14, 1.0) if cover > 0.0 else 0.5,
-				"%.1fM" % cover if cover > 0.0 else "WALL", BroadcastUI.CYAN])
-			rows.append(["DUR", clampf(data.effect_time / ITEM_MAX_TIME, 0.14, 1.0), "%dS" % roundi(data.effect_time), BroadcastUI.AMBER])
+			rows.append(["AREA", clampf(cover / ITEM_MAX_RADIUS, 0.14, 1.0) if cover > 0.0 else 0.55,
+				"%.1fM" % cover if cover > 0.0 else "WALL", RunTheme.CYAN])
+			rows.append(["DUR", clampf(data.effect_time / ITEM_MAX_TIME, 0.14, 1.0), "%dS" % roundi(data.effect_time), RunTheme.AMBER])
 		"bait_radio":
-			rows.append(["LURE", clampf(data.effect_radius / ITEM_MAX_RADIUS, 0.14, 1.0), "%dM" % roundi(data.effect_radius), BroadcastUI.CYAN])
-			rows.append(["DUR", clampf(data.effect_time / ITEM_MAX_TIME, 0.14, 1.0), "%dS" % roundi(data.effect_time), BroadcastUI.AMBER])
+			rows.append(["LURE", clampf(data.effect_radius / ITEM_MAX_RADIUS, 0.14, 1.0), "%dM" % roundi(data.effect_radius), RunTheme.CYAN])
+			rows.append(["DUR", clampf(data.effect_time / ITEM_MAX_TIME, 0.14, 1.0), "%dS" % roundi(data.effect_time), RunTheme.AMBER])
 		_:
-			rows.append(["DMG", clampf(sqrt(data.damage / ITEM_MAX_DAMAGE), 0.14, 1.0), "%d" % roundi(data.damage), BroadcastUI.AMBER])
-			rows.append(["RAD", clampf(data.effect_radius / ITEM_MAX_RADIUS, 0.14, 1.0), "%.1fM" % data.effect_radius, BroadcastUI.CYAN])
+			rows.append(["DMG", clampf(sqrt(data.damage / ITEM_MAX_DAMAGE), 0.14, 1.0), "%d" % roundi(data.damage), RunTheme.AMBER])
+			rows.append(["RAD", clampf(data.effect_radius / ITEM_MAX_RADIUS, 0.14, 1.0), "%.1fM" % data.effect_radius, RunTheme.CYAN])
 	var cap := ItemCatalog.pouch_cap(id) if ItemCatalog.is_pouch(id) else definition.stack_cap
 	var count := int(opts.get("count", definition.spawn_count))
-	rows.append(["STACK", clampf(float(count) / maxf(float(cap), 1.0), 0.14, 1.0), "%d/%d" % [count, cap], BroadcastUI.ACID])
+	rows.append(["QTY", clampf(float(count) / maxf(float(cap), 1.0), 0.14, 1.0), "%d/%d" % [count, cap], RunTheme.ACID])
 	return rows.slice(0, STAT_ROWS)
 
 
@@ -296,7 +310,7 @@ static func hud_hint(id: String) -> String:
 	return str(HUD_HINTS.get(id, ""))
 
 
-## Compact mechanics line under the bars ("PIERCE 3  /  REEL + SURFACE").
+## Compact mechanics stamp ("PIERCE 3 · CRIT x2.4").
 static func traits(id: String) -> String:
 	var definition := ItemCatalog.definition(id)
 	if definition == null or definition.weapon == null:
@@ -307,7 +321,7 @@ static func traits(id: String) -> String:
 		parts.append("CURSED")
 	if definition.kind == ItemDefinition.Kind.GUN:
 		if data.charge_time > 0.0:
-			parts.append("HOLD TO CHARGE")
+			parts.append("CHARGE")
 		if MECHANIC_TRAITS.has(data.mechanic):
 			parts.append(MECHANIC_TRAITS[data.mechanic])
 		if data.pierce > 0:
@@ -315,7 +329,7 @@ static func traits(id: String) -> String:
 		if data.critical_bonus > 1.0:
 			parts.append("CRIT x%.1f" % data.critical_bonus)
 		if data.pull_radius > 0.0:
-			parts.append("PULLS FOES IN")
+			parts.append("PULLS FOES")
 		if data.held_suit_drain > 0.0:
 			parts.append("-2%/S SUIT")
 		if data.lucky_kill_chance > 0.0:
@@ -325,37 +339,40 @@ static func traits(id: String) -> String:
 		if data.shell_reload:
 			parts.append("SHELL LOAD")
 		elif data.automatic and parts.size() < 2:
-			parts.append("FULL AUTO")
+			parts.append("AUTO")
+		elif id == "service_revolver":
+			parts.append("TIGHT ADS")
 	elif ItemCatalog.is_pouch(id):
-		parts.append("BELT POUCH [%s]" % BroadcastUI.input_hint(str(ItemCatalog.POUCH_ACTIONS.get(id, "use_item"))))
+		parts.append("[%s] POUCH" % BroadcastUI.input_hint(str(ItemCatalog.POUCH_ACTIONS.get(id, "use_item"))))
 		if id == "shield_dome":
-			parts.append("DRY + REPELS FOES")
+			parts.append("DRY · REPELS")
 		elif id == "frag":
 			parts.append("6M BLAST")
 	else:
 		match id:
 			"umbrella":
-				parts.append("DRY SHELTER")
+				parts.append("DRY CANOPY")
 				parts.append("+2.5%/S SUIT")
 			"bleach_bomb":
 				parts.append("CLEARS ACID")
-				parts.append("REPAIRS SUIT")
+				parts.append("+SUIT")
 			"bait_radio":
-				parts.append("20M HORDE LURE")
+				parts.append("HORDE LURE")
 			"sandbag":
-				parts.append("BLOCKS PATHS")
+				parts.append("BARRICADE")
 			"lightning_rod":
 				parts.append("SQUAD-SAFE")
-				parts.append("STUN + REVEAL")
+				parts.append("STUN")
 			"med_tin":
 				parts.append("INSTANT HEAL")
 			"suit_patch":
-				parts.append("INSTANT SUIT")
-	return "  /  ".join(parts.slice(0, 3))
+				parts.append("INSTANT SEAL")
+	return " · ".join(parts.slice(0, 3))
 
 
-## One labelled thin bar row, identical on every screen.
-static func build_stat_row(parent: Control, stat_name: String, ratio: float, value_text: String, color: Color, font_size := STAT_FONT) -> Dictionary:
+## One labelled segmented LED bar row, shared across cards and pickers.
+static func build_stat_row(parent: Control, stat_name: String, ratio: float, value_text: String,
+		color: Color, font_size := STAT_FONT, segments := 10) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -363,26 +380,25 @@ static func build_stat_row(parent: Control, stat_name: String, ratio: float, val
 
 	var lbl := Label.new()
 	lbl.text = stat_name
-	lbl.custom_minimum_size = Vector2(40, 0)
-	BroadcastUI.text(lbl, font_size, BroadcastUI.MUTED)
+	lbl.custom_minimum_size = Vector2(32, 0)
+	BroadcastUI.text(lbl, font_size, RunTheme.MUTED)
 	row.add_child(lbl)
 
-	var bar := ProgressBar.new()
+	var bar := RunTheme.SegmentedBar.new()
 	bar.max_value = 1.0
-	bar.step = 0.001
 	bar.value = ratio
+	bar.color = color
+	bar.segments = segments
 	bar.custom_minimum_size = Vector2(0, BAR_HEIGHT)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	BroadcastUI.thin_bar(bar, color)
 	row.add_child(bar)
 
 	var val := Label.new()
 	val.text = value_text
-	val.custom_minimum_size = Vector2(42, 0)
+	val.custom_minimum_size = Vector2(44, 0)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	BroadcastUI.text(val, font_size, BroadcastUI.PAPER)
+	BroadcastUI.text(val, font_size, RunTheme.PAPER)
 	row.add_child(val)
 	return {"row": row, "label": lbl, "bar": bar, "value": val}
 
@@ -390,48 +406,46 @@ static func build_stat_row(parent: Control, stat_name: String, ratio: float, val
 static func apply_stat_row(parts: Dictionary, stat_name: String, ratio: float, value_text: String, color: Color) -> void:
 	parts.label.text = stat_name
 	parts.bar.value = ratio
+	parts.bar.color = color
 	parts.value.text = value_text
-	var fill := parts.bar.get_theme_stylebox("fill") as StyleBoxFlat
-	if fill == null or fill.bg_color != color:
-		BroadcastUI.thin_bar(parts.bar, color)
 	parts.row.visible = true
 
 
-static func card_style(accent: Color, is_compact := false) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.055, 0.09, 0.9) if is_compact else Color(0.05, 0.085, 0.135, 0.92)
-	style.border_color = accent
-	style.border_width_left = 3
-	style.border_width_top = 3
-	var pad := 8 if is_compact else 10
-	style.content_margin_left = pad
+static func card_style(_accent: Color, is_compact := false) -> StyleBoxEmpty:
+	var style := StyleBoxEmpty.new()
+	var pad := 9 if is_compact else 11
+	style.content_margin_left = pad + 4
 	style.content_margin_right = pad
-	style.content_margin_top = pad - 3
+	style.content_margin_top = pad - 2
 	style.content_margin_bottom = pad - 2
 	return style
 
 
 static func badge_style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = color
+	style.bg_color = Color(color.r, color.g, color.b, 0.22)
+	style.border_color = color
+	style.border_width_left = 2
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
 	style.content_margin_left = 6
 	style.content_margin_right = 6
-	style.content_margin_top = 1
-	style.content_margin_bottom = 1
+	style.content_margin_top = 0
+	style.content_margin_bottom = 0
 	return style
 
 
 static func icon_well_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.07, 0.78)
-	style.border_color = Color(BroadcastUI.MUTED, 0.18)
+	style.bg_color = Color(0.014, 0.024, 0.034, 0.85)
+	style.border_color = Color(RunTheme.MUTED, 0.24)
 	style.set_border_width_all(1)
-	style.set_content_margin_all(4)
+	style.set_content_margin_all(3)
 	return style
 
 
 # ------------------------------------------------------------------ public API
-## Accepts a targeted_item_info()-style dictionary ({id, tier, ...opts}).
 func configure(info: Dictionary) -> void:
 	var id := str(info.get("id", ""))
 	if id.is_empty():
@@ -447,23 +461,25 @@ func set_item(id: String, tier := 0, opts := {}) -> void:
 	if definition == null and id != AMMO_BOX:
 		clear("UNKNOWN ITEM")
 		return
+	_empty = false
 	for node in _item_nodes:
 		node.visible = true
 	_empty_label.visible = false
-	var accent := accent_color(id, tier)
-	add_theme_stylebox_override("panel", card_style(accent, compact))
+	_accent = accent_color(id, tier)
+	add_theme_stylebox_override("panel", card_style(_accent, compact))
 
 	badge_label.text = str(opts.get("badge", badge_text(id, tier)))
-	badge.add_theme_stylebox_override("panel", badge_style(accent))
+	badge_label.add_theme_color_override("font_color", _accent)
+	badge.add_theme_stylebox_override("panel", badge_style(_accent))
 	role_label.text = role_tag(id)
-	role_label.add_theme_color_override("font_color", BroadcastUI.MUTED)
+	role_label.add_theme_color_override("font_color", RunTheme.MUTED)
 
 	_icon_tex.visible = false
 	_icon_glyph.visible = false
 	_icon_fallback.visible = false
 	if id == AMMO_BOX:
 		_icon_glyph.kind = "ammo"
-		_icon_glyph.color = BroadcastUI.AMBER
+		_icon_glyph.color = RunTheme.AMBER
 		_icon_glyph.visible = true
 	elif definition.icon:
 		_icon_tex.texture = definition.icon
@@ -474,8 +490,9 @@ func set_item(id: String, tier := 0, opts := {}) -> void:
 
 	name_label.text = display_name(id)
 	name_label.add_theme_color_override("font_color", name_color(id, tier))
+	# Keep tagline hidden so cards show bars + crisp trait stamps without clipped prose.
 	tagline_label.text = tagline(id)
-	tagline_label.add_theme_color_override("font_color", BroadcastUI.MUTED)
+	tagline_label.visible = false
 
 	var rows := stat_rows(id, tier, opts)
 	for i in _rows.size():
@@ -486,62 +503,69 @@ func set_item(id: String, tier := 0, opts := {}) -> void:
 			_rows[i].row.visible = false
 
 	trait_label.text = traits(id)
-	trait_label.add_theme_color_override("font_color", CURSED_TINT if definition and definition.is_cursed() else Color(BroadcastUI.MUTED, 0.9))
+	trait_label.add_theme_color_override("font_color", CURSED_TINT if definition and definition.is_cursed() else RunTheme.CYAN)
 	trait_label.visible = not trait_label.text.is_empty()
 	_apply_footer(id, definition, opts)
+	queue_redraw()
 
 
-## Dim placeholder state (an empty inventory slot, nothing targeted).
 func clear(message := EMPTY_TEXT) -> void:
 	item_id = ""
 	item_tier = 0
+	_empty = true
+	_accent = Color(RunTheme.MUTED, 0.45)
 	for node in _item_nodes:
 		node.visible = false
 	_empty_label.text = message
 	_empty_label.visible = true
-	var style := card_style(Color(BroadcastUI.MUTED, 0.35), compact)
-	style.bg_color = Color(BroadcastUI.INK, 0.6)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", card_style(_accent, compact))
+	queue_redraw()
 
 
 # ------------------------------------------------------------------ internals
-func _apply_footer(id: String, definition: ItemDefinition, opts: Dictionary) -> void:
+func _apply_footer(_id: String, definition: ItemDefinition, opts: Dictionary) -> void:
 	var source := str(opts.get("source", ""))
 	var meta := ""
-	var meta_color := BroadcastUI.MUTED
+	var meta_color := RunTheme.MUTED
 	var is_gun := definition != null and definition.kind == ItemDefinition.Kind.GUN
-	_price_pill.visible = false
+	_price_box.visible = false
 	match source:
 		"vending":
 			var price := int(opts.get("price", 0))
 			var affordable := bool(opts.get("affordable", true))
-			_price_label.text = "%d SCRAP" % price
-			var tint := BroadcastUI.AMBER if affordable else BroadcastUI.PINK
-			_price_label.add_theme_color_override("font_color", BroadcastUI.INK)
-			_price_pill.add_theme_stylebox_override("panel", badge_style(tint))
-			_price_pill.visible = true
-			if bool(opts.get("pouch_full", false)):
-				meta = "POUCH FULL"
-				meta_color = BroadcastUI.PINK
+			var pouch_full := bool(opts.get("pouch_full", false))
+			var tint := RunTheme.AMBER if (affordable and not pouch_full) else RunTheme.DANGER
+			_price_gear.color = tint
+			_price_label.text = str(price)
+			_price_label.add_theme_color_override("font_color", tint)
+			_price_box.add_theme_stylebox_override("panel", badge_style(tint))
+			_price_box.visible = true
+			if pouch_full:
+				meta = "FULL"
+				meta_color = RunTheme.DANGER
 			elif not affordable:
-				meta = "NEED %d MORE" % maxi(0, price - int(opts.get("scrap", 0))) if opts.has("scrap") else "SHORT ON SCRAP"
-				meta_color = BroadcastUI.PINK
+				meta = "SHORT"
+				meta_color = RunTheme.DANGER
 			elif bool(opts.get("swap", false)):
 				meta = "SWAP"
-				meta_color = BroadcastUI.AMBER
+				meta_color = RunTheme.AMBER
 			elif definition and definition.spawn_count > 1 and not is_gun:
-				meta = "BUY x%d" % definition.spawn_count
+				meta = "x%d" % definition.spawn_count
+				meta_color = RunTheme.ACID
+			else:
+				meta = "BUY"
+				meta_color = RunTheme.ACID
 		"pickup":
 			if bool(opts.get("pouch_full", false)):
 				meta = "POUCH FULL"
-				meta_color = BroadcastUI.PINK
+				meta_color = RunTheme.DANGER
 			else:
 				var verb := "SWAP" if bool(opts.get("swap", false)) else "TAKE"
-				meta_color = BroadcastUI.AMBER if verb == "SWAP" else BroadcastUI.ACID
+				meta_color = RunTheme.AMBER if verb == "SWAP" else RunTheme.ACID
 				if is_gun and definition.ammo_type.is_empty():
 					meta = verb
 				elif is_gun:
-					meta = "%s  /  %d RDS LOADED" % [verb, int(opts.get("count", 0))]
+					meta = "%s · %d RDS" % [verb, int(opts.get("count", 0))]
 				else:
 					meta = "%s x%d" % [verb, int(opts.get("count", 1))]
 		"inventory":
@@ -549,14 +573,14 @@ func _apply_footer(id: String, definition: ItemDefinition, opts: Dictionary) -> 
 				var reserve := int(opts.get("reserve", 0))
 				var cap := int(opts.get("reserve_cap", ItemCatalog.CAPS.get(definition.ammo_type, 0)))
 				var loaded := int(opts.get("count", 0))
-				meta = "RESERVE: %d / %d   MAG %d/%d" % [reserve, cap, loaded, maxi(1, definition.weapon.mag_size)]
-				meta_color = BroadcastUI.PINK if reserve <= 0 and loaded <= 0 else BroadcastUI.PAPER
+				meta = "MAG %d/%d  ·  RES %d/%d" % [loaded, maxi(1, definition.weapon.mag_size), reserve, cap]
+				meta_color = RunTheme.DANGER if reserve <= 0 and loaded <= 0 else RunTheme.PAPER
 			elif definition and not is_gun:
-				meta = "x%d" % int(opts.get("count", 1))
-				meta_color = BroadcastUI.PAPER
+				meta = "QTY x%d" % int(opts.get("count", 1))
+				meta_color = RunTheme.PAPER
 	_meta_label.text = meta
 	_meta_label.add_theme_color_override("font_color", meta_color)
-	_footer.visible = not meta.is_empty() or _price_pill.visible
+	_footer.visible = not meta.is_empty() or _price_box.visible
 
 
 func _ignore(control: Control) -> Control:
@@ -568,32 +592,30 @@ func _build() -> void:
 	var tall := layout == Layout.TALL
 	var meta_size := 15 if compact else 16
 	content = VBoxContainer.new()
-	content.add_theme_constant_override("separation", 7 if tall else 3)
+	content.add_theme_constant_override("separation", 6 if tall else 4)
 	add_child(_ignore(content))
 
-	# Header strip: tier / key badge on the left, role tag on the right.
 	_header = HBoxContainer.new()
-	_header.add_theme_constant_override("separation", 8)
+	_header.add_theme_constant_override("separation", 6)
 	badge = PanelContainer.new()
-	badge.custom_minimum_size = Vector2(32, 0)
+	badge.custom_minimum_size = Vector2(28, 0)
 	_header.add_child(_ignore(badge))
 	badge_label = Label.new()
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(badge_label, 18 if tall else meta_size, BroadcastUI.INK)
+	BroadcastUI.text(badge_label, 16 if tall else meta_size, RunTheme.AMBER)
 	badge.add_child(badge_label)
 	role_label = Label.new()
 	role_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	role_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	role_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	role_label.clip_text = true
-	BroadcastUI.text(role_label, meta_size, BroadcastUI.MUTED)
+	BroadcastUI.text(role_label, meta_size, RunTheme.MUTED)
 	_header.add_child(role_label)
 
-	# Icon well: item icon, the ammo glyph, or a 3-letter fallback.
 	icon_well = PanelContainer.new()
 	icon_well.add_theme_stylebox_override("panel", icon_well_style())
-	var icon_side := 64.0 if tall else (44.0 if compact else 52.0)
+	var icon_side := 60.0 if tall else (40.0 if compact else 48.0)
 	var icon_center := CenterContainer.new()
 	icon_well.add_child(_ignore(icon_center))
 	_icon_tex = TextureRect.new()
@@ -602,67 +624,60 @@ func _build() -> void:
 	_icon_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_center.add_child(_ignore(_icon_tex))
 	_icon_glyph = GameIcon.new()
-	_icon_glyph.custom_minimum_size = Vector2(icon_side, icon_side) * 0.8
+	_icon_glyph.custom_minimum_size = Vector2(icon_side, icon_side) * 0.78
 	icon_center.add_child(_ignore(_icon_glyph))
 	_icon_fallback = Label.new()
-	BroadcastUI.text(_icon_fallback, 28 if tall else 22, BroadcastUI.CYAN)
+	BroadcastUI.text(_icon_fallback, 24 if tall else 20, RunTheme.CYAN)
 	icon_center.add_child(_icon_fallback)
 
 	name_label = Label.new()
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tagline_label = Label.new()
-	tagline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tagline_label.max_lines_visible = 2
+	tagline_label.visible = false
 	var top: Control
 	if tall:
-		# Starter picker card: header, big centered icon well, name, tagline.
 		content.add_child(_ignore(_header))
-		icon_well.custom_minimum_size = Vector2(0, 84)
+		icon_well.custom_minimum_size = Vector2(0, 78)
 		content.add_child(_ignore(icon_well))
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		BroadcastUI.text(name_label, 26, BroadcastUI.PAPER, 2)
+		BroadcastUI.text(name_label, 25, RunTheme.PAPER, 2)
 		content.add_child(name_label)
-		tagline_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tagline_label.custom_minimum_size = Vector2(10, 38)
-		BroadcastUI.text(tagline_label, 18, BroadcastUI.MUTED)
 		content.add_child(tagline_label)
 	else:
-		# Inventory / HUD card: icon well beside the header strip, name, tagline.
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		content.add_child(_ignore(row))
 		top = row
 		icon_well.custom_minimum_size = Vector2(icon_side + 8.0, icon_side + 8.0)
-		icon_well.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		icon_well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(_ignore(icon_well))
 		var words := VBoxContainer.new()
-		words.add_theme_constant_override("separation", 0)
+		words.add_theme_constant_override("separation", 1)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(_ignore(words))
 		words.add_child(_ignore(_header))
-		BroadcastUI.text(name_label, 20 if compact else 22, BroadcastUI.PAPER, 2)
+		BroadcastUI.text(name_label, 21 if compact else 24, RunTheme.PAPER, 2)
 		words.add_child(name_label)
-		tagline_label.custom_minimum_size = Vector2(10, 0)
-		BroadcastUI.text(tagline_label, meta_size, BroadcastUI.MUTED)
 		words.add_child(tagline_label)
 
 	_divider = ColorRect.new()
 	_divider.custom_minimum_size = Vector2(0, 1)
-	_divider.color = Color(BroadcastUI.MUTED, 0.22)
+	_divider.color = Color(RunTheme.MUTED, 0.22)
 	content.add_child(_ignore(_divider))
 
 	var stats := VBoxContainer.new()
-	stats.add_theme_constant_override("separation", 5 if tall else 1)
+	stats.add_theme_constant_override("separation", 4 if tall else 2)
 	content.add_child(_ignore(stats))
 	for i in STAT_ROWS:
-		_rows.append(build_stat_row(stats, "-", 0.5, "-", BroadcastUI.CYAN, meta_size))
+		_rows.append(build_stat_row(stats, "-", 0.5, "-", RunTheme.CYAN, meta_size, 10 if compact else 12))
 
 	trait_label = Label.new()
 	trait_label.clip_text = true
 	trait_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	trait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if tall else HORIZONTAL_ALIGNMENT_LEFT
-	BroadcastUI.text(trait_label, meta_size - 1, BroadcastUI.MUTED)
+	BroadcastUI.text(trait_label, meta_size, RunTheme.CYAN)
 	content.add_child(trait_label)
 
 	_footer = HBoxContainer.new()
@@ -673,27 +688,36 @@ func _build() -> void:
 	_meta_label.clip_text = true
 	_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_meta_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_meta_label, meta_size, BroadcastUI.MUTED)
+	BroadcastUI.text(_meta_label, meta_size + 1, RunTheme.MUTED)
 	_footer.add_child(_meta_label)
-	_price_pill = PanelContainer.new()
-	_footer.add_child(_ignore(_price_pill))
+
+	# Visual scrap-gear price badge (replaces verbose "6 SCRAP" prose).
+	_price_box = PanelContainer.new()
+	_footer.add_child(_ignore(_price_box))
+	var price_row := HBoxContainer.new()
+	price_row.add_theme_constant_override("separation", 4)
+	_price_box.add_child(_ignore(price_row))
+	_price_gear = GameIcon.new()
+	_price_gear.kind = "scrap"
+	_price_gear.color = RunTheme.AMBER
+	_price_gear.custom_minimum_size = Vector2(15, 15)
+	_price_gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_row.add_child(_ignore(_price_gear))
 	_price_label = Label.new()
-	BroadcastUI.text(_price_label, meta_size, BroadcastUI.INK)
-	_price_pill.add_child(_price_label)
+	BroadcastUI.text(_price_label, meta_size + 2, RunTheme.AMBER)
+	price_row.add_child(_price_label)
 
 	_empty_label = Label.new()
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# A real minimum width keeps the wrapped height sane before first layout.
 	_empty_label.custom_minimum_size = Vector2(COMPACT_WIDTH - 40.0, 0)
-	BroadcastUI.text(_empty_label, 18, Color(BroadcastUI.MUTED, 0.6))
+	BroadcastUI.text(_empty_label, 18, Color(RunTheme.MUTED, 0.6))
 	content.add_child(_empty_label)
 
 	if tall:
-		_item_nodes = [_header, icon_well, name_label, tagline_label, _divider, stats, trait_label, _footer]
+		_item_nodes = [_header, icon_well, name_label, _divider, stats, trait_label, _footer]
 	else:
-		# The divider is a TALL-only flourish; ROW cards stay tight.
 		_divider.visible = false
 		_item_nodes = [top, stats, trait_label, _footer]

@@ -1,40 +1,35 @@
 extends CanvasLayer
-## Broadcast "Mutation Draft" overlay (node is still named SlotReel in main.tscn).
-## Matches the Broadcast "Field Kit" weapon select (ui/starter_picker.gd):
-## centered VHS broadcast frame with incoming enemy mutation threat banner and
-## three interactive player bio-mutation cards selectable via mouse, 1/2/3,
-## A/D or arrows + Enter/Space, or gamepad.
+## Helmet-visor "Mutation Draft" overlay (node is still named SlotReel in
+## main.tscn). Displays the incoming storm threat strip + countdown gauge at
+## top and three physical bio-specimen cards floating directly over the visor.
+##
+## Show, don't tell: each card communicates via a large illuminated emblem,
+## specimen code, short name, and two directional stat-delta gauge bars — no
+## paragraph text or repetitive per-card instructions.
+##
+## Preserves all input & co-op voting paths: 1/2/3 & numpad, A/D or arrows +
+## Enter/Space, mouse hover/click, gamepad D-pad/stick/A, touch tap, vote
+## tally display, all-owned fallback, and clean Pause/DevMenu yielding.
 
 const KEYS := [KEY_1, KEY_2, KEY_3]
 const KP_KEYS := [KEY_KP_1, KEY_KP_2, KEY_KP_3]
-const PAD_HINTS := ["LEFT", "UP", "RIGHT"]
-const SCRIM_COLOR := Color(0.03, 0.05, 0.09, 0.72)
-const CARD_SIZE := Vector2(230, 270)
-const SUBTITLE_SOLO := "CHOOSE ONE SQUAD BIO-UPGRADE BEFORE THE NEXT STORM"
-const SUBTITLE_MULTI := "SQUAD VOTE — MOST VOTES WINS"
-const SUBTITLE_ALL_OWNED := "INCOMING STORM THREAT REPORT"
-const SUBTITLE_LOCKED := "BIO-UPGRADE LOCKED IN — PREPARING NEXT STORM"
+const PAD_HINTS := ["◀", "▲", "▶"]
+const CARD_SIZE := Vector2(252, 304)
 
 var _root: Control
-var _scrim: ColorRect
-var _frame: PanelContainer
-var _slate_right: Label
+var _backdrop: _DraftBackdrop
+var _stage: Control
+var _wave_label: Label
+var _mode_label: Label
 var _countdown_label: Label
-var _subtitle: Label
-var _timer_bar: ProgressBar
+var _timer_bar: RunTheme.SegmentedBar
 
-var _threat_panel: PanelContainer
-var _enemy_icon: GameIcon
-var _threat_tag: Label
-var _enemy_name: Label
-var _enemy_desc: Label
-
+var _threat_bar: _ThreatStrip
 var _cards_row: HBoxContainer
-var _all_owned_panel: PanelContainer
-var _footer_hint: Label
+var _all_owned_panel: _AllOwnedBanner
+var _glyph_bar: RunTheme.KeyGlyphBar
 
-var _cards: Array[PanelContainer] = []
-var _parts: Array[Dictionary] = []
+var _cards: Array[_SpecimenCard] = []
 var _card_tweens: Array = []
 
 var _table: MutationTable
@@ -108,449 +103,126 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	_scrim = ColorRect.new()
-	_scrim.color = SCRIM_COLOR
-	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_scrim)
+	_backdrop = _DraftBackdrop.new()
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_backdrop)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(center)
 
-	_frame = PanelContainer.new()
-	_frame.custom_minimum_size = Vector2(780, 0)
-	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_theme_stylebox_override("panel", _frame_style())
-	center.add_child(_frame)
+	_stage = VBoxContainer.new()
+	_stage.custom_minimum_size = Vector2(792, 0)
+	_stage.add_theme_constant_override("separation", 12)
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.resized.connect(func(): _stage.pivot_offset = _stage.size * 0.5)
+	center.add_child(_stage)
 
-	var root_box := VBoxContainer.new()
-	root_box.add_theme_constant_override("separation", 11)
-	root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_child(root_box)
-
-	# Top VHS broadcast slate bar.
-	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 10)
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_box.add_child(top_bar)
-
-	var tag_pill := PanelContainer.new()
-	tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag_pill.add_theme_stylebox_override("panel", _tag_style())
-	top_bar.add_child(tag_pill)
-
-	var tag_label := Label.new()
-	tag_label.text = "CH 01 // MUTATION DRAFT"
-	BroadcastUI.text(tag_label, 18, BroadcastUI.CYAN)
-	tag_pill.add_child(tag_label)
-
-	_slate_right = Label.new()
-	_slate_right.text = "WAVE 02  //  BIO-UPGRADE"
-	_slate_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_slate_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_slate_right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_slate_right, 17, BroadcastUI.MUTED)
-	top_bar.add_child(_slate_right)
-
-	_countdown_label = Label.new()
-	_countdown_label.text = "14s"
-	_countdown_label.custom_minimum_size = Vector2(44, 0)
-	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_countdown_label, 19, BroadcastUI.CYAN)
-	top_bar.add_child(_countdown_label)
-
-	# Title + subtitle.
-	var title_box := VBoxContainer.new()
-	title_box.add_theme_constant_override("separation", 2)
-	title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_box.add_child(title_box)
+	# Top visor instrument header: BIO-DRAFT title + Wave + Countdown.
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(top)
 
 	var title := Label.new()
-	title.text = "SELECT MUTATION"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(title, 40, BroadcastUI.PAPER, 2)
-	title_box.add_child(title)
+	title.text = "BIO-ASSAY DRAFT"
+	BroadcastUI.hud_text(title, 34, RunTheme.ACID)
+	top.add_child(title)
 
-	_subtitle = Label.new()
-	_subtitle.text = SUBTITLE_SOLO
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_subtitle, 20, BroadcastUI.MUTED)
-	title_box.add_child(_subtitle)
-
-	# Thin cyan countdown ProgressBar right under the header.
-	_timer_bar = ProgressBar.new()
-	_timer_bar.max_value = 1.0
-	_timer_bar.step = 0.001
-	_timer_bar.value = 1.0
-	_timer_bar.custom_minimum_size = Vector2(0, 4)
-	_timer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	BroadcastUI.thin_bar(_timer_bar, BroadcastUI.CYAN)
-	root_box.add_child(_timer_bar)
-
-	# Incoming Enemy Mutation Threat Banner.
-	_build_threat_banner(root_box)
-
-	# Three side-by-side Player Mutation cards.
-	_cards_row = HBoxContainer.new()
-	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_cards_row.add_theme_constant_override("separation", 16)
-	_cards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_box.add_child(_cards_row)
-
-	for i in 3:
-		_cards_row.add_child(_build_card(i))
-
-	# Compact fallback notice when all squad mutations are already owned.
-	_build_all_owned_panel(root_box)
-
-	# Footer controls hint.
-	_footer_hint = Label.new()
-	_footer_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_footer_hint, 18, BroadcastUI.MUTED)
-	root_box.add_child(_footer_hint)
-
-
-func _build_threat_banner(parent: Control) -> void:
-	_threat_panel = PanelContainer.new()
-	_threat_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_threat_panel.add_theme_stylebox_override("panel", _threat_panel_style())
-	parent.add_child(_threat_panel)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_threat_panel.add_child(row)
-
-	var icon_box := PanelContainer.new()
-	icon_box.custom_minimum_size = Vector2(48, 48)
-	icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_box.add_theme_stylebox_override("panel", _threat_icon_style())
-	row.add_child(icon_box)
-
-	var icon_center := CenterContainer.new()
-	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_box.add_child(icon_center)
-
-	_enemy_icon = GameIcon.new()
-	_enemy_icon.custom_minimum_size = Vector2(32, 32)
-	_enemy_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_center.add_child(_enemy_icon)
-
-	var text_col := VBoxContainer.new()
-	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	text_col.add_theme_constant_override("separation", 1)
-	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(text_col)
-
-	_threat_tag = Label.new()
-	_threat_tag.text = "INCOMING THREAT // STORM FORECAST"
-	BroadcastUI.text(_threat_tag, 16, BroadcastUI.PINK)
-	text_col.add_child(_threat_tag)
-
-	var detail_row := HBoxContainer.new()
-	detail_row.add_theme_constant_override("separation", 12)
-	detail_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text_col.add_child(detail_row)
-
-	_enemy_name = Label.new()
-	_enemy_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_enemy_name, 24, BroadcastUI.PAPER, 2)
-	detail_row.add_child(_enemy_name)
-
-	_enemy_desc = Label.new()
-	_enemy_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_enemy_desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_enemy_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	BroadcastUI.text(_enemy_desc, 19, BroadcastUI.PAPER)
-	detail_row.add_child(_enemy_desc)
-
-
-func _build_all_owned_panel(parent: Control) -> void:
-	_all_owned_panel = PanelContainer.new()
-	_all_owned_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_all_owned_panel.add_theme_stylebox_override("panel", _all_owned_style())
-	_all_owned_panel.visible = false
-	parent.add_child(_all_owned_panel)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_all_owned_panel.add_child(box)
-
-	var heading := Label.new()
-	heading.text = "ALL SQUAD MUTATIONS ACQUIRED"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(heading, 24, BroadcastUI.ACID, 1)
-	box.add_child(heading)
-
-	var sub := Label.new()
-	sub.text = "SQUAD BIO-DECK COMPLETE — STAND BY FOR NEXT STORM"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(sub, 18, BroadcastUI.MUTED)
-	box.add_child(sub)
-
-
-func _build_card(index: int) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = CARD_SIZE
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.focus_mode = Control.FOCUS_NONE
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
-	card.mouse_entered.connect(_on_card_hover.bind(index))
-	card.gui_input.connect(_on_card_gui_input.bind(index))
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(box)
-
-	# Card header: colored key/D-pad badge + multiplayer vote pill.
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(top)
-
-	var badge := PanelContainer.new()
-	badge.custom_minimum_size = Vector2(32, 24)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var key_label := Label.new()
-	key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(key_label, 18, BroadcastUI.INK)
-	badge.add_child(key_label)
-	top.add_child(badge)
-
-	var header_spacer := Control.new()
-	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(header_spacer)
-
-	var vote_pill := PanelContainer.new()
-	vote_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vote_pill.add_theme_stylebox_override("panel", _vote_pill_style())
-	vote_pill.visible = false
-	var vote_label := Label.new()
-	vote_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vote_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	BroadcastUI.text(vote_label, 16, BroadcastUI.CYAN)
-	vote_pill.add_child(vote_label)
-	top.add_child(vote_pill)
-
-	# Framed icon well (~76px tall) with centered 48x48 GameIcon.
-	var icon_well := PanelContainer.new()
-	icon_well.custom_minimum_size = Vector2(0, 76)
-	icon_well.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_well.add_theme_stylebox_override("panel", _icon_well_style(BroadcastUI.MUTED, false))
-	box.add_child(icon_well)
-
-	var icon_center := CenterContainer.new()
-	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_well.add_child(icon_center)
-
-	var icon := GameIcon.new()
-	icon.custom_minimum_size = Vector2(48, 48)
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_center.add_child(icon)
-
-	# Bold uppercase mutation name.
-	var name_label := Label.new()
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(name_label, 24, BroadcastUI.PAPER, 2)
-	box.add_child(name_label)
-
-	# Thin horizontal divider.
-	var sep := ColorRect.new()
-	sep.custom_minimum_size = Vector2(0, 1)
-	sep.color = Color(BroadcastUI.MUTED, 0.24)
-	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(sep)
-
-	# Clear wrapped description.
-	var desc_label := Label.new()
-	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.custom_minimum_size = Vector2(CARD_SIZE.x - 32.0, 44.0)
-	BroadcastUI.text(desc_label, 19, BroadcastUI.PAPER)
-	box.add_child(desc_label)
+	_wave_label = Label.new()
+	_wave_label.text = "// WAVE 02"
+	_wave_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	BroadcastUI.hud_text(_wave_label, 20, RunTheme.CYAN)
+	top.add_child(_wave_label)
 
 	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(spacer)
+	top.add_child(spacer)
 
-	var cta_label := Label.new()
-	cta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(cta_label, 18, BroadcastUI.MUTED)
-	box.add_child(cta_label)
+	_mode_label = Label.new()
+	_mode_label.text = ""
+	_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	BroadcastUI.hud_text(_mode_label, 18, RunTheme.AMBER)
+	top.add_child(_mode_label)
 
-	_cards.append(card)
-	_card_tweens.append(null)
-	_parts.append({
-		"badge": badge,
-		"key": key_label,
-		"vote_pill": vote_pill,
-		"vote_label": vote_label,
-		"icon_well": icon_well,
-		"icon": icon,
-		"name": name_label,
-		"sep": sep,
-		"desc": desc_label,
-		"cta": cta_label,
-	})
-	return card
+	_countdown_label = Label.new()
+	_countdown_label.text = "14S"
+	_countdown_label.custom_minimum_size = Vector2(56, 0)
+	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	BroadcastUI.hud_text(_countdown_label, 28, RunTheme.AMBER)
+	top.add_child(_countdown_label)
 
+	# Segmented countdown depletion bar.
+	_timer_bar = RunTheme.SegmentedBar.new()
+	_timer_bar.max_value = 1.0
+	_timer_bar.value = 1.0
+	_timer_bar.color = RunTheme.CYAN
+	_timer_bar.segments = 28
+	_timer_bar.custom_minimum_size = Vector2(0, 7)
+	_stage.add_child(_timer_bar)
 
-# ------------------------------------------------------------------ styling
-func _frame_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.07, 0.11, 0.90)
-	style.border_color = BroadcastUI.CYAN
-	style.border_width_left = 4
-	style.border_width_top = 2
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.content_margin_left = 26
-	style.content_margin_right = 26
-	style.content_margin_top = 20
-	style.content_margin_bottom = 18
-	return style
+	# Incoming Enemy Threat instrument strip (compact hazard-striped readout).
+	_threat_bar = _ThreatStrip.new()
+	_threat_bar.custom_minimum_size = Vector2(0, 62)
+	_stage.add_child(_threat_bar)
 
+	# Three side-by-side Bio-Specimen cards.
+	_cards_row = HBoxContainer.new()
+	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cards_row.add_theme_constant_override("separation", 18)
+	_cards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_cards_row)
 
-func _tag_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(BroadcastUI.CYAN, 0.14)
-	style.border_color = BroadcastUI.CYAN
-	style.border_width_left = 3
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 2
-	style.content_margin_bottom = 2
-	return style
+	for i in 3:
+		var card := _SpecimenCard.new(i)
+		card.custom_minimum_size = CARD_SIZE
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.focus_mode = Control.FOCUS_NONE
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
+		card.mouse_entered.connect(_on_card_hover.bind(i))
+		card.gui_input.connect(_on_card_gui_input.bind(i))
+		_cards_row.add_child(card)
+		_cards.append(card)
+		_card_tweens.append(null)
 
+	# Fallback notice when every squad mutation is already owned.
+	_all_owned_panel = _AllOwnedBanner.new()
+	_all_owned_panel.custom_minimum_size = Vector2(0, 78)
+	_all_owned_panel.visible = false
+	_stage.add_child(_all_owned_panel)
 
-func _threat_panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.14, 0.045, 0.075, 0.88)
-	style.border_color = BroadcastUI.PINK
-	style.border_width_left = 4
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	return style
-
-
-func _threat_icon_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.02, 0.04, 0.82)
-	style.border_color = Color(BroadcastUI.PINK, 0.42)
-	style.set_border_width_all(1)
-	style.set_content_margin_all(4)
-	return style
-
-
-func _all_owned_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.10, 0.12, 0.82)
-	style.border_color = Color(BroadcastUI.ACID, 0.65)
-	style.border_width_left = 3
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
-	return style
-
-
-func _vote_pill_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(BroadcastUI.CYAN, 0.16)
-	style.border_color = BroadcastUI.CYAN
-	style.set_border_width_all(1)
-	style.content_margin_left = 7
-	style.content_margin_right = 7
-	style.content_margin_top = 1
-	style.content_margin_bottom = 1
-	return style
-
-
-func _icon_well_style(accent: Color, highlighted: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.07, 0.78)
-	style.border_color = Color(accent, 0.42) if highlighted else Color(BroadcastUI.MUTED, 0.18)
-	style.set_border_width_all(1)
-	style.set_content_margin_all(6)
-	return style
-
-
-func _card_style(accent: Color, focused: bool, voted: bool, winner: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	var active := focused or voted or winner
-	var border_side := 2 if active else 1
-	var border_top := 4 if active else 3
-	if winner:
-		style.bg_color = Color(0.14, 0.15, 0.10, 0.98)
-		style.border_color = BroadcastUI.AMBER
-	elif voted:
-		style.bg_color = Color(0.08, 0.16, 0.22, 0.96).lerp(Color(accent.r, accent.g, accent.b, 0.96), 0.10)
-		style.border_color = BroadcastUI.CYAN
-	elif focused:
-		style.bg_color = Color(0.08, 0.16, 0.22, 0.96)
-		style.border_color = accent.lightened(0.12)
-	else:
-		style.bg_color = Color(0.05, 0.085, 0.135, 0.88)
-		style.border_color = Color(accent, 0.36)
-	style.set_border_width_all(border_side)
-	style.border_width_top = border_top
-	# Compensate padding so focus/vote border thickening never shifts layout.
-	var pad_side := 14 - border_side
-	style.content_margin_left = pad_side
-	style.content_margin_right = pad_side
-	style.content_margin_bottom = pad_side
-	style.content_margin_top = 15 - border_top
-	return style
-
-
-func _badge_style(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.content_margin_left = 6
-	style.content_margin_right = 6
-	style.content_margin_top = 1
-	style.content_margin_bottom = 1
-	return style
-
-
-func _card_color(index: int) -> Color:
-	var roll := GameManager.mutations
-	if roll == null or index < 0 or index >= roll.cards.size():
-		return BroadcastUI.CYAN
-	return GameManager.PLAYER_MUTATIONS.get(roll.cards[index], {}).get("color", BroadcastUI.CYAN)
+	# Molded keycap glyph footer — zero filler text.
+	_glyph_bar = RunTheme.KeyGlyphBar.new()
+	_glyph_bar.custom_minimum_size = Vector2(560, 28)
+	_stage.add_child(_glyph_bar)
 
 
 func _refresh_hints() -> void:
-	for i in _parts.size():
-		_parts[i].key.text = PAD_HINTS[i] if _pad else str(i + 1)
-	if _footer_hint:
+	for i in _cards.size():
+		_cards[i].key_glyph = PAD_HINTS[i] if _pad else str(i + 1)
+		_cards[i].queue_redraw()
+	if _glyph_bar:
+		var verb := "VOTE" if GameManager.player_count() > 1 else "DRAFT"
 		if TouchInput.enabled and not _pad:
-			_footer_hint.text = "TAP A CARD TO VOTE"
+			_glyph_bar.items = [["TAP", verb, RunTheme.ACID]]
+		elif _pad:
+			_glyph_bar.items = [
+				["D-PAD", verb, RunTheme.AMBER],
+				["STICK", "BROWSE", RunTheme.CYAN],
+				["A", "LOCK", RunTheme.ACID],
+			]
 		else:
-			_footer_hint.text = "[D-PAD] QUICK VOTE  ·  [STICK] BROWSE  ·  [A] DRAFT" if _pad else "CLICK CARD  ·  [1/2/3]  ·  [A/D] + ENTER"
+			_glyph_bar.items = [
+				["1-3", verb, RunTheme.AMBER],
+				["A / D", "BROWSE", RunTheme.CYAN],
+				["ENTER", "LOCK", RunTheme.ACID],
+			]
 
 
 func _apply_card_styles() -> void:
@@ -562,38 +234,11 @@ func _apply_card_styles() -> void:
 	for i in _cards.size():
 		if i >= _card_count:
 			continue
-		var accent := _card_color(i)
 		var is_winner := resolved and i == _winner
 		var is_voted := not resolved and i == local_pick
 		var is_focused := not resolved and i == _focused
-		var parts: Dictionary = _parts[i]
-
-		_cards[i].add_theme_stylebox_override("panel", _card_style(accent, is_focused, is_voted, is_winner))
-		var badge_color := BroadcastUI.AMBER if is_winner else (accent if (is_voted or is_focused) else Color(accent, 0.78))
-		parts.badge.add_theme_stylebox_override("panel", _badge_style(badge_color))
-		parts.icon_well.add_theme_stylebox_override("panel", _icon_well_style(BroadcastUI.AMBER if is_winner else accent, is_focused or is_voted or is_winner))
-		parts.name.add_theme_color_override("font_color", BroadcastUI.AMBER if is_winner else accent)
-		parts.sep.color = Color(BroadcastUI.AMBER, 0.45) if is_winner else (Color(accent, 0.40) if (is_focused or is_voted) else Color(BroadcastUI.MUTED, 0.24))
-
-		var key_text: String = str(PAD_HINTS[i]) if _pad else str(i + 1)
-		if is_winner:
-			parts.cta.text = "> LOCKED IN"
-			parts.cta.add_theme_color_override("font_color", BroadcastUI.AMBER)
-		elif resolved:
-			parts.cta.text = "—"
-			parts.cta.add_theme_color_override("font_color", Color(BroadcastUI.MUTED, 0.45))
-		elif is_voted:
-			parts.cta.text = "> VOTED" if multi else "> SELECTED"
-			parts.cta.add_theme_color_override("font_color", BroadcastUI.CYAN)
-		elif TouchInput.enabled and not _pad:
-			parts.cta.text = "TAP TO DRAFT"
-			parts.cta.add_theme_color_override("font_color", BroadcastUI.CYAN if is_focused else Color(BroadcastUI.MUTED, 0.72))
-		elif is_focused:
-			parts.cta.text = "[%s] / [A] TO DRAFT" % key_text if _pad else "CLICK / [%s] TO DRAFT" % key_text
-			parts.cta.add_theme_color_override("font_color", BroadcastUI.CYAN)
-		else:
-			parts.cta.text = "[%s] TO DRAFT" % key_text if _pad else "CLICK / [%s] TO DRAFT" % key_text
-			parts.cta.add_theme_color_override("font_color", Color(BroadcastUI.MUTED, 0.72))
+		var is_loser := resolved and i != _winner
+		_cards[i].set_state(is_focused, is_voted, is_winner, is_loser, multi)
 
 
 func _animate_card_focus() -> void:
@@ -608,10 +253,11 @@ func _animate_card_focus() -> void:
 		var card := _cards[i]
 		card.pivot_offset = card.size * 0.5
 		var lifted := i == _focused or i == local_pick
-		var target := Vector2.ONE * (1.025 if lifted else 1.0)
+		var target := Vector2.ONE * (1.03 if lifted else 1.0)
 		var tween := card.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_card_tweens[i] = tween
-		tween.tween_property(card, "scale", target, 0.09)
+		tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(card, "scale", target, 0.11)
 
 
 func _kill_fade_tween() -> void:
@@ -633,10 +279,8 @@ func _set_interactive(enabled: bool) -> void:
 	_interactive = enabled
 	var mode := Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	_root.mouse_filter = mode
-	if _scrim:
-		_scrim.mouse_filter = mode
-	if _frame:
-		_frame.mouse_filter = mode
+	if _backdrop:
+		_backdrop.mouse_filter = mode
 	for i in _cards.size():
 		_cards[i].mouse_filter = mode if (enabled and i < _card_count) else Control.MOUSE_FILTER_IGNORE
 
@@ -647,15 +291,39 @@ func _menu_on_top() -> bool:
 		or GameManager.awaiting_tape_choice or GameManager.finished
 
 
-func _reveal_root() -> void:
+func _reveal_root(animate_deal := false) -> void:
 	_kill_fade_tween()
+	var vp_w := _root.get_viewport_rect().size.x
+	var s := RunTheme.hud_scale()
+	if vp_w > 0.0 and vp_w < 1060.0:
+		s = minf(s, 1.04)
+	_stage.scale = Vector2.ONE * s
 	_root.visible = true
 	if Settings.reduced_flash:
 		_root.modulate.a = 1.0
+		for i in _card_count:
+			_cards[i].modulate.a = 1.0
+			_cards[i].scale = Vector2.ONE
 		return
 	_root.modulate.a = 0.0
 	_fade_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_fade_tween.tween_property(_root, "modulate:a", 1.0, 0.2)
+	_fade_tween.tween_property(_root, "modulate:a", 1.0, 0.16)
+	if animate_deal and _card_count > 0:
+		_kill_card_tweens()
+		for i in _card_count:
+			var card := _cards[i]
+			card.pivot_offset = card.size * 0.5
+			card.modulate.a = 0.0
+			# Snappy edge-on flip + settle deal animation.
+			card.scale = Vector2(0.08, 0.94)
+			var tw := card.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			_card_tweens[i] = tw
+			tw.tween_interval(0.065 * float(i))
+			tw.tween_callback(func(): Sound.play("ui_tick", -12.0, 0.95 + 0.08 * float(i)))
+			tw.set_parallel(true)
+			tw.tween_property(card, "modulate:a", 1.0, 0.14)
+			tw.tween_property(card, "scale", Vector2.ONE * (1.03 if i == _focused else 1.0), 0.22)\
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _yield_for_menu() -> void:
@@ -693,7 +361,7 @@ func _begin_fade_out() -> void:
 		_root.hide()
 		return
 	_fade_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_fade_tween.tween_property(_root, "modulate:a", 0.0, 0.24)
+	_fade_tween.tween_property(_root, "modulate:a", 0.0, 0.22)
 	_fade_tween.tween_callback(func():
 		_closing = false
 		_root.hide())
@@ -713,29 +381,15 @@ func _populate_threat_banner(enemy: String) -> void:
 	var entry: MutationData = _table.get_entry(enemy) if _table else null
 	var modifier: String = WeatherManager.wave_modifier()
 	var forecast: String = str(WeatherManager.WavePlan.FORECAST.get(modifier, "STORM FORECAST"))
-
 	if entry != null:
-		_threat_panel.visible = true
-		_enemy_icon.kind = entry.id
-		_enemy_icon.color = entry.color
-		_enemy_icon.visible = true
-		_threat_tag.text = "INCOMING THREAT // %s" % forecast
-		_enemy_name.text = entry.display_name.to_upper()
-		_enemy_name.add_theme_color_override("font_color", entry.color)
-		_enemy_desc.text = entry.description
-		_enemy_desc.visible = not entry.description.is_empty()
+		_threat_bar.visible = true
+		_threat_bar.set_threat(entry.id, entry.display_name.to_upper(), forecast,
+			MutationGlyphs.enemy_tags(entry.id), entry.color)
 	elif not modifier.is_empty():
-		_threat_panel.visible = true
-		_enemy_icon.kind = "weather"
-		_enemy_icon.color = BroadcastUI.PINK
-		_enemy_icon.visible = true
-		_threat_tag.text = "INCOMING THREAT // %s" % modifier
-		_enemy_name.text = forecast
-		_enemy_name.add_theme_color_override("font_color", BroadcastUI.PINK)
-		_enemy_desc.text = ""
-		_enemy_desc.visible = false
+		_threat_bar.visible = true
+		_threat_bar.set_threat("weather", forecast, modifier, [], RunTheme.DANGER)
 	else:
-		_threat_panel.visible = false
+		_threat_bar.visible = false
 
 
 func _on_dealt(enemy: String, cards: Array) -> void:
@@ -752,25 +406,19 @@ func _on_dealt(enemy: String, cards: Array) -> void:
 	_card_count = mini(cards.size(), _cards.size())
 	_focused = 0
 
-	_slate_right.text = "WAVE %02d  //  BIO-UPGRADE" % maxi(1, WeatherManager.wave)
-	if _card_count == 0:
-		_subtitle.text = SUBTITLE_ALL_OWNED
-	elif GameManager.player_count() > 1:
-		_subtitle.text = SUBTITLE_MULTI
-	else:
-		_subtitle.text = SUBTITLE_SOLO
-	_subtitle.add_theme_color_override("font_color", BroadcastUI.MUTED)
+	_wave_label.text = "// WAVE %02d" % maxi(1, WeatherManager.wave)
+	_mode_label.text = "SQUAD VOTE" if GameManager.player_count() > 1 and _card_count > 0 else ""
 
 	_populate_threat_banner(enemy)
 
 	_cards_row.visible = _card_count > 0
 	_all_owned_panel.visible = _card_count == 0
-	_footer_hint.visible = _card_count > 0
+	_glyph_bar.visible = _card_count > 0
 	_countdown_label.visible = _card_count > 0
-	_countdown_label.add_theme_color_override("font_color", BroadcastUI.CYAN)
+	_countdown_label.add_theme_color_override("font_color", RunTheme.CYAN)
 	_timer_bar.visible = true
 	_timer_bar.value = 1.0
-	BroadcastUI.thin_bar(_timer_bar, BroadcastUI.CYAN)
+	_timer_bar.color = RunTheme.CYAN
 
 	for i in _cards.size():
 		var shown := i < _card_count
@@ -781,13 +429,9 @@ func _on_dealt(enemy: String, cards: Array) -> void:
 			continue
 		var card_id: String = str(cards[i])
 		var info: Dictionary = GameManager.PLAYER_MUTATIONS.get(card_id, {})
-		var color: Color = info.get("color", BroadcastUI.CYAN)
-		var parts: Dictionary = _parts[i]
-		parts.icon.kind = card_id
-		parts.icon.color = color
-		parts.name.text = str(info.get("name", card_id)).to_upper()
-		parts.desc.text = str(info.get("desc", ""))
-		parts.vote_pill.visible = false
+		var color: Color = info.get("color", RunTheme.ACID)
+		_cards[i].set_mutation(card_id, str(info.get("name", card_id)).to_upper(),
+			str(info.get("desc", "")), color)
 
 	_pad = Settings.using_gamepad
 	_refresh_hints()
@@ -796,7 +440,7 @@ func _on_dealt(enemy: String, cards: Array) -> void:
 	_update_countdown(GameManager.mutations)
 
 	if not _menu_on_top():
-		_reveal_root()
+		_reveal_root(true)
 		if _card_count > 0:
 			_set_interactive(true)
 			if not InventoryMenu.is_open():
@@ -812,12 +456,9 @@ func _on_dealt(enemy: String, cards: Array) -> void:
 
 func _on_votes(counts: Array) -> void:
 	var multi := GameManager.player_count() > 1
-	for i in _parts.size():
+	for i in _cards.size():
 		var n: int = int(counts[i]) if i < counts.size() else 0
-		var show_pill := multi and n > 0 and i < _card_count
-		_parts[i].vote_pill.visible = show_pill
-		if show_pill:
-			_parts[i].vote_label.text = "1 VOTE" if n == 1 else "%d VOTES" % n
+		_cards[i].set_votes(n if (multi and i < _card_count) else 0)
 
 
 func _on_vote_cast(index: int) -> void:
@@ -835,11 +476,10 @@ func _on_resolved(index: int) -> void:
 	_apply_card_styles()
 
 	if _card_count > 0:
-		_subtitle.text = SUBTITLE_LOCKED
-		_subtitle.add_theme_color_override("font_color", BroadcastUI.AMBER)
-		_countdown_label.text = "LOCKED"
-		_countdown_label.add_theme_color_override("font_color", BroadcastUI.AMBER)
-		BroadcastUI.thin_bar(_timer_bar, BroadcastUI.AMBER)
+		_mode_label.text = "LOCKED"
+		_countdown_label.text = "OK"
+		_countdown_label.add_theme_color_override("font_color", RunTheme.AMBER)
+		_timer_bar.color = RunTheme.AMBER
 		_timer_bar.value = 1.0
 
 	_kill_card_tweens()
@@ -850,8 +490,8 @@ func _on_resolved(index: int) -> void:
 				_cards[i].pivot_offset = _cards[i].size * 0.5
 				var tween := _cards[i].create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 				_card_tweens[i] = tween
-				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.05, 0.12)
-				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.02, 0.16)
+				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.06, 0.11)
+				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.02, 0.15)
 		else:
 			_cards[i].modulate.a = 0.28
 			_cards[i].scale = Vector2.ONE
@@ -874,9 +514,10 @@ func _update_countdown(roll: Node) -> void:
 		_timer_bar.value = clampf(roll.time_left / maxf(total, 0.01), 0.0, 1.0)
 		if _card_count > 0:
 			var secs := ceili(roll.time_left)
-			_countdown_label.text = "%ds" % secs
+			_countdown_label.text = "%02dS" % secs
 			var urgent := secs <= 4
-			_countdown_label.add_theme_color_override("font_color", BroadcastUI.AMBER if urgent else BroadcastUI.CYAN)
+			_countdown_label.add_theme_color_override("font_color", RunTheme.DANGER if urgent else RunTheme.AMBER)
+			_timer_bar.color = RunTheme.DANGER if urgent else RunTheme.CYAN
 
 
 func _process(delta: float) -> void:
@@ -895,7 +536,6 @@ func _process(delta: float) -> void:
 	var menu_up := _menu_on_top()
 
 	if _closing:
-		# Yield immediately if Pause or Dev menu opens mid-fade without touching mouse mode.
 		if menu_up:
 			_close_immediate(false)
 		return
@@ -916,16 +556,20 @@ func _process(delta: float) -> void:
 	if _dismissed:
 		return
 
-	# Draft is active ("voting" or "result").
 	if menu_up:
 		if _root.visible or _interactive:
 			_yield_for_menu()
 		return
 
 	if not _root.visible:
-		_reveal_root()
+		_reveal_root(false)
 		_refresh_hints()
 		_apply_card_styles()
+
+	# Subtle animated specimen ring sweep while visible (skipped for reduced_flash).
+	if not Settings.reduced_flash:
+		for i in _card_count:
+			_cards[i].tick_anim(delta)
 
 	if roll.stage == "voting":
 		_update_countdown(roll)
@@ -1024,7 +668,6 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey:
-		# Never intercept ESC (pause/ui_cancel) or F10 (Dev Menu).
 		if event.keycode in [KEY_ESCAPE, KEY_F10] or event.physical_keycode in [KEY_ESCAPE, KEY_F10] \
 				or event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 			return
@@ -1079,3 +722,205 @@ func _input(event: InputEvent) -> void:
 			_vote_card(_focused)
 			get_viewport().set_input_as_handled()
 			return
+
+
+# ------------------------------------------------------------------ inner widgets
+class _DraftBackdrop extends Control:
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		draw_rect(rect, RunTheme.VISOR_SCRIM)
+		RunTheme.draw_visor_rails(self, rect, RunTheme.ACID, 34.0, 26.0, 26.0)
+
+
+class _ThreatStrip extends Control:
+	var _icon: GameIcon
+	var _title := ""
+	var _forecast := ""
+	var _tags: Array = []
+	var _color := RunTheme.DANGER
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_icon = GameIcon.new()
+		_icon.custom_minimum_size = Vector2(34, 34)
+		_icon.position = Vector2(18, 16)
+		_icon.size = Vector2(34, 34)
+		add_child(_icon)
+
+	func set_threat(kind: String, title: String, forecast: String, tags: Array, color: Color) -> void:
+		_icon.kind = kind
+		_icon.color = color
+		_title = title
+		_forecast = forecast
+		_tags = tags
+		_color = color
+		queue_redraw()
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		# Dark threat glass + top hazard stripe trim.
+		RunTheme.draw_visor_glass(self, rect, RunTheme.DANGER, true, Color(0.11, 0.028, 0.042, 0.84), 10.0)
+		RunTheme.draw_hazard_stripe(self, Rect2(2.0, 2.0, size.x - 4.0, 5.0),
+			Color(RunTheme.DANGER, 0.55), Color(0.04, 0.02, 0.03, 0.9), 14.0)
+		# Icon reticle well.
+		var icon_rect := Rect2(11.0, 12.0, 48.0, 42.0)
+		draw_rect(icon_rect, Color(0.03, 0.015, 0.022, 0.9))
+		draw_rect(icon_rect, Color(_color, 0.55), false, 1.0)
+		# Threat classification + enemy mutation name.
+		draw_string(RunTheme.FONT, Vector2(70.0, 27.0), "STORM THREAT // " + _forecast,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, RunTheme.DANGER)
+		draw_string(RunTheme.FONT, Vector2(70.0, 51.0), _title,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, RunTheme.PAPER)
+		# Right-aligned visual mechanic tag chips (no prose sentences!).
+		var rx := size.x - 14.0
+		for i in range(_tags.size() - 1, -1, -1):
+			var tag: String = str(_tags[i])
+			var tw := RunTheme.FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 16.0
+			var tr := Rect2(rx - tw, 21.0, tw, 26.0)
+			draw_rect(tr, Color(RunTheme.DANGER, 0.16))
+			draw_rect(tr, Color(_color, 0.65), false, 1.0)
+			draw_string(RunTheme.FONT, Vector2(tr.position.x, tr.position.y + 19.0), tag,
+				HORIZONTAL_ALIGNMENT_CENTER, tw, 17, RunTheme.PAPER)
+			rx -= tw + 8.0
+
+
+class _AllOwnedBanner extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		RunTheme.draw_visor_glass(self, rect, RunTheme.ACID, true, Color(0.03, 0.07, 0.05, 0.84), 12.0)
+		draw_string(RunTheme.FONT, Vector2(0, 36.0), "ALL BIO-SPECIMENS ACTIVE",
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, RunTheme.ACID)
+		draw_string(RunTheme.FONT, Vector2(0, 60.0), "STANDBY FOR STORMFRONT",
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, RunTheme.MUTED)
+
+
+class _SpecimenCard extends Control:
+	var index := 0
+	var key_glyph := "1"
+	var card_id := ""
+
+	var _name := ""
+	var _accent := RunTheme.ACID
+	var _deltas: Array = []
+	var _votes := 0
+	var _focused := false
+	var _voted := false
+	var _winner := false
+	var _loser := false
+	var _multi := false
+	var _anim_t := 0.0
+	var _icon: GameIcon
+
+	func _init(idx: int) -> void:
+		index = idx
+		key_glyph = str(idx + 1)
+		_icon = GameIcon.new()
+		_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_icon)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			var side := 54.0
+			_icon.position = Vector2((size.x - side) * 0.5, 60.0)
+			_icon.size = Vector2(side, side)
+
+	func set_mutation(id: String, display_name: String, description: String, color: Color) -> void:
+		card_id = id
+		_name = display_name
+		_accent = color
+		_deltas = MutationGlyphs.player_deltas(id)
+		_icon.kind = id
+		_icon.color = color
+		tooltip_text = description
+		queue_redraw()
+
+	func set_votes(count: int) -> void:
+		if _votes != count:
+			_votes = count
+			queue_redraw()
+
+	func set_state(focused: bool, voted: bool, winner: bool, loser: bool, multi: bool) -> void:
+		_focused = focused
+		_voted = voted
+		_winner = winner
+		_loser = loser
+		_multi = multi
+		_icon.color = RunTheme.AMBER if winner else _accent
+		queue_redraw()
+
+	func tick_anim(delta: float) -> void:
+		if _focused or _voted or _winner:
+			_anim_t += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		var active := _focused or _voted or _winner
+		var frame_col := RunTheme.AMBER if _winner else (RunTheme.CYAN if _voted else (_accent if _focused else Color(_accent, 0.72)))
+		var bg := Color(0.085, 0.068, 0.028, 0.88) if _winner else (Color(0.032, 0.068, 0.082, 0.86) if _voted else (Color(0.038, 0.058, 0.072, 0.85) if _focused else Color(0.020, 0.034, 0.046, 0.78)))
+		RunTheme.draw_visor_glass(self, rect, frame_col, active, bg, 14.0)
+
+		if active:
+			draw_rect(Rect2(2.0, 2.0, size.x - 4.0, 3.0), frame_col)
+
+		# Molded keycap at top-left.
+		RunTheme.draw_keycap(self, Vector2(14.0, 10.0), key_glyph, frame_col, 16, active)
+
+		# Specimen code or co-op vote tally lamp at top-right.
+		if _votes > 0:
+			var pill_w := 54.0
+			var pr := Rect2(size.x - pill_w - 12.0, 11.0, pill_w, 22.0)
+			draw_rect(pr, Color(RunTheme.CYAN, 0.22))
+			draw_rect(pr, RunTheme.CYAN, false, 1.2)
+			for p in mini(_votes, 4):
+				RunTheme.draw_led(self, Vector2(pr.position.x + 10.0 + float(p) * 10.0, pr.get_center().y), 2.8, RunTheme.CYAN, true)
+			if _votes > 1:
+				draw_string(RunTheme.FONT, Vector2(pr.position.x, pr.position.y + 17.0), str(_votes),
+					HORIZONTAL_ALIGNMENT_RIGHT, pill_w - 5.0, 16, RunTheme.PAPER)
+		else:
+			draw_string(RunTheme.FONT, Vector2(0.0, 26.0), MutationGlyphs.player_code(card_id),
+				HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14.0, 15, Color(frame_col, 0.8))
+
+		# Illuminated bio-specimen petri/oscilloscope reticle around the 58x58 GameIcon.
+		var cx := size.x * 0.5
+		var cy := 87.0
+		var ring_r := 44.0
+		draw_circle(Vector2(cx, cy), ring_r, Color(0.014, 0.024, 0.034, 0.90))
+		draw_arc(Vector2(cx, cy), ring_r, 0.0, TAU, 36, Color(frame_col, 0.62 if active else 0.28), 1.6)
+		draw_arc(Vector2(cx, cy), ring_r - 9.0, 0.0, TAU, 28, Color(frame_col, 0.20), 1.0)
+		# Rotating calibration arc ticks when active.
+		var rot := _anim_t * 1.1 if active else 0.0
+		for t in 4:
+			var a := rot + float(t) * PI * 0.5
+			var d := Vector2.from_angle(a)
+			draw_line(Vector2(cx, cy) + d * (ring_r - 3.0), Vector2(cx, cy) + d * (ring_r + 5.0),
+				Color(frame_col, 0.85 if active else 0.35), 1.8)
+
+		# Bold uppercase mutation name.
+		draw_string(RunTheme.FONT, Vector2(8.0, 160.0), _name,
+			HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, 25, RunTheme.AMBER if _winner else _accent)
+		draw_line(Vector2(20.0, 169.0), Vector2(size.x - 20.0, 169.0), Color(frame_col, 0.32), 1.0)
+
+		# Two visual stat-delta gauge bars (NO paragraphs!).
+		var dy := 178.0
+		for i in mini(_deltas.size(), 2):
+			MutationGlyphs.draw_delta_row(self, Rect2(14.0, dy + float(i) * 41.0, size.x - 28.0, 35.0),
+				_deltas[i], frame_col if _winner else _accent, false)
+
+		# Bottom status strip (clean LED + 1 word only when active/voted/locked).
+		var foot_y := size.y - 16.0
+		if _winner:
+			RunTheme.draw_led(self, Vector2(cx - 38.0, foot_y - 5.0), 3.4, RunTheme.AMBER, true)
+			draw_string(RunTheme.FONT, Vector2(0.0, foot_y), "LOCKED", HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, RunTheme.AMBER)
+		elif _voted:
+			RunTheme.draw_led(self, Vector2(cx - 38.0, foot_y - 5.0), 3.4, RunTheme.CYAN, true)
+			draw_string(RunTheme.FONT, Vector2(0.0, foot_y), "VOTED" if _multi else "LOCKED",
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, RunTheme.CYAN)
+		elif _focused and not _loser:
+			RunTheme.draw_led(self, Vector2(cx - 36.0, foot_y - 5.0), 3.0, frame_col, true)
+			draw_string(RunTheme.FONT, Vector2(0.0, foot_y), "SELECT", HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, frame_col)
+		else:
+			draw_line(Vector2(cx - 18.0, foot_y - 5.0), Vector2(cx + 18.0, foot_y - 5.0), Color(RunTheme.MUTED, 0.28), 1.5)
