@@ -12,31 +12,28 @@ func can_interact(player: Node) -> bool:
 
 func get_prompt(player: Node) -> String:
 	if mode == "airdrop":
-		return "Open"
+		return "OPEN"
 	var station := get_parent() as SupplyStation
 	if mode == "ammo":
 		var ammo_holder := RunLoot.holder(player)
 		if not ammo_holder.can_collect_ammo():
-			return "Ammo FULL"
+			return "AMMO FULL"
 		if ammo_holder.scrap < SupplyStation.AMMO_PRICE:
-			return "Need %d scrap" % SupplyStation.AMMO_PRICE
-		return "Buy Ammo Refill  %d scrap" % SupplyStation.AMMO_PRICE
+			return "SHORT · %d" % SupplyStation.AMMO_PRICE
+		return "REFILL · %d" % SupplyStation.AMMO_PRICE
 	var offer := station.offer_for(mode)
 	if offer.is_empty():
 		return ""
 	var cost: int = offer[2]
 	var holder := RunLoot.holder(player)
 	if ItemCatalog.is_pouch(offer[0]) and holder.pouch_full(offer[0]):
-		var full_item := ItemCatalog.definition(offer[0])
-		var cap := ItemCatalog.pouch_cap(offer[0])
-		return "%s pouch FULL (%d/%d)" % [full_item.display_name, cap, cap]
+		return "POUCH FULL"
 	if holder.scrap < cost:
-		return "Need %d scrap" % cost
+		return "SHORT · %d" % cost
 	var item := ItemCatalog.definition(offer[0])
-	var action_label := "Buy %s" % item.display_name
 	if item.spawn_count > 1:
-		action_label += " ×%d" % item.spawn_count
-	return "%s  %d scrap" % [action_label, cost]
+		return "BUY x%d · %d" % [item.spawn_count, cost]
+	return "BUY · %d" % cost
 
 func action(player: Node, step: String) -> void:
 	var station := get_parent() as SupplyStation

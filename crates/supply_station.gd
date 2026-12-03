@@ -35,7 +35,9 @@ var _offer_titles: Array[Label3D] = []
 var _offer_prices: Array[Label3D] = []
 var _offer_items: Array[Node3D] = []
 var _offer_rims: Array[StandardMaterial3D] = []
+var _offer_lights: Array[StandardMaterial3D] = []
 var _ammo_rim: StandardMaterial3D
+var _bay_clock := 0.0
 
 func _ready() -> void:
 	add_to_group("compass_marker")
@@ -108,13 +110,13 @@ func set_offers(next: Array) -> void:
 		var title := ItemCatalog.definition(id).display_name.to_upper()
 		_offer_titles[i].text = "\n".join(title.split(" ", false, 1))
 		_offer_titles[i].modulate = tint
-		_offer_prices[i].text = "%d SCRAP" % offer[2]
+		_offer_prices[i].text = "%02d" % int(offer[2])
 		var mount := _offer_items[i]
 		for child in mount.get_children():
 			mount.remove_child(child)
 			child.queue_free()
 		var item := ItemCatalog.model(id, true)
-		item.scale *= 0.44
+		item.scale *= 0.46
 		item.rotation_degrees = Vector3(0.0, -75.0, 6.0)
 		mount.add_child(item)
 
@@ -126,6 +128,8 @@ func highlight_offer(mode: String, active: bool) -> void:
 	var index := OFFER_PADS.find(mode)
 	if index >= 0 and index < _offer_rims.size():
 		_offer_rims[index].albedo_color = AMBER if active else CYAN.darkened(0.57)
+	if index >= 0 and index < _offer_lights.size():
+		_offer_lights[index].albedo_color = Color("#314d52") if active else Color("#182f35")
 
 func _process(delta: float) -> void:
 	if is_drop:
@@ -151,6 +155,12 @@ func _process(delta: float) -> void:
 					Color(1.0, 0.47, 0.23, 0.68), 0.25, 1.3)
 	if not Net.dedicated:
 		_tick_reveal(delta)
+		if not is_drop and not Settings.reduced_flash:
+			_bay_clock += delta
+			for i in _offer_items.size():
+				var m := _offer_items[i]
+				m.position.y = 1.24 + sin(_bay_clock * 2.0 + float(i) * 1.4) * 0.018
+				m.rotation.y = sin(_bay_clock * 0.9 + float(i) * 1.2) * 0.22
 
 func _build_drop_beacon() -> void:
 	_beacon_mat = StandardMaterial3D.new()
@@ -230,30 +240,45 @@ func _compass_tint(amount: float) -> void:
 	set_meta("compass_color", AMBER.lerp(BroadcastUI.PAPER, amount))
 
 func _build_station() -> void:
-	_box(_frame, Vector3(0, 1.01, 0), Vector3(2.00, 2.02, 0.80), Color("#173640"))
-	_box(_frame, Vector3(0, 0.18, 0), Vector3(2.09, 0.30, 0.91), Color("#425963"))
-	_box(_frame, Vector3(0, 1.92, -0.02), Vector3(2.07, 0.29, 0.88), Color("#11282b"))
-	_box(_frame, Vector3(0, 1.75, -0.425), Vector3(1.99, 0.025, 0.06), CYAN)
-	_box(_frame, Vector3(0, 0.49, -0.42), Vector3(1.26, 0.28, 0.09), Color("#0d1418"))
-	_label("WEATHER SERVICE / SURPLUS", Vector3(0, 1.92, -0.48), CYAN, 43)
+	# 1987 Civil-Defense Surplus Dispenser cabinet: dark gunmetal enamel housing,
+	# recessed illuminated specimen bays, and mechanical amber price readouts.
+	_box(_frame, Vector3(0, 1.01, 0), Vector3(2.02, 2.02, 0.80), Color("#18242a"))
+	_box(_frame, Vector3(0, 0.16, 0), Vector3(2.10, 0.28, 0.92), Color("#36454d"))
+	_box(_frame, Vector3(0, 1.92, -0.02), Vector3(2.08, 0.28, 0.88), Color("#101b20"))
+	_box(_frame, Vector3(0, 1.76, -0.43), Vector3(2.00, 0.026, 0.06), AMBER)
+	_box(_frame, Vector3(0, 0.49, -0.42), Vector3(1.26, 0.28, 0.09), Color("#0b1014"))
+	_label("CD-87 // SURPLUS", Vector3(0, 1.92, -0.48), AMBER, 42)
 	_display = _label("", Vector3(0, 0.69, -0.49), CYAN, 28)
 	for i in BAY_CENTERS.size():
 		var x: float = BAY_CENTERS[i]
-		_box(_frame, Vector3(x, 1.23, -0.42), Vector3(0.59, 0.88, 0.052), Color("#0c1c21"))
-		_box(_frame, Vector3(x, 1.25, -0.45), Vector3(0.54, 0.43, 0.038), Color("#244f54"))
-		var rim := _box(_frame, Vector3(x, 0.81, -0.468), Vector3(0.59, 0.027, 0.03), CYAN)
+		# Outer steel bay bezel & recessed lit showcase backplate.
+		_box(_frame, Vector3(x, 1.23, -0.42), Vector3(0.59, 0.90, 0.052), Color("#0c1418"))
+		var back := _box(_frame, Vector3(x, 1.25, -0.452), Vector3(0.53, 0.46, 0.036), Color("#182f35"))
+		var back_mat := StandardMaterial3D.new()
+		back_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		back_mat.albedo_color = Color("#182f35")
+		back.material_override = back_mat
+		_offer_lights.append(back_mat)
+		# Subtle horizontal display shelf inside each bay.
+		_box(_frame, Vector3(x, 1.04, -0.475), Vector3(0.50, 0.02, 0.08), Color("#2c3b42"))
+		# Recessed dark price counter window + glowing amber LED price strip.
+		_box(_frame, Vector3(x, 0.91, -0.462), Vector3(0.32, 0.14, 0.024), Color("#070b0e"))
+		var rim := _box(_frame, Vector3(x, 0.80, -0.468), Vector3(0.59, 0.028, 0.032), CYAN)
 		var strip := StandardMaterial3D.new()
 		strip.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		strip.albedo_color = CYAN.darkened(0.57)
 		rim.material_override = strip
 		_offer_rims.append(strip)
-		var title := _label("", Vector3(x, 1.57, -0.49), Color.WHITE, 46)
-		title.pixel_size = 0.00245
-		title.line_spacing = -9.0
+		var title := _label("", Vector3(x, 1.59, -0.49), Color.WHITE, 40)
+		title.pixel_size = 0.0022
+		title.line_spacing = -8.0
 		title.outline_size = 3
 		_offer_titles.append(title)
-		var tag := _label("", Vector3(x, 0.92, -0.49), AMBER, 43)
-		tag.pixel_size = 0.0029
+		# Small 3D amber scrap indicator pip on the left of the price digits (station faces -Z).
+		var coin := _box(_frame, Vector3(x + 0.095, 0.91, -0.482), Vector3(0.052, 0.052, 0.018), AMBER)
+		coin.rotation_degrees.z = 45.0
+		var tag := _label("", Vector3(x - 0.035, 0.91, -0.49), AMBER, 44)
+		tag.pixel_size = 0.0026
 		tag.outline_size = 3
 		_offer_prices.append(tag)
 		var mount := Node3D.new()
@@ -263,19 +288,18 @@ func _build_station() -> void:
 	_build_ammo_panel()
 
 func _build_ammo_panel() -> void:
-	# Lower-left ammo dispenser with a steel housing and a rim strip.
+	# Lower-left ammo dispenser with a steel housing and glowing amber rim.
 	var x := AMMO_PAD.x - 0.02
-	_box(_frame, Vector3(x, 0.56, -0.45), Vector3(0.30, 0.34, 0.12), Color("#20282c"))
-	_box(_frame, Vector3(x, 0.56, -0.512), Vector3(0.27, 0.30, 0.012), Color("#2c3a3a"))
+	_box(_frame, Vector3(x, 0.56, -0.45), Vector3(0.30, 0.34, 0.12), Color("#1e262b"))
+	_box(_frame, Vector3(x, 0.56, -0.512), Vector3(0.26, 0.28, 0.014), Color("#0c1317"))
 	_box(_frame, Vector3(x, 0.685, -0.53), Vector3(0.11, 0.045, 0.035), Color("#3c4b39"))
-	_box(_frame, Vector3(x, 0.71, -0.53), Vector3(0.115, 0.012, 0.038), Color("#f6cf64"))
-	var rim := _box(_frame, Vector3(x, 0.41, -0.52), Vector3(0.30, 0.025, 0.03), AMBER)
+	_box(_frame, Vector3(x, 0.71, -0.53), Vector3(0.115, 0.012, 0.038), AMBER)
+	var rim := _box(_frame, Vector3(x, 0.41, -0.52), Vector3(0.30, 0.026, 0.032), AMBER)
 	_ammo_rim = StandardMaterial3D.new()
 	_ammo_rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ammo_rim.albedo_color = AMBER.darkened(0.55)
 	rim.material_override = _ammo_rim
-	var caption := _label("AMMO
-%d SCRAP" % AMMO_PRICE, Vector3(x, 0.55, -0.525), AMBER, 28)
+	var caption := _label("AMMO\n%02d" % AMMO_PRICE, Vector3(x, 0.55, -0.525), AMBER, 30)
 	caption.line_spacing = -8.0
 	caption.outline_size = 3
 

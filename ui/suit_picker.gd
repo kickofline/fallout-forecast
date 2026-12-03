@@ -1,13 +1,9 @@
 class_name SuitPicker
 extends VBoxContainer
-## Suit colour swatches, skin arrows and a preview of the survivor.
+## 1987 Hazmat Locker Suit Inspector: unit monitor preview, 2x5 enamel paint
+## swatch rack, mechanical skin stepper, and segmented unlock meter.
 ## Desktop renders a slowly turning 3D preview; web uses a lightweight animated
-## 2D vector portrait to avoid a multi-second ANGLE shader compile and +71 draw
-## call jump when entering the lobby. Emits `changed`; the owner saves/syncs it.
-## Colours and skins earned through feats (game/feats.gd) show a lock and the
-## feat text until this machine has earned them, and can't be picked. Locked
-## skins can still be browsed with the arrows so players see what they're
-## working toward.
+## 2D vector portrait to avoid ANGLE shader compile stalls. Emits `changed`.
 
 signal changed(color: int, skin: int)
 
@@ -18,7 +14,6 @@ static var force_2d_preview := false
 
 var color := 0
 var skin := 0
-## The skin the arrows are showing (may be a locked one; `skin` is what's worn).
 var _view_skin := 0
 
 var _model: SurvivorModel
@@ -29,8 +24,9 @@ var _swatches: Array[Button] = []
 var _taken: Array = []
 var _skin_label: Label
 var _color_label: Label
-var _hint: Label
-var _hint_default := ""
+var _color_pip: ColorRect
+var _unlock_bar: _UnlockMeter
+var _lock_hint: Label
 var _preview_frame_node: Control
 
 
@@ -43,11 +39,26 @@ func _init(preview_size := Vector2i(260, 224)) -> void:
 	if not Feats.skin_unlocked(skin):
 		skin = 0
 	_view_skin = skin
+
 	if OS.has_feature("web") or force_2d_preview:
 		_build_preview_2d(preview_size)
 	else:
 		_build_preview_3d(preview_size)
-	_color_label = _label(20, BroadcastUI.ACID)
+
+	# Color readout row with live swatch pip.
+	var col_row := HBoxContainer.new()
+	col_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	col_row.add_theme_constant_override("separation", 7)
+	add_child(col_row)
+	_color_pip = ColorRect.new()
+	_color_pip.custom_minimum_size = Vector2(12, 12)
+	_color_pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	col_row.add_child(_color_pip)
+	_color_label = Label.new()
+	BroadcastUI.text(_color_label, 19, RunTheme.AMBER)
+	col_row.add_child(_color_label)
+
+	# 2x5 enamel swatch rack.
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 6)
@@ -56,41 +67,50 @@ func _init(preview_size := Vector2i(260, 224)) -> void:
 	add_child(grid)
 	for i in Cosmetics.COLORS.size():
 		var swatch := Button.new()
-		swatch.custom_minimum_size = Vector2(clampf((preview_size.x - 24) / 5.0, 40.0, 58.0), 32)
+		swatch.custom_minimum_size = Vector2(clampf((preview_size.x - 24) / 5.0, 40.0, 56.0), 30)
 		BroadcastUI.animate_button(swatch)
 		swatch.pressed.connect(func():
 			_pick(i, skin))
 		var show_lock := func():
 			var feat := Feats.color_feat(i)
 			if not feat.is_empty() and not Feats.is_done(feat.id):
-				_show_hint("LOCKED  /  " + Feats.lock_text(feat), BroadcastUI.AMBER)
+				_show_hint(Feats.lock_text(feat), RunTheme.AMBER)
 		swatch.mouse_entered.connect(show_lock)
 		swatch.focus_entered.connect(show_lock)
 		swatch.mouse_exited.connect(_restore_hint)
 		swatch.focus_exited.connect(_restore_hint)
 		grid.add_child(swatch)
 		_swatches.append(swatch)
+
+	# Mechanical skin stepper row.
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
-	_arrow(row, "<", -1)
+	_arrow(row, "◀", -1)
 	_skin_label = Label.new()
-	_skin_label.custom_minimum_size.x = 168
+	_skin_label.custom_minimum_size.x = 160
 	_skin_label.clip_text = true
 	_skin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(_skin_label, 22, BroadcastUI.PAPER)
+	BroadcastUI.text(_skin_label, 21, RunTheme.PAPER)
 	row.add_child(_skin_label)
-	_arrow(row, ">", 1)
-	_hint = Label.new()
-	_hint.custom_minimum_size = Vector2(preview_size.x, 54)
-	_hint.max_lines_visible = 3
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.size_flags_horizontal = Control.SIZE_FILL
-	BroadcastUI.text(_hint, 17, BroadcastUI.MUTED)
-	add_child(_hint)
+	_arrow(row, "▶", 1)
+
+	# Compact visual unlock progress meter (replaces verbose default prose).
+	_unlock_bar = _UnlockMeter.new()
+	_unlock_bar.custom_minimum_size = Vector2(preview_size.x, 22)
+	add_child(_unlock_bar)
+
+	# Contextual lock requirement line (only visible when hovering/browsing locked gear).
+	_lock_hint = Label.new()
+	_lock_hint.custom_minimum_size = Vector2(preview_size.x, 28)
+	_lock_hint.max_lines_visible = 2
+	_lock_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lock_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_lock_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lock_hint.size_flags_horizontal = Control.SIZE_FILL
+	BroadcastUI.text(_lock_hint, 16, RunTheme.AMBER)
+	add_child(_lock_hint)
 	_refresh()
 
 
@@ -111,11 +131,10 @@ func _sync_preview() -> void:
 
 
 func _process(delta: float) -> void:
-	if _pivot:
+	if _pivot and not Settings.reduced_flash:
 		_pivot.rotation.y += delta * 0.8
 
 
-## Redraw locks after feats change (e.g. coming back from the feats list).
 func refresh_locks() -> void:
 	_refresh()
 
@@ -124,7 +143,6 @@ func focus_selected() -> void:
 	_swatches[color].grab_focus()
 
 
-## Show the roster's look and dim colours already assigned to other players.
 func set_value(new_color: int, new_skin: int, taken: Array) -> void:
 	new_color = posmod(new_color, Cosmetics.COLORS.size())
 	new_skin = Cosmetics.wrap_skin(new_skin)
@@ -142,11 +160,10 @@ func _pick(new_color: int, new_skin: int) -> void:
 	new_color = posmod(new_color, Cosmetics.COLORS.size())
 	new_skin = Cosmetics.wrap_skin(new_skin)
 	if not Feats.color_unlocked(new_color):
-		_deny("LOCKED  /  " + Feats.lock_text(Feats.color_feat(new_color)))
+		_deny(Feats.lock_text(Feats.color_feat(new_color)))
 		return
 	_view_skin = new_skin
 	if not Feats.skin_unlocked(new_skin):
-		# Browse it, but keep wearing the last unlocked skin.
 		_refresh()
 		return
 	set_value(new_color, new_skin, _taken)
@@ -155,20 +172,20 @@ func _pick(new_color: int, new_skin: int) -> void:
 
 func _deny(text: String) -> void:
 	Sound.play("ui_tick", -12.0, 0.55)
-	_show_hint(text, BroadcastUI.PINK)
+	_show_hint(text, RunTheme.DANGER)
 
 
 func _show_hint(text: String, tint: Color) -> void:
-	_hint.text = text
-	_hint.add_theme_color_override("font_color", tint)
+	_lock_hint.text = text
+	_lock_hint.add_theme_color_override("font_color", tint)
 
 
 func _restore_hint() -> void:
 	var feat := Feats.skin_feat(_view_skin)
 	if not feat.is_empty() and not Feats.is_done(feat.id):
-		_show_hint("LOCKED SKIN  /  " + Feats.lock_text(feat), BroadcastUI.AMBER)
+		_show_hint("LOCKED · " + Feats.lock_text(feat), RunTheme.AMBER)
 	else:
-		_show_hint(_hint_default, BroadcastUI.MUTED)
+		_show_hint("", RunTheme.MUTED)
 
 
 class _SwatchMark extends Control:
@@ -194,7 +211,7 @@ class _SwatchMark extends Control:
 			draw_polyline(pts, stroke, 6.0, true)
 			draw_polyline(pts, fg, 3.2, true)
 		elif mode == 3:
-			SuitPicker.draw_padlock(self, Vector2(w * 0.5, h * 0.54), minf(w, h) * 0.5, Color("#e8e9d5"))
+			SuitPicker.draw_padlock(self, Vector2(w * 0.5, h * 0.54), minf(w, h) * 0.5, RunTheme.PAPER)
 		elif mode == 2:
 			var pad := minf(w, h) * 0.28
 			draw_line(Vector2(pad, pad), Vector2(w - pad, h - pad), stroke, 5.5, true)
@@ -214,6 +231,39 @@ static func draw_padlock(canvas: CanvasItem, at: Vector2, s: float, fg: Color) -
 	canvas.draw_rect(body.grow(1.5), stroke)
 	canvas.draw_rect(body, fg)
 	canvas.draw_rect(Rect2(at + Vector2(-s * 0.05, s * 0.06), Vector2(s * 0.1, s * 0.22)), stroke)
+
+
+class _UnlockMeter extends Control:
+	var earned := 0
+	var total := 9
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_counts(e: int, t: int) -> void:
+		earned = e
+		total = maxi(1, t)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_string(RunTheme.FONT, Vector2(2.0, 15.0), "UNLOCKS", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RunTheme.MUTED)
+		var bar_rect := Rect2(60.0, 6.0, maxf(size.x - 104.0, 40.0), 9.0)
+		RunTheme.draw_segmented_bar(self, bar_rect, float(earned) / float(total), RunTheme.ACID, total, 2.0)
+		draw_string(RunTheme.FONT, Vector2(0.0, 15.0), "%d/%d" % [earned, total],
+			HORIZONTAL_ALIGNMENT_RIGHT, size.x - 2.0, 16, RunTheme.ACID if earned > 0 else RunTheme.MUTED)
+
+
+class _MonitorFrame extends PanelContainer:
+	func _init() -> void:
+		var pad := StyleBoxEmpty.new()
+		pad.set_content_margin_all(4)
+		add_theme_stylebox_override("panel", pad)
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		RunTheme.draw_visor_glass(self, rect, RunTheme.AMBER, false, Color(0.016, 0.026, 0.036, 0.94), 10.0)
+		draw_string(RunTheme.FONT, Vector2(9.0, 16.0), "UNIT CAM", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(RunTheme.AMBER, 0.78))
+		RunTheme.draw_led(self, Vector2(size.x - 12.0, 12.0), 2.8, RunTheme.DANGER, true)
 
 
 ## Lightweight animated 2D suit portrait for WebGL (zero 3D SubViewport draws).
@@ -239,9 +289,8 @@ class _SuitPreview2D extends Control:
 		var h := size.y
 		if w <= 2.0 or h <= 2.0:
 			return
-		# Subtle broadcast monitor grid, scanlines, and corner registration ticks.
-		draw_rect(Rect2(Vector2.ZERO, size), Color("#09111d"))
-		var grid_col := Color(0.25, 0.55, 0.62, 0.14)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.018, 0.028, 0.038, 1.0))
+		var grid_col := Color(RunTheme.CYAN.r, RunTheme.CYAN.g, RunTheme.CYAN.b, 0.12)
 		for gx in range(1, 8):
 			var x := w * float(gx) / 8.0
 			draw_line(Vector2(x, 0.0), Vector2(x, h), grid_col, 1.0)
@@ -251,28 +300,14 @@ class _SuitPreview2D extends Control:
 		var scan_col := Color(0.0, 0.0, 0.0, 0.14)
 		for sy in range(0, int(h), 4):
 			draw_line(Vector2(0.0, float(sy)), Vector2(w, float(sy)), scan_col, 1.0)
-		var tick_col := Color(BroadcastUI.CYAN, 0.45)
-		var m := 8.0
-		var t := 10.0
-		draw_line(Vector2(m, m), Vector2(m + t, m), tick_col, 1.5)
-		draw_line(Vector2(m, m), Vector2(m, m + t), tick_col, 1.5)
-		draw_line(Vector2(w - m, m), Vector2(w - m - t, m), tick_col, 1.5)
-		draw_line(Vector2(w - m, m), Vector2(w - m, m + t), tick_col, 1.5)
-		draw_line(Vector2(m, h - m), Vector2(m + t, h - m), tick_col, 1.5)
-		draw_line(Vector2(m, h - m), Vector2(m, h - m - t), tick_col, 1.5)
-		draw_line(Vector2(w - m, h - m), Vector2(w - m - t, h - m), tick_col, 1.5)
-		draw_line(Vector2(w - m, h - m), Vector2(w - m, h - m - t), tick_col, 1.5)
-		draw_string(BroadcastUI.FONT, Vector2(m + 4.0, m + 14.0), "CAM 02", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(BroadcastUI.CYAN, 0.65))
-		draw_string(BroadcastUI.FONT, Vector2(w - 58.0, m + 14.0), "LIVE", HORIZONTAL_ALIGNMENT_RIGHT, 46.0, 15, Color(BroadcastUI.PINK, 0.75))
 
 		var bob := 0.0 if Settings.reduced_flash else sin(_t * 2.4) * 2.5
 		var cx := w * 0.5
 		var s := minf(w / 220.0, h / 238.0)
-		# Flat pedestal under the boots, kept inside the monitor.
 		var feet_y := minf(h * 0.36 + 132.0 * s, h - 12.0)
 		draw_set_transform(Vector2(cx, feet_y), 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, 54.0 * s, Color(0.03, 0.07, 0.12, 0.85))
-		draw_arc(Vector2.ZERO, 54.0 * s, 0.0, TAU, 32, Color(0.4, 0.87, 0.85, 0.35), 2.0)
+		draw_circle(Vector2.ZERO, 54.0 * s, Color(0.03, 0.05, 0.07, 0.85))
+		draw_arc(Vector2.ZERO, 54.0 * s, 0.0, TAU, 32, Color(RunTheme.AMBER, 0.45), 2.0)
 		draw_set_transform(Vector2.ZERO)
 		var suit := suit_color
 		var shade := suit.darkened(0.26)
@@ -281,7 +316,6 @@ class _SuitPreview2D extends Control:
 		var metal := Color("#aeb7bf")
 		var outline := Color("#0b121c")
 
-		# Backpack / gear silhouette behind torso.
 		var torso_top := h * 0.36 + bob
 		if skin_id == 0:
 			_box(Rect2(cx - 34 * s, torso_top + 6 * s, 68 * s, 54 * s), trim, outline)
@@ -296,7 +330,6 @@ class _SuitPreview2D extends Control:
 			_box(Rect2(cx - 38 * s, torso_top - 6 * s, 76 * s, 64 * s), Color("#36414b"), outline)
 			draw_rect(Rect2(cx - 28 * s, torso_top + 2 * s, 56 * s, 10 * s), Color("#5ef0ff"))
 
-		# Legs & boots.
 		var hip_y := torso_top + 64 * s
 		for side: float in [-1.0, 1.0]:
 			var lx := cx + side * 16 * s - 12 * s
@@ -304,10 +337,8 @@ class _SuitPreview2D extends Control:
 			_box(Rect2(lx - 2 * s, hip_y + 52 * s, 28 * s, 16 * s), rubber, outline)
 			draw_rect(Rect2(lx, hip_y + 42 * s, 24 * s, 5 * s), Color("#e9f2c4") if skin_id == 2 else trim)
 
-		# Torso & shoulders.
 		_box(Rect2(cx - 30 * s, torso_top, 60 * s, 66 * s), suit, outline)
 		draw_rect(Rect2(cx - 28 * s, torso_top + 2 * s, 12 * s, 62 * s), shade)
-		# Arms & gloves.
 		for side: float in [-1.0, 1.0]:
 			var ax := cx + side * 40 * s - 10 * s
 			_box(Rect2(ax, torso_top + 4 * s, 20 * s, 52 * s), suit, outline)
@@ -317,7 +348,6 @@ class _SuitPreview2D extends Control:
 			if skin_id == 2:
 				draw_rect(Rect2(ax, torso_top + 38 * s, 20 * s, 5 * s), Color("#e9f2c4"))
 
-		# Skin-specific torso details.
 		if skin_id == 0:
 			draw_rect(Rect2(cx + 12 * s, torso_top + 6 * s, 10 * s, 10 * s), Color("#ffe9a8"))
 		elif skin_id == 1:
@@ -333,12 +363,10 @@ class _SuitPreview2D extends Control:
 			draw_rect(Rect2(cx - 16 * s, torso_top + 14 * s, 32 * s, 18 * s), Color("#24303a"))
 			draw_rect(Rect2(cx - 12 * s, torso_top + 19 * s, 24 * s, 8 * s), Color("#66dfda"))
 
-		# Carried rifle across front.
 		var gun_y := torso_top + 36 * s
 		_box(Rect2(cx - 22 * s, gun_y, 68 * s, 10 * s), Color("#303840"), outline)
 		draw_rect(Rect2(cx + 38 * s, gun_y + 2 * s, 20 * s, 5 * s), metal)
 
-		# Head & helmet/mask per skin.
 		var head_r := Rect2(cx - 22 * s, torso_top - 42 * s, 44 * s, 42 * s)
 		_box(head_r, suit.darkened(0.08) if skin_id == 2 else suit, outline)
 		match skin_id:
@@ -383,8 +411,8 @@ func _refresh() -> void:
 			var style := StyleBoxFlat.new()
 			style.bg_color = Cosmetics.COLORS[i].darkened(0.6 if taken else (0.72 if locked else 0.0))
 			var selected := i == color
-			style.border_color = Color.WHITE if selected else (BroadcastUI.CYAN if state in ["hover", "focus"] else Color("#0c1422"))
-			style.set_border_width_all(4 if selected else 2)
+			style.border_color = RunTheme.AMBER if selected else (RunTheme.CYAN if state in ["hover", "focus"] else Color("#0b1116"))
+			style.set_border_width_all(3 if selected else 1)
 			swatch.add_theme_stylebox_override(state, style)
 		swatch.disabled = taken
 		swatch.text = ""
@@ -399,16 +427,17 @@ func _refresh() -> void:
 		swatch.tooltip_text = Cosmetics.COLOR_NAMES[i] + (" (IN USE)" if taken else "") \
 			+ (("\nLOCKED: " + Feats.lock_text(feat)) if locked else "")
 	var view_locked := not Feats.skin_unlocked(_view_skin)
-	_skin_label.text = ("LOCKED " if view_locked else "") + Cosmetics.skin_name(_view_skin)
-	_skin_label.add_theme_color_override("font_color", BroadcastUI.AMBER if view_locked else BroadcastUI.PAPER)
+	_skin_label.text = ("LOCKED · " if view_locked else "") + Cosmetics.skin_name(_view_skin)
+	_skin_label.add_theme_color_override("font_color", RunTheme.AMBER if view_locked else RunTheme.PAPER)
 	_color_label.text = Cosmetics.COLOR_NAMES[color]
+	_color_pip.color = Cosmetics.color(color)
 	var earned := 0
 	var total := 0
 	for entry in Feats.LIST:
 		if Feats.is_suit_unlock(entry.id):
 			total += 1
 			earned += 1 if Feats.is_done(entry.id) else 0
-	_hint_default = "SUIT UNLOCKS  %d / %d  -  EARN MORE THROUGH FEATS" % [earned, total]
+	_unlock_bar.set_counts(earned, total)
 	_restore_hint()
 	if _preview_frame_node:
 		_preview_frame_node.modulate = Color(0.78, 0.78, 0.82) if view_locked else Color.WHITE
@@ -423,31 +452,16 @@ func _refresh() -> void:
 func _arrow(parent: Control, text: String, step: int) -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(42, 36)
-	BroadcastUI.button_role(b, false, false)
+	b.custom_minimum_size = Vector2(40, 34)
+	RunTheme.style_key_button(b, RunTheme.CYAN, false, true)
 	BroadcastUI.animate_button(b)
 	b.pressed.connect(func():
 		_pick(color, _view_skin + step))
 	parent.add_child(b)
 
 
-func _label(font_size: int, font_color: Color) -> Label:
-	var l := Label.new()
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	BroadcastUI.text(l, font_size, font_color)
-	add_child(l)
-	return l
-
-
 func _preview_frame() -> PanelContainer:
-	var frame := PanelContainer.new()
-	var style := BroadcastUI.panel(Color("#09111d"), Color(BroadcastUI.CYAN, 0.75))
-	style.set_border_width_all(1)
-	style.border_width_left = 3
-	# Inset the picture by the border so the frame stays visible around it.
-	style.set_content_margin_all(1)
-	style.content_margin_left = 3
-	frame.add_theme_stylebox_override("panel", style)
+	var frame := _MonitorFrame.new()
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(frame)
 	_preview_frame_node = frame
@@ -479,23 +493,22 @@ func _build_preview_3d(preview_size: Vector2i) -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#6a7f99")
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.85
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	_viewport.add_child(world_env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-40, -35, 0)
-	sun.light_energy = 1.3
+	sun.light_energy = 1.35
 	_viewport.add_child(sun)
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(-1.2, 2.2, 1.5)
-	rim.light_color = Color("#ff5689")
-	rim.light_energy = 1.5
+	rim.light_color = RunTheme.AMBER
+	rim.light_energy = 1.45
 	rim.omni_range = 5.0
 	_viewport.add_child(rim)
 	var camera := Camera3D.new()
 	camera.fov = 34
-	# The model faces -Z, so the camera sits in front of it on -Z.
 	camera.transform = Transform3D(Basis(), Vector3(0, 1.05, -4.2)).looking_at(Vector3(0, 1.0, 0))
 	_viewport.add_child(camera)
 	_pivot = Node3D.new()
