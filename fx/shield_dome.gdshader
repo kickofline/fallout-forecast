@@ -35,7 +35,8 @@ void fragment() {
 	vec2 cell = floor(vec2(lon * 18.0, lat * 22.0));
 	float tick = floor(TIME * 9.0);
 	float bead = step(1.0 - 0.05 * rain, hash2(cell + tick * 1.37));
-	float glow = 0.05 + rim * 0.75 + clamp(ribs, 0.0, 1.0) * 0.1 + band * 0.07 + bead * 0.6 + pop * 0.45;
-	ALBEDO = mix(tint.rgb, vec3(1.0), clamp(rim * 0.3 + bead * 0.6 + pop * 0.5, 0.0, 1.0));
-	ALPHA = clamp(glow * strength * tint.a, 0.0, 0.85);
+	float glow = 0.05 + rim * 0.75 + clamp(ribs, 0.0, 1.0) * 0.1 + band * 0.07 + bead * 0.45 + pop * 0.2;
+	ALBEDO = mix(tint.rgb, vec3(1.0), clamp(rim * 0.3 + bead * 0.5 + pop * 0.3, 0.0, 1.0));
+	// Cap opacity so a squad standing inside the dome can still see out.
+	ALPHA = clamp(glow * strength * tint.a, 0.0, 0.55);
 }

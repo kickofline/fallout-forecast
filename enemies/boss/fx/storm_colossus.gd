@@ -261,7 +261,7 @@ func _process(delta: float) -> void:
 		var cloud := _clouds[i]
 		cloud.rotation.y += CLOUD_DRIFTS[i] * (1.0 + phase * 1.3 + death * 8.0) * delta
 		cloud.position.y = sin(_clock * 0.86 + i * 1.8) * 0.22 - death * (2.7 + i)
-		var bulk := (0.72 if exposed else 1.0) + 0.025 * sin(_clock * 1.7 + i * 2.0)
+		var bulk := (0.56 if exposed else 1.0) + 0.025 * sin(_clock * 1.7 + i * 2.0)
 		cloud.scale = Vector3(bulk * (1.0 - death * 0.64), 1.0 - death * 0.48, bulk * (1.0 - death * 0.64))
 		var material := cloud.material_override as ShaderMaterial
 		material.set_shader_parameter("charge", charge + (0.42 if _boss.is_burning() else 0.0))
@@ -277,7 +277,9 @@ func _process(delta: float) -> void:
 			_sacs[i].scale = Vector3(0.90 + pulse, 1.03 - pulse * 0.7, 0.90 + pulse)
 			_drop_trails[i].rotation.y += delta * 0.35
 	_core.rotation.y += delta * (0.57 + death * 7.0)
-	_core_material.set_shader_parameter("charge", 0.42 if reduced else charge + (0.44 if exposed else 0.0))
+	# Exposed core must read as the target: clouds pull back and it burns hot.
+	_core_material.set_shader_parameter("charge", (0.75 if exposed else 0.42) if reduced else charge + (0.8 if exposed else 0.0))
+	_core.scale = Vector3(0.94, 1.02, 0.94) * (1.08 if exposed and death == 0.0 else 1.0)
 	_core_material.set_shader_parameter("phase", 0.0 if reduced else _clock * 1.6)
 	_core_coils.rotation.y -= delta * (0.52 + death * 9.0)
 	_core_coils.rotation.z = sin(_clock * 0.85) * 0.31

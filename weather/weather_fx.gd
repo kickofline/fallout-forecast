@@ -203,7 +203,7 @@ func _process(delta: float) -> void:
 		_rain_material.set_shader_parameter("lightning_boost", glow * 1.2)
 
 		var near_color := color
-		near_color.a = clampf(color.a * 0.92, 0.0, 0.58)
+		near_color.a = clampf(color.a * 0.55, 0.0, 0.34)
 		_near_rain.amount_ratio = maxf(rain_intensity, 0.05 if _warming_rain else 0.0)
 		_near_rain.emitting = emitting
 		_near_rain_material.set_shader_parameter("rain_color", near_color)
@@ -574,8 +574,8 @@ func _build_rain() -> void:
 	_near_rain_material = ShaderMaterial.new()
 	_near_rain_material.shader = RAIN_STREAK_SHADER
 	_near_rain_material.set_shader_parameter("rain_color", rain_color)
-	_near_rain_material.set_shader_parameter("near_fade_start", 0.90)
-	_near_rain_material.set_shader_parameter("near_fade_end", 2.10)
+	_near_rain_material.set_shader_parameter("near_fade_start", 1.6)
+	_near_rain_material.set_shader_parameter("near_fade_end", 3.4)
 
 	var near_mesh := QuadMesh.new()
 	near_mesh.size = Vector2(0.015, 0.86)
@@ -704,9 +704,9 @@ func configure_level(level: Node3D, map_id: String) -> void:
 
 	match map_id:
 		"harbor":
-			fog_color = Color(0.14, 0.21, 0.30)
-			fog_density_curve = PackedFloat32Array([0.004, 0.011, 0.025, 0.034])
-			min_sun_energy = 0.36
+			fog_color = Color(0.21, 0.29, 0.37)
+			fog_density_curve = PackedFloat32Array([0.004, 0.011, 0.022, 0.030])
+			min_sun_energy = 0.50
 			_moon_dir = Vector3(0.45, 0.34, -0.82).normalized()
 		"maple_hollow":
 			fog_color = Color(0.16, 0.19, 0.28)
