@@ -5,14 +5,6 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_qs7pj"]
 shader = ExtResource("2_old7s")
-shader_parameter/lines = null
-shader_parameter/levels = null
-shader_parameter/dither_strength = null
-shader_parameter/bleed_pixels = null
-shader_parameter/scanline_strength = null
-shader_parameter/vignette_strength = null
-shader_parameter/glitch = null
-shader_parameter/time_offset = null
 
 [node name="RetroScreen" type="CanvasLayer" unique_id=1256642033]
 layer = 0
