@@ -24,7 +24,11 @@ func base(paint: String, trim: String, floors := 2) -> void:
 		for j in floors:
 			for side in [-1, 1]:
 				var pane := AMBER if side > 0 and j == 0 else NIGHT
-				window(side * width * 0.26, 1.64 + j * (size.y / floors), 1.48, 1.34, 2, trim, pane, true)
+				var wx: float = side * width * 0.26
+				var wy: float = 1.64 + j * (size.y / floors)
+				window(wx, wy, 1.48, 1.34, 2, trim, pane, true)
+				if pane == AMBER:
+					window_curtains(wx, wy, 1.48, 1.34, "6a434c")
 		box(trim, -width / 2 + 0.13, size.y / 2, 0.06, 0.11, size.y - 0.3, 0.13)
 	wall(0)
 
@@ -79,11 +83,15 @@ func gutter(paint: String, right: bool) -> void:
 	box(paint, x, 0.18, 0.25, 0.13, 0.14, 0.31)
 
 
-func bay(x: float, y: float, w: float, h: float, trim: String, glass: String) -> void:
+func bay(x: float, y: float, w: float, h: float, trim: String, glass: String, silhouette := "") -> void:
 	box(trim, x, y, 0.24, w, h, 0.53)
 	var previous := frame
 	frame.origin += frame.basis.z * 0.49
 	window(x, y + 0.08, w - 0.15, h - 0.4, 3, trim, glass)
+	if glass == AMBER:
+		window_curtains(x, y + 0.08, w - 0.15, h - 0.4, "5f3d49")
+		if not silhouette.is_empty():
+			window_silhouette(x, y + 0.08, w - 0.15, h - 0.4, silhouette)
 	frame = previous
 	box(trim, x, y + h / 2, 0.29, w + 0.22, 0.16, 0.7)
 
@@ -114,12 +122,17 @@ func house_west() -> void:
 	base("d6cb8f/siding", CREAM)
 	stoop(-2.35, 2.55, 1.05, CREAM)
 	door(-2.35, MOSS, CREAM, true, 0.24)
+	porch_lantern(-1.42, 2.15, 0.18)
 	mailbox(-3.32, MOSS)
-	bay(1.65, 1.67, 3.46, 1.86, CREAM, AMBER)
+	bay(1.65, 1.67, 3.46, 1.86, CREAM, AMBER, "cat")
 	for x in [-2.6, 1.7]:
-		shutter_window(x, 4.47, 1.48, 1.38, CREAM, MOSS, NIGHT)
+		shutter_window(x, 4.47, 1.48, 1.38, CREAM, MOSS, AMBER if x > 0 else NIGHT)
+		if x > 0:
+			window_curtains(x, 4.47, 1.48, 1.38, MOSS)
+	gutter(CREAM, true)
 	side_gable(1.65, SLATE, CREAM, 1.9)
 	chimney(3.35, -0.8, size.y + 1.94, 0.81, CLAY_BRICK)
+	roof_antenna(-2.1, size.y + 1.45, -0.4, 2.1)
 
 
 func house_north_west() -> void:
@@ -127,8 +140,11 @@ func house_north_west() -> void:
 	stoop(2.1, 3.48, 1.25, CREAM)
 	rail(1.0, 0.91, 1.07, CREAM)
 	door(2.18, CLARET, CREAM, true, 0.24)
+	porch_lantern(3.08, 2.15, 0.18)
 	gutter(CREAM, false)
 	window(-1.78, 1.74, 3.45, 1.67, 3, CREAM, AMBER)
+	window_curtains(-1.78, 1.74, 3.45, 1.67, CLARET)
+	window_silhouette(-1.78, 1.74, 3.45, 1.67, "bat")
 	for x in [-2.9, 0.0, 2.9]:
 		window(x, 4.27, 1.32, 1.43, 1, CREAM, NIGHT, true)
 	side_gable(1.82, "897d81/stucco", CREAM, 0, 1.09)
@@ -140,15 +156,23 @@ func house_north() -> void:
 	base("98c3c5/siding", CREAM)
 	stoop(0, 4.76, 2.38, CREAM, false)
 	door(0, NAVY, CREAM, true, 0.24)
+	porch_lantern(-0.98, 2.18, 0.18)
+	porch_lantern(0.98, 2.18, 0.18)
 	for x in [-3.22, 3.22]:
 		shutter_window(x, 1.68, 1.46, 1.55, CREAM, NAVY, AMBER)
-		shutter_window(x, 4.78, 1.46, 1.65, CREAM, NAVY, NIGHT)
+		window_curtains(x, 1.68, 1.46, 1.55, NAVY)
+		window_silhouette(x, 1.68, 1.46, 1.55, "pumpkin" if x < 0 else "lamp")
+		shutter_window(x, 4.78, 1.46, 1.65, CREAM, NAVY, AMBER if x < 0 else NIGHT)
+		if x < 0:
+			window_blinds(x, 4.78, 1.46, 1.65, CREAM, 0.45)
 	window(0, 4.78, 1.18, 1.65, 1, CREAM, NIGHT, true)
 	mailbox(1.14, NAVY)
+	gutter(CREAM, false)
 	side_gable(1.72, SLATE, CREAM)
 	dormer(-2, 1.42, SLATE, CREAM)
 	dormer(2, 1.42, SLATE, CREAM)
 	chimney(-3.8, -0.54, size.y + 2.05, 0.75, COPPER)
+	roof_antenna(2.8, size.y + 1.55, -0.6, 2.3)
 
 
 func house_north_east() -> void:
@@ -156,8 +180,10 @@ func house_north_east() -> void:
 	stoop(0, 4.7, 2.4, CREAM, false)
 	rail(1.58, 1.26, 2.31, CREAM)
 	door(-0.82, CLARET, CREAM, true, 0.24)
-	bay(2.68, 1.8, 2.64, 2.0, CREAM, NIGHT)
+	porch_lantern(0.10, 2.15, 0.18)
+	bay(2.68, 1.8, 2.64, 2.0, CREAM, AMBER, "bat")
 	window(-3.19, 1.75, 1.52, 1.55, 2, CREAM, AMBER)
+	window_curtains(-3.19, 1.75, 1.52, 1.55, CLARET)
 	for x in [-2.85, 0, 2.85]:
 		window(x, 5.44, 1.53, 2.02, 2, CREAM, NIGHT, true)
 	side_gable(1.84, "77718a/stucco", CREAM)
@@ -170,9 +196,13 @@ func house_east() -> void:
 	base("bb775b/brick", CREAM)
 	stoop(1.74, 2.63, 1.24, NAVY)
 	door(1.74, NAVY, CREAM, false, 0.24)
+	porch_lantern(2.64, 2.15, 0.18)
 	window(-1.95, 1.78, 3.78, 1.5, 4, CREAM, AMBER)
+	window_curtains(-1.95, 1.78, 3.78, 1.5, NAVY)
+	window_silhouette(-1.95, 1.78, 3.78, 1.5, "lamp")
 	box(CREAM, 0, 3.38, 0.07, size.x, 0.23, 0.17)
 	window(0, 5.47, 7.25, 1.43, 6, NAVY, BLUE_GLASS)
+	window_blinds(0, 5.47, 7.25, 1.43, CREAM, 0.35)
 	gutter(NAVY, true)
 	side_gable(1.05, "8f8e83/stucco", CREAM, 2.35)
 	chimney(-3.65, 1.0, size.y + 1.87, 1.29, CLAY_BRICK)
@@ -182,9 +212,14 @@ func lane_west() -> void:
 	base("9dbba4/siding", CREAM)
 	stoop(0, 4.8, 2.4, CREAM, false)
 	door(0.62, MOSS, CREAM, true, 0.24)
+	porch_lantern(-0.28, 2.15, 0.18)
 	for x in [-3.1, 3.1]:
-		shutter_window(x, 1.8, 1.48, 1.61, CREAM, MOSS, NIGHT)
+		shutter_window(x, 1.8, 1.48, 1.61, CREAM, MOSS, AMBER if x > 0 else NIGHT)
+		if x > 0:
+			window_curtains(x, 1.8, 1.48, 1.61, MOSS)
+			window_silhouette(x, 1.8, 1.48, 1.61, "pumpkin")
 	window(-2.27, 5.32, 2.41, 1.72, 2, CREAM, AMBER, true)
+	window_curtains(-2.27, 5.32, 2.41, 1.72, "5b404d")
 	window(2.27, 5.32, 2.41, 1.72, 2, CREAM, NIGHT, true)
 	# Dutch gambrel: steep lower pitch and a shallow ridge, facing the lane.
 	frame = Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
@@ -194,13 +229,17 @@ func lane_west() -> void:
 	ridge_roof(0, size.y + 1.63, 0, size.z + 0.34, size.x - 2.24, 0.92, 0, 0, "857483/stucco", CREAM)
 	frame = Transform3D.IDENTITY
 	chimney(2.8, -1.77, size.y + 2.65, 0.69, COPPER)
+	roof_antenna(-2.2, size.y + 2.4, 0.6, 2.0)
 
 
 func lane_east() -> void:
 	base("dfc39d/stucco", "664f48")
 	stoop(-1.3, 3.25, 1.07, "664f48")
 	door(-1.3, "80584b", CREAM, true, 0.24)
+	porch_lantern(-0.42, 2.15, 0.18)
 	window(2.12, 1.68, 2.55, 1.56, 3, "664f48", AMBER)
+	window_curtains(2.12, 1.68, 2.55, 1.56, "664f48")
+	window_silhouette(2.12, 1.68, 2.55, 1.56, "cat")
 	window(-3.42, 1.68, 1.08, 1.56, 1, "664f48", NIGHT)
 	for x in [-3.9, -1.3, 1.3, 3.9]:
 		box("664f48", x, 5.53, 0.08, 0.18, 4.12, 0.18)
@@ -231,23 +270,27 @@ func main_north_east_one() -> void:
 	rail(-3, 1.88, 1.3, CREAM)
 	rail(0.88, 1.25, 1.3, CREAM)
 	door(-0.7, "af6659", CREAM, true, 0.24)
+	porch_lantern(0.18, 2.15, 0.18)
 	window(-3.18, 1.83, 1.59, 1.83, 2, CREAM, NIGHT, true)
-	bay(2.85, 2, 2.57, 2.22, CREAM, AMBER)
+	bay(2.85, 2, 2.57, 2.22, CREAM, AMBER, "lamp")
 	for x in [-2.86, 0, 2.86]:
 		shutter_window(x, 5.97, 1.37, 2.04, CREAM, NAVY, NIGHT)
 	side_gable(1.46, SLATE, CREAM, 2.02)
 	front_gable(-2.41, size.y + 0.06, front * 0.4, 4.76, size.z * 0.74, 2.19, SLATE, CREAM)
 	attic_vent(-2.41, size.y + 0.8, front * 0.4 + size.z * 0.37, 0.92)
 	chimney(3.08, -1.77, size.y + 1.98, 0.75, COPPER)
+	roof_antenna(1.2, size.y + 1.35, -0.5, 2.2)
 
 
 func main_north_east_two() -> void:
 	base("d3a383/brick", CREAM, 3)
 	stoop(0, 4.8, 2.4, CREAM, false)
 	door(0.1, CLARET, CREAM, true, 0.24)
+	porch_lantern(-0.82, 2.15, 0.18)
 	mailbox(1.16, CLARET)
 	for x in [-2.65, 2.65]:
 		window(x, 1.84, 1.68, 1.96, 2, CREAM, AMBER, true)
+		window_curtains(x, 1.84, 1.68, 1.96, CLARET)
 		bay(x, 5.25, 2.35, 2.06, CREAM, NIGHT)
 	for x in [-2.66, 0, 2.66]:
 		window(x, 8.77, 1.41, 1.65, 1, CREAM, NIGHT, true)
@@ -263,7 +306,10 @@ func back_north_east() -> void:
 	base("b68f71/siding", CREAM, 3)
 	stoop(0, 4.8, 2.4, CREAM, false)
 	door(-0.86, "925f42", CREAM, false, 0.24)
+	porch_lantern(0.06, 2.15, 0.18)
 	window(2.07, 1.73, 2.49, 1.62, 3, CREAM, AMBER)
+	window_curtains(2.07, 1.73, 2.49, 1.62, "6b483d")
+	window_silhouette(2.07, 1.73, 2.49, 1.62, "bat")
 	window(-3.34, 1.73, 1.28, 1.62, 1, CREAM, NIGHT)
 	for y in [5.22, 8.74]:
 		window(-2.55, y, 2.34, 1.62, 2, CREAM, NIGHT, true)

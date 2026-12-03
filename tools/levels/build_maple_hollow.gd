@@ -92,6 +92,11 @@ func build() -> void:
 	fallen_log()
 	rock_outcrop()
 
+	if "--props-only" in OS.get_cmdline_user_args():
+		print("maple_hollow: rebuilt prop scenes only")
+		quit()
+		return
+
 	# Build level scene
 	begin_map("MapleHollow", false)
 	forest_environment()
@@ -274,17 +279,43 @@ func water_tower() -> void:
 	finish_prop("municipal_tank")
 
 
+func _add_pumpkin(at: Vector3, scale_f := 1.0, yaw := 0.0) -> void:
+	var rind := paint("#df6c24")
+	var stem := paint("#465d38")
+	var glow := lit("#ffcf5e")
+	var prev_shadow := _cast_shadow
+	_cast_shadow = false
+	tube(at + Vector3(0.0, 0.20 * scale_f, 0.0), 0.24 * scale_f, 0.36 * scale_f, rind, 0.92, false, Vector3(0.0, yaw, 0.0))
+	tube(at + Vector3(0.0, 0.42 * scale_f, 0.0), 0.04 * scale_f, 0.14 * scale_f, stem, 0.65, false, Vector3(8.0, yaw, 0.0))
+	var fwd := Vector3(sin(deg_to_rad(yaw)), 0.0, cos(deg_to_rad(yaw)))
+	var side := Vector3(cos(deg_to_rad(yaw)), 0.0, -sin(deg_to_rad(yaw)))
+	for sx: float in [-0.075, 0.075]:
+		box(at + Vector3(0.0, 0.25 * scale_f, 0.0) + fwd * (0.22 * scale_f) + side * (sx * scale_f),
+			Vector3(0.065 * scale_f, 0.065 * scale_f, 0.04 * scale_f), glow, false, Vector3(0.0, yaw, 0.0))
+	box(at + Vector3(0.0, 0.13 * scale_f, 0.0) + fwd * (0.22 * scale_f),
+		Vector3(0.17 * scale_f, 0.055 * scale_f, 0.04 * scale_f), glow, false, Vector3(0.0, yaw, 0.0))
+	_cast_shadow = prev_shadow
+
+
 func mausoleum() -> void:
 	start_scene("LowellVault")
 	var marble := surface("#afb2bc", "sidewalk", 0.35)
 	var dark := paint("#4c4c5c")
 	var bronze := paint("#69867a")
+	var iron := paint("#242830")
+	var moss := surface("#4c6449", "forest_floor", 0.38)
 	box(Vector3(0.0, 2.8, -1.3), Vector3(12.2, 5.6, 7.8), marble)
 	box(Vector3(0.0, 0.38, -1.3), Vector3(12.5, 0.76, 8.05), dark)
 	box(Vector3(0.0, 5.65, 0.8), Vector3(13.6, 0.65, 12.5), dark)
 	box(Vector3(0.0, 6.15, 0.8), Vector3(13.0, 0.48, 12.0), marble)
 	for i: int in 6:
 		box(Vector3(0.0, 6.48 + float(i) * 0.22, 0.8), Vector3(12.2 - float(i) * 1.9, 0.24, 11.7), marble, false)
+	# Weathered moss ledge strips along the upper cornice & roof crest finial.
+	_cast_shadow = false
+	box(Vector3(0.0, 6.42, 6.85), Vector3(12.6, 0.12, 0.35), moss, false)
+	box(Vector3(0.0, 7.95, 6.2), Vector3(0.28, 0.95, 0.28), dark, false)
+	box(Vector3(0.0, 8.12, 6.2), Vector3(0.85, 0.22, 0.22), dark, false)
+	_cast_shadow = true
 	for x: float in [-5.45, -3.5, 3.5, 5.45]:
 		box(Vector3(x, 0.26, 5.95), Vector3(1.05, 0.52, 1.05), dark)
 		tube(Vector3(x, 2.83, 5.95), 0.37, 4.84, marble, 0.84, true)
@@ -294,6 +325,17 @@ func mausoleum() -> void:
 		box(Vector3(x, 1.75, 2.88), Vector3(1.26, 3.45, 0.18), bronze, false)
 		for y: float in [0.95, 2.45]:
 			box(Vector3(x, y, 3.0), Vector3(0.85, 0.85, 0.07), dark, false)
+	# Wrought-iron gate pickets and transom bars over the bronze doors + flanking candle braziers.
+	_cast_shadow = false
+	for ix in range(-5, 6):
+		box(Vector3(float(ix) * 0.24, 1.85, 3.08), Vector3(0.05, 3.35, 0.05), iron, false)
+	for bx: float in [-2.35, 2.35]:
+		box(Vector3(bx, 0.48, 3.45), Vector3(0.76, 0.96, 0.76), dark, false)
+		tube(Vector3(bx, 1.18, 3.45), 0.30, 0.42, iron, 1.25)
+		tube(Vector3(bx, 1.46, 3.45), 0.20, 0.28, lit("#ffad4d"), 0.45)
+	_add_pumpkin(Vector3(-4.45, 0.0, 5.55), 1.05, 18.0)
+	_add_pumpkin(Vector3(4.45, 0.0, 5.55), 0.95, -22.0)
+	_cast_shadow = true
 	box(Vector3(0.0, 5.65, 7.13), Vector3(5.45, 0.85, 0.15), dark, false)
 	label("L O W E L L", Vector3(0.0, 5.68, 7.23), 0.54, "#dfc9a3")
 	shelter("Portico", Vector3(0.0, 2.65, 4.8), Vector3(12.7, 5.3, 4.3))
@@ -306,14 +348,22 @@ func church() -> void:
 	var roof := surface("#6d6480", "diamond_plate", 0.25)
 	var frame := paint("#4e4654")
 	var stone := surface("#8b8d94", "sidewalk", 0.35)
+	var iron := paint("#242830")
 	box(Vector3(0.0, 3.3, 0.0), Vector3(11.0, 6.6, 17.0), wall)
+	_cast_shadow = false
+	box(Vector3(0.0, 0.32, 0.0), Vector3(11.24, 0.64, 17.24), stone, false)
+	box(Vector3(0.0, 9.12, 0.0), Vector3(0.32, 0.28, 17.85), frame, false)
+	_cast_shadow = true
 	for side: float in [-1.0, 1.0]:
 		box(Vector3(side * 2.92, 7.75, 0.0), Vector3(6.64, 0.38, 17.7), roof, true, Vector3(0.0, 0.0, -side * 25.0))
 		for z: float in [-5.7, -1.9, 1.9, 5.7]:
 			box(Vector3(side * 5.51, 3.7, z), Vector3(0.15, 3.2, 1.65), frame, false)
 			box(Vector3(side * 5.62, 3.7, z), Vector3(0.07, 2.7, 1.27), lit("#dfaa7c"), false)
+			# Stained-glass colored diamond accent + lancet mullions.
+			box(Vector3(side * 5.68, 4.35, z), Vector3(0.05, 0.42, 0.42), lit("#c96b88"), false, Vector3(45.0, 0.0, 0.0))
 			box(Vector3(side * 5.71, 3.75, z), Vector3(0.08, 2.8, 0.11), frame, false)
 			box(Vector3(side * 5.71, 3.75, z), Vector3(0.08, 0.1, 1.32), frame, false)
+			box(Vector3(side * 5.71, 4.55, z), Vector3(0.08, 0.09, 1.32), frame, false)
 	for i: int in 7:
 		box(Vector3(0.0, 6.67 + float(i) * 0.33, 0.0), Vector3(10.55 - float(i) * 1.45, 0.35, 16.98), wall, false)
 	box(Vector3(0.0, 5.15, 7.4), Vector3(4.6, 10.3, 4.8), wall)
@@ -327,12 +377,22 @@ func church() -> void:
 	box(Vector3(0.0, 18.65, 7.4), Vector3(0.17, 1.8, 0.17), wall, false)
 	box(Vector3(0.0, 18.93, 7.4), Vector3(1.18, 0.16, 0.16), wall, false)
 	box(Vector3(0.0, 1.76, 9.88), Vector3(2.4, 3.52, 0.22), frame, false)
+	# Warm glowing rose window above the porch roof + twin wrought-iron doorway lanterns.
+	_cast_shadow = false
+	tube(Vector3(0.0, 5.15, 9.88), 0.72, 0.16, frame, 1.0, false, Vector3(90.0, 0.0, 0.0))
+	tube(Vector3(0.0, 5.15, 9.98), 0.56, 0.08, lit("#f0b572"), 1.0, false, Vector3(90.0, 0.0, 0.0))
+	box(Vector3(0.0, 5.15, 10.04), Vector3(1.12, 0.08, 0.06), frame, false)
+	box(Vector3(0.0, 5.15, 10.04), Vector3(0.08, 1.12, 0.06), frame, false)
+	for lx: float in [-1.62, 1.62]:
+		box(Vector3(lx, 2.55, 9.95), Vector3(0.18, 0.40, 0.20), iron, false)
+		box(Vector3(lx, 2.50, 10.05), Vector3(0.18, 0.28, 0.18), lit("#ffd482"), false)
+	_cast_shadow = true
 	# Clock face overlooking the chapel clearing.
 	tube(Vector3(0.0, 7.65, 9.89), 1.16, 0.20, frame, 1.0, false, Vector3(90.0, 0.0, 0.0))
 	tube(Vector3(0.0, 7.65, 10.02), 1.02, 0.07, lit("#ecc596"), 1.0, false, Vector3(90.0, 0.0, 0.0))
 	beam(Vector3(0.0, 7.65, 10.10), Vector3(-0.44, 8.21, 10.10), 0.12, frame)
 	beam(Vector3(0.0, 7.65, 10.10), Vector3(0.54, 7.92, 10.10), 0.11, frame)
-	# Covered porch, stone chapel steps & warm porch lantern
+	# Covered porch, stone chapel steps, warm porch lantern & Halloween pumpkins.
 	box(Vector3(0.0, 3.95, 11.1), Vector3(5.35, 0.38, 3.2), roof)
 	for x: float in [-2.4, 2.4]:
 		box(Vector3(x, 1.9, 12.45), Vector3(0.22, 3.8, 0.22), wall)
@@ -340,6 +400,9 @@ func church() -> void:
 	box(Vector3(0.0, 0.12, 11.2), Vector3(5.2, 0.24, 2.8), stone, false)
 	box(Vector3(0.0, 0.06, 12.95), Vector3(4.6, 0.12, 0.9), stone, false)
 	box(Vector3(0.0, 3.45, 12.3), Vector3(0.32, 0.36, 0.32), lit("#ffd48e"), false)
+	box(Vector3(0.0, 3.68, 12.3), Vector3(0.42, 0.08, 0.42), iron, false)
+	_add_pumpkin(Vector3(-1.95, 0.24, 12.15), 0.95, 14.0)
+	_add_pumpkin(Vector3(1.95, 0.24, 12.15), 1.05, -18.0)
 	_cast_shadow = true
 	shelter("ChapelPorch", Vector3(0.0, 1.84, 11.25), Vector3(5.2, 3.68, 2.85))
 	finish_prop("wayside_chapel")
@@ -385,6 +448,13 @@ func fire_tower() -> void:
 	box(Vector3(0.0, 3.62, 0.0), Vector3(5.3, 0.32, 5.3), timber)
 	box(Vector3(0.0, 3.82, 0.0), Vector3(5.5, 0.14, 5.5), roof, false)
 	box(Vector3(0.0, 3.25, 0.0), Vector3(0.32, 0.38, 0.32), lit("#ffd18a"), false)
+	# Caged ceiling lamp frame + weather station gear box tucked against a footing.
+	_cast_shadow = false
+	box(Vector3(0.0, 3.46, 0.0), Vector3(0.42, 0.06, 0.42), dark_wood, false)
+	box(Vector3(0.0, 3.04, 0.0), Vector3(0.38, 0.05, 0.38), dark_wood, false)
+	box(Vector3(2.55, 0.72, 1.95), Vector3(0.68, 0.44, 0.52), paint("#6c7c66"), false, Vector3(0.0, 18.0, 0.0))
+	_add_pumpkin(Vector3(-2.15, 0.50, 2.65), 0.76, -24.0)
+	_cast_shadow = true
 	shelter("TowerBase", Vector3(0.0, 1.75, 0.0), Vector3(4.9, 3.45, 4.9))
 
 	for tier: int in 3:
@@ -412,6 +482,11 @@ func fire_tower() -> void:
 	box(Vector3(0.0, 15.35, 0.0), Vector3(4.5, 0.28, 4.5), dark_wood, false)
 	tube(Vector3(0.0, 16.3, 0.0), 3.1, 1.75, roof, 0.08)
 	tube(Vector3(0.0, 17.85, 0.0), 0.07, 1.6, dark_wood)
+	# Roof anemometer cross-bars & cups on the lookout peak.
+	_cast_shadow = false
+	box(Vector3(0.0, 18.18, 0.0), Vector3(1.45, 0.05, 0.05), dark_wood, false)
+	box(Vector3(0.0, 18.18, 0.0), Vector3(0.05, 0.05, 1.45), dark_wood, false)
+	_cast_shadow = true
 	tube(Vector3(0.0, 18.75, 0.0), 0.18, 0.28, lit("#ff5e5b"))
 	label("LOOKOUT 04", Vector3(0.0, 13.35, 1.86), 0.44, "#2f3d44")
 	label("LOOKOUT 04", Vector3(0.0, 13.35, -1.86), 0.44, "#2f3d44", 180.0)
@@ -439,6 +514,20 @@ func ranger_station() -> void:
 		box(Vector3(x, 2.15, 2.34), Vector3(2.2, 1.45, 0.16), trim, false)
 		box(Vector3(x, 2.15, 2.42), Vector3(1.9, 1.15, 0.08), lit("#ffc67d"), false)
 		box(Vector3(x, 2.15, 2.47), Vector3(0.10, 1.2, 0.08), trim, false)
+		# Draped side curtains inside Ranger Station windows.
+		for sx: float in [-0.74, 0.74]:
+			box(Vector3(x + sx, 2.15, 2.46), Vector3(0.34, 1.12, 0.04), paint("#5c3a3e"), false)
+	# CRT weather monitor glowing cyan on the right desk behind the window.
+	box(Vector3(3.35, 1.86, 2.47), Vector3(0.56, 0.44, 0.04), paint("#2d3238"), false)
+	box(Vector3(3.32, 1.86, 2.49), Vector3(0.42, 0.32, 0.03), lit("#66e5dc"), false)
+	# Trailhead evacuation bulletin board with pinned flyers on the porch wall.
+	_cast_shadow = false
+	box(Vector3(-1.55, 1.85, 2.38), Vector3(1.18, 0.88, 0.10), trim, false)
+	box(Vector3(-1.55, 1.85, 2.44), Vector3(1.02, 0.74, 0.04), paint("#7a5c44"), false)
+	box(Vector3(-1.80, 1.96, 2.47), Vector3(0.28, 0.34, 0.02), paint("#f2df9e"), false)
+	box(Vector3(-1.42, 1.92, 2.47), Vector3(0.26, 0.30, 0.02), paint("#e8c8b0"), false)
+	box(Vector3(-1.60, 1.62, 2.47), Vector3(0.32, 0.22, 0.02), paint("#f2c14e"), false)
+	_cast_shadow = true
 	for side_x: float in [-6.05, 6.05]:
 		box(Vector3(side_x, 2.15, -1.4), Vector3(0.14, 1.35, 2.2), lit("#e6a868"), false)
 
@@ -450,6 +539,15 @@ func ranger_station() -> void:
 		box(Vector3(x, 0.95, 5.65), Vector3(3.5, 0.12, 0.14), trim, false)
 		box(Vector3(x, 0.45, 5.65), Vector3(3.5, 0.10, 0.12), trim, false)
 	box(Vector3(1.25, 2.85, 2.55), Vector3(0.30, 0.36, 0.26), lit("#ffd898"), false)
+	# Halloween jack-o'-lanterns flanking the Ranger Station porch steps + stacked firewood.
+	_add_pumpkin(Vector3(-2.45, 0.24, 5.25), 0.95, 16.0)
+	_add_pumpkin(Vector3(2.45, 0.24, 5.25), 0.85, -14.0)
+	_add_pumpkin(Vector3(-4.4, 1.01, 5.65), 0.65, 8.0)
+	_cast_shadow = false
+	for row: int in 3:
+		for col: int in 4:
+			tube(Vector3(-6.45, 0.16 + float(row) * 0.20, 0.25 + float(col) * 0.24), 0.09, 0.72, paint("#4d3c33"), 1.0, false, Vector3(0.0, 0.0, 90.0))
+	_cast_shadow = true
 	box(Vector3(0.0, 3.92, 5.95), Vector3(7.4, 0.85, 0.16), trim, false)
 	label("RANGER STATION", Vector3(0.0, 3.93, 6.06), 0.56, "#ffe0a8")
 	tube(Vector3(4.5, 7.6, -2.2), 0.08, 4.4, trim)
@@ -485,6 +583,17 @@ func camp_shelter() -> void:
 			box(Vector3(x, 0.44, s), Vector3(2.2, 0.10, 0.34), bench_wood, false)
 		for lx: float in [-0.82, 0.82]:
 			box(Vector3(x + lx, 0.40, 0.0), Vector3(0.14, 0.76, 1.35), dark, false)
+	# Abandoned camp cooler, glowing table lantern, carved pumpkin & eave string bulbs.
+	_cast_shadow = false
+	box(Vector3(-2.45, 1.05, 0.10), Vector3(0.62, 0.42, 0.40), paint("#c94c42"), false, Vector3(0.0, 12.0, 0.0))
+	box(Vector3(-2.45, 1.28, 0.10), Vector3(0.66, 0.08, 0.44), paint("#ece5d5"), false, Vector3(0.0, 12.0, 0.0))
+	tube(Vector3(-1.55, 1.02, -0.12), 0.11, 0.28, lit("#ffe08e"))
+	tube(Vector3(-1.55, 1.20, -0.12), 0.15, 0.08, dark, 0.5)
+	_add_pumpkin(Vector3(2.35, 0.84, 0.12), 0.72, -25.0)
+	for gx: float in [-3.1, -1.6, 1.6, 3.1]:
+		box(Vector3(gx, 3.04, 2.60), Vector3(0.14, 0.18, 0.14), lit("#ffb252"), false)
+		box(Vector3(gx, 3.04, -2.60), Vector3(0.14, 0.18, 0.14), lit("#ffb252"), false)
+	_cast_shadow = true
 	box(Vector3(0.0, 3.05, 0.0), Vector3(0.28, 0.36, 0.28), lit("#ffd896"), false)
 	shelter("PicnicPavilion", Vector3(0.0, 1.68, 0.0), Vector3(8.8, 3.3, 5.6))
 	finish_prop("camp_shelter")
@@ -527,6 +636,14 @@ func woodland_cabin() -> void:
 	box(Vector3(-1.3, 1.25, 2.04), Vector3(1.25, 2.35, 0.16), trim, false)
 	box(Vector3(1.5, 1.95, 2.04), Vector3(1.65, 1.25, 0.16), trim, false)
 	box(Vector3(1.5, 1.95, 2.11), Vector3(1.38, 0.98, 0.08), lit("#f0b26e"), false)
+	# Cabin window curtains, porch lantern, and porch jack-o'-lantern.
+	_cast_shadow = false
+	for sx: float in [-0.52, 0.52]:
+		box(Vector3(1.5 + sx, 1.95, 2.15), Vector3(0.28, 0.94, 0.04), paint("#5c3a3e"), false)
+	box(Vector3(1.5, 1.95, 2.16), Vector3(0.08, 1.0, 0.05), trim, false)
+	box(Vector3(-0.32, 2.32, 2.14), Vector3(0.22, 0.28, 0.20), lit("#ffd588"), false)
+	_add_pumpkin(Vector3(2.45, 0.20, 3.95), 0.90, -18.0)
+	_cast_shadow = true
 	box(Vector3(0.0, 0.10, 3.3), Vector3(7.4, 0.20, 2.6), logs, false)
 	box(Vector3(0.0, 3.25, 3.35), Vector3(7.8, 0.24, 2.9), roof)
 	for x: float in [-3.45, 3.45]:
@@ -548,6 +665,12 @@ func logging_shed() -> void:
 	box(Vector3(-2.4, 1.75, 2.9), Vector3(5.9, 3.4, 0.20), timber)
 	box(Vector3(-2.4, 3.55, 0.0), Vector3(6.4, 0.22, 6.4), rusted, true, Vector3(6.0, 0.0, 0.0))
 	box(Vector3(-2.4, 3.22, -2.4), Vector3(0.32, 0.26, 0.26), lit("#ffcb82"), false)
+	# Work-bay drums & mounted rusted mill sawblade (visual only).
+	_cast_shadow = false
+	tube(Vector3(-4.45, 0.52, 2.15), 0.30, 1.02, paint("#8b4a3e"))
+	tube(Vector3(-3.72, 0.52, 2.22), 0.30, 1.02, paint("#46646e"))
+	tube(Vector3(-2.4, 2.25, 2.74), 0.58, 0.05, paint("#8e979c"), 1.0, false, Vector3(90.0, 0.0, 0.0))
+	_cast_shadow = true
 	shelter("LoggingShedDry", Vector3(-2.4, 1.68, 0.0), Vector3(5.6, 3.3, 5.6))
 
 	beam(Vector3(3.4, 0.0, -2.7), Vector3(4.2, 2.2, -2.5), 0.26, timber, true)
@@ -568,6 +691,7 @@ func footbridge() -> void:
 	var plank := surface("#8c6d54", "wood", 0.36)
 	var beam_wood := paint("#4e3e35")
 	var stone := surface("#7a7d80", "sidewalk", 0.34)
+	var iron := paint("#242830")
 
 	box(Vector3(0.0, -0.08, 0.0), Vector3(11.4, 0.24, 3.6), plank)
 	for z: float in [-1.45, 0.0, 1.45]:
@@ -580,11 +704,18 @@ func footbridge() -> void:
 		box(Vector3(0.0, 1.08, z), Vector3(10.0, 0.12, 0.14), plank, false)
 		box(Vector3(0.0, 0.56, z), Vector3(10.0, 0.10, 0.12), plank, false)
 		collider(Vector3(0.0, 0.55, z), Vector3(10.2, 1.1, 0.24))
-	# Twin wooden bridge-entry lantern posts (warm glowing beacons across Mill Creek!)
+	# Twin wooden bridge-entry lantern posts with wrought-iron cages & Halloween pumpkins.
+	_cast_shadow = false
 	for x: float in [-4.8, 4.8]:
 		box(Vector3(x, 1.55, 1.72), Vector3(0.18, 1.15, 0.18), beam_wood, false)
-		box(Vector3(x, 2.24, 1.72), Vector3(0.32, 0.36, 0.32), lit("#ffd28a"), false)
-		box(Vector3(x, 2.48, 1.72), Vector3(0.42, 0.10, 0.42), beam_wood, false)
+		box(Vector3(x, 2.24, 1.72), Vector3(0.28, 0.34, 0.28), lit("#ffd28a"), false)
+		box(Vector3(x, 2.48, 1.72), Vector3(0.44, 0.10, 0.44), iron, false)
+		box(Vector3(x, 2.04, 1.72), Vector3(0.36, 0.06, 0.36), iron, false)
+		for cx: float in [-0.15, 0.15]:
+			for cz: float in [-0.15, 0.15]:
+				box(Vector3(x + cx, 2.26, 1.72 + cz), Vector3(0.04, 0.38, 0.04), iron, false)
+		_add_pumpkin(Vector3(x, 0.04, -1.35), 0.78, 90.0 if x < 0.0 else -90.0)
+	_cast_shadow = true
 	finish_prop("footbridge")
 
 

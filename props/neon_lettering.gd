@@ -94,30 +94,35 @@ static func build(text: String, height: float, color: Color, lit := true, racewa
 	var letters := MeshInstance3D.new()
 	letters.name = "Tubes"
 	letters.mesh = surface.commit()
-	letters.material_override = _tube_material(color) if lit else _paint_material(color)
+	var mat := _tube_material(color) if lit else _paint_material(color)
+	letters.material_override = mat
 	letters.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	letters.position.z = radius * 3.0 if lit else 0.01
 	root.add_child(letters)
 	if lit and raceway:
-		# A dark metal raceway behind each line, on standoffs.
+		# Merge dark metal raceway bars, standoffs, and an end transformer box
+		# with power conduit into one ArrayMesh (1 draw call per sign).
+		var hw := SurfaceTool.new()
+		hw.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
 		for row in lines.size():
 			var y := (total_height * 0.5 - 3.0 - row * (6.0 + LINE_GAP)) * unit
 			var w := (line_widths[row] + 1.0) * unit
-			var bar := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(w, unit * 1.6, unit * 0.9)
-			bar.mesh = box
-			bar.position = Vector3(0, y, -unit * 0.2)
-			bar.material_override = _metal()
-			root.add_child(bar)
-			for sx in [-0.4, 0.0, 0.4]:
-				var post := MeshInstance3D.new()
-				var post_mesh := BoxMesh.new()
-				post_mesh.size = Vector3(unit * 0.25, unit * 0.25, radius * 3.0)
-				post.mesh = post_mesh
-				post.position = Vector3(sx * w, y, radius * 1.5)
-				post.material_override = _metal()
-				root.add_child(post)
+			hw.append_from(box, 0, Transform3D(Basis.from_scale(Vector3(w, unit * 1.6, unit * 0.9)), Vector3(0, y, -unit * 0.2)))
+			for sx in [-0.42, 0.0, 0.42]:
+				hw.append_from(box, 0, Transform3D(Basis.from_scale(Vector3(unit * 0.24, unit * 0.24, radius * 3.0)), Vector3(sx * w, y, radius * 1.5)))
+			if row == 0:
+				# End transformer box + short bent conduit dropping into the facade.
+				var tx := w * 0.5 + unit * 0.85
+				hw.append_from(box, 0, Transform3D(Basis.from_scale(Vector3(unit * 1.1, unit * 1.7, unit * 1.15)), Vector3(tx, y, -unit * 0.12)))
+				hw.append_from(box, 0, Transform3D(Basis.from_scale(Vector3(unit * 0.30, unit * 2.4, unit * 0.30)), Vector3(tx, y - unit * 1.85, -unit * 0.32)))
+		var hardware := MeshInstance3D.new()
+		hardware.name = "Raceway"
+		hardware.mesh = hw.commit()
+		hardware.material_override = _metal()
+		hardware.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(hardware)
 	if lit and not OS.has_feature("web"):
 		# Colored wash on the wall behind the sign (skipped on Web to keep
 		# WebGL2 forward lighting fast; the emissive neon tubes remain bright).
@@ -130,6 +135,10 @@ static func build(text: String, height: float, color: Color, lit := true, racewa
 		root.add_child(glow)
 		root.set_meta("glow", glow)
 	root.set_meta("tubes", letters)
+	if lit:
+		root.set_meta("tube_mat", mat)
+		root.set_meta("tube_color", color)
+		root.set_meta("tube_energy", mat.emission_energy_multiplier)
 	return root
 
 

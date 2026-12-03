@@ -76,7 +76,7 @@ func _build_text_sign(label: Label3D, text: String, double_sided: bool, add_boar
 		var aabb: AABB = (lettering.get_meta("tubes") as MeshInstance3D).mesh.get_aabb()
 		var board := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(aabb.size.x + 0.42, aabb.size.y + 0.34, 0.08)
+		box.size = Vector3(aabb.size.x + 0.46, aabb.size.y + 0.38, 0.08)
 		board.mesh = box
 		board.position = Vector3(aabb.get_center().x, aabb.get_center().y, -0.07)
 		board.material_override = _solid_mat(Color("#121a20"), 0.85)
@@ -84,11 +84,27 @@ func _build_text_sign(label: Label3D, text: String, double_sided: bool, add_boar
 		# Thin colored rim, like a backlit sign box.
 		var frame := MeshInstance3D.new()
 		var frame_box := BoxMesh.new()
-		frame_box.size = Vector3(box.size.x + 0.08, box.size.y + 0.08, 0.05)
+		frame_box.size = Vector3(box.size.x + 0.10, box.size.y + 0.10, 0.05)
 		frame.mesh = frame_box
 		frame.position = board.position + Vector3(0.0, 0.0, -0.01)
 		frame.material_override = _solid_mat(label.modulate.darkened(0.45), 0.7)
 		label.add_child(frame)
+		# Glowing neon border strips along top and bottom of framed signs.
+		var border_st := SurfaceTool.new()
+		border_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rail := BoxMesh.new()
+		rail.size = Vector3.ONE
+		var bw := box.size.x - 0.12
+		var by := box.size.y * 0.5 - 0.03
+		for side_y in [-1.0, 1.0]:
+			border_st.append_from(rail, 0, Transform3D(Basis.from_scale(Vector3(bw, 0.036, 0.036)), Vector3(board.position.x, board.position.y + side_y * by, 0.01)))
+			if double_sided:
+				border_st.append_from(rail, 0, Transform3D(Basis.from_scale(Vector3(bw, 0.036, 0.036)), Vector3(board.position.x, board.position.y + side_y * by, -0.15)))
+		var border_mi := MeshInstance3D.new()
+		border_mi.mesh = border_st.commit()
+		border_mi.material_override = _solid_mat(label.modulate, 0.35, true)
+		border_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		label.add_child(border_mi)
 	if double_sided:
 		var back := NeonLettering.build(text, height, label.modulate, true, true)
 		back.rotation.y = PI

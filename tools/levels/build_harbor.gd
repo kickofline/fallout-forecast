@@ -3,12 +3,17 @@ extends "res://tools/levels/level_builder.gd"
 
 func build() -> void:
 	district = "harbor"
-	if "--props" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--props" in args or "--props-only" in args:
 		container("freight_box", false)
 		container("through_container", true)
 		gantry()
 		beacon()
 		trawler()
+		if "--props-only" in args:
+			print("harbor: rebuilt prop scenes only")
+			quit()
+			return
 	else:
 		for id: String in ["freight_box", "through_container", "hammerhead_crane", "harbor_light", "shrimp_boat"]:
 			props[id] = load("res://props/harbor/%s.tscn" % id)
@@ -47,8 +52,23 @@ func container(id: String, open: bool) -> void:
 				box(Vector3(x,1.6,end*1.026),Vector3(0.07,2.9,0.08),paint("#d7c5a0"),false)
 	if open:
 		shelter("DryPassage",Vector3(0,1.57,0),Vector3(3.86,3.14,9.96))
+		# Interior ceiling bulkhead cage lamps illuminating the dry container passage.
+		for z: float in [-3.2, 0.0, 3.2]:
+			box(Vector3(0, 3.12, z), Vector3(0.46, 0.14, 0.46), frame, false)
+			box(Vector3(0, 3.04, z), Vector3(0.34, 0.12, 0.34), lit("#ffde98"), false)
 	else:
 		collider(Vector3(0,1.65,0),Vector3(3.9,3.3,9.9))
+	# Heavy ISO corner castings and roof tie-down ribs (visual only).
+	for cx: float in [-2.02, 2.02]:
+		for cy: float in [0.14, 3.22]:
+			for cz: float in [-4.98, 4.98]:
+				box(Vector3(cx, cy, cz), Vector3(0.32, 0.28, 0.32), paint("#25363c"), false)
+	for i in 7:
+		box(Vector3(0, 3.38, -3.9 + i * 1.3), Vector3(3.86, 0.07, 0.12), frame, false)
+	# Hazmat cargo placard diamond on both long flanks.
+	for sx: float in [-2.11, 2.11]:
+		box(Vector3(sx, 1.55, 2.65), Vector3(0.05, 0.56, 0.56), paint("#f2c244"), false, Vector3(45, 0, 0))
+		box(Vector3(sx * 1.01, 1.55, 2.65), Vector3(0.04, 0.26, 0.26), paint("#222b30"), false, Vector3(45, 0, 0))
 	label("H P L   /   87",Vector3(2.14,2.45,0),0.42,"#ffe3b0",90)
 	finish_prop(id)
 
@@ -58,6 +78,7 @@ func gantry() -> void:
 	var enamel := surface("#e4a04f","siding")
 	var dark := paint("#524b4a")
 	var trim := paint("#ffdf98")
+	var hazard := paint("#f0b83a")
 	tube(Vector3(0,0.4,0),2.6,0.8,dark,1,true)
 	for x: float in [-1.35,1.35]:
 		for z: float in [-1.35,1.35]:
@@ -70,16 +91,28 @@ func gantry() -> void:
 	box(Vector3(0,14.8,0),Vector3(4.8,0.55,4.8),dark)
 	shelter("CraneBase",Vector3(0,6.9,0),Vector3(4.7,13.8,4.7))
 	box(Vector3(-2.8,15.8,0),Vector3(3,2,3.2),enamel)
-	box(Vector3(-2.8,16.1,1.62),Vector3(2.48,0.86,0.08),paint("#326c71"),false)
+	# Lit operator cab glazing + mullions + under-cab work floodlight.
+	box(Vector3(-2.8,16.1,1.62),Vector3(2.48,0.86,0.08),lit("#9be0d4"),false)
+	box(Vector3(-2.8,16.1,-1.62),Vector3(2.48,0.86,0.08),lit("#9be0d4"),false)
+	for mx: float in [-3.5, -2.8, -2.1]:
+		box(Vector3(mx,16.1,1.67),Vector3(0.08,0.90,0.06),dark,false)
+	box(Vector3(-2.8,14.62,1.25),Vector3(1.1,0.22,0.34),dark,false)
+	box(Vector3(-2.8,14.48,1.25),Vector3(0.86,0.10,0.22),lit("#ffe2a0"),false)
 	for z: float in [-0.9,0.9]:
 		for y: float in [16.7,18.5]:
 			box(Vector3(4.4,y,z),Vector3(23,0.3,0.24),enamel,false)
 		for i in 10:
 			beam(Vector3(-7+i*2.3,16.7 if i%2==0 else 18.5,z),Vector3(-4.7+i*2.3,18.5 if i%2==0 else 16.7,z),0.22,trim)
 	box(Vector3(-6,17.2,0),Vector3(3,2.5,2.8),dark,false)
+	# Hazard stripe band on counterweight + aviation warning beacons on peak and boom tip.
+	box(Vector3(-6,16.3,0),Vector3(3.12,0.32,2.92),hazard,false)
+	tube(Vector3(-6,19.2,0),0.10,1.6,dark)
+	tube(Vector3(-6,20.1,0),0.24,0.32,lit("#ff5454"))
+	tube(Vector3(15.6,18.9,0),0.22,0.30,lit("#ff5454"))
 	for x: float in [12.8,13.3]:
 		beam(Vector3(x,17,0),Vector3(x,6.6,0),0.08,dark)
 	box(Vector3(13.05,6.5,0),Vector3(1.1,0.65,0.62),enamel,false)
+	box(Vector3(13.05,6.5,0),Vector3(1.16,0.20,0.68),dark,false)
 	beam(Vector3(13,6.4,0),Vector3(13.35,5.6,0),0.15,dark)
 	beam(Vector3(13.35,5.6,0),Vector3(13.7,6,0),0.15,dark)
 	finish_prop("hammerhead_crane")
@@ -90,11 +123,23 @@ func beacon() -> void:
 	var bone := surface("#fff0da","siding",0.32)
 	var red := surface("#c25b50","siding",0.32)
 	var iron := paint("#324955")
+	var stone := surface("#7c878a","sidewalk",0.35)
+	# Heavy stone foundation plinth ring.
+	tube(Vector3(0,0.35,0),3.48,0.70,stone,0.94)
 	for i in 5:
 		var r := 3.15-i*0.28
 		tube(Vector3(0,i*3.3+1.65,0),r,3.3,bone if i%2==0 else red,(r-0.28)/r)
 	# A compact polygonal tower has no accessible interior.
 	collider(Vector3(0,8,0),Vector3(5.7,16,5.7),Vector3.ZERO,true)
+	# Stairwell windows climbing the tower shaft with warm interior glow.
+	for step in [[5.4, 0.3, 2.75], [9.2, 2.1, 2.45], [13.0, 4.0, 2.18]]:
+		var wy: float = step[0]
+		var ang: float = step[1]
+		var wr: float = step[2]
+		var pos := Vector3(sin(ang) * wr, wy, cos(ang) * wr)
+		var yaw := rad_to_deg(ang)
+		box(pos, Vector3(0.68, 1.08, 0.22), iron, false, Vector3(0, yaw, 0))
+		box(pos + Vector3(sin(ang) * 0.08, 0, cos(ang) * 0.08), Vector3(0.46, 0.82, 0.12), lit("#ffd88a"), false, Vector3(0, yaw, 0))
 	tube(Vector3(0,16.55,0),2.7,0.45,iron)
 	for i in 8:
 		var a := TAU*i/8.0
@@ -102,32 +147,63 @@ func beacon() -> void:
 		var q := Vector3(cos(a+TAU/8)*2.45,17.15,sin(a+TAU/8)*2.45)
 		beam(p-Vector3.UP*0.55,p+Vector3.UP*0.4,0.09,iron)
 		beam(p+Vector3.UP*0.4,q+Vector3.UP*0.4,0.09,iron)
-	tube(Vector3(0,18.1,0),1.46,2.8,lit("#ffda84"))
+	tube(Vector3(0,18.1,0),1.46,2.8,lit("#ffdf8e"))
 	for i in 8:
 		var a := TAU*i/8.0
 		box(Vector3(cos(a)*1.47,18.1,sin(a)*1.47),Vector3(0.15,2.8,0.15),iron,false)
 	tube(Vector3(0,20.15,0),2.1,1.55,iron,0)
 	tube(Vector3(0,21.23,0),0.09,0.8,iron)
+	tube(Vector3(0,21.72,0),0.22,0.28,lit("#ff5850"))
+	# Doorway frame, transom hood, and warm entry bulkhead lamp.
 	box(Vector3(0,1.3,3),Vector3(1.25,2.6,0.34),iron,false)
+	box(Vector3(0,2.78,3.12),Vector3(1.58,0.22,0.52),iron,false)
+	box(Vector3(0,2.52,3.26),Vector3(0.32,0.24,0.22),lit("#ffd685"),false)
 	finish_prop("harbor_light")
 
 
 func trawler() -> void:
 	start_scene("ShrimpBoat")
 	var hull := paint("#376c71")
+	var dark := paint("#243942")
+	var crate_wood := surface("#b88055","wood",0.5)
+	var net_col := paint("#4f6b5d")
 	# Tapered bow and transom, cream rubbing strake and a raised wheelhouse.
 	box(Vector3(0,0,0),Vector3(3.8,1.25,7),hull)
+	# Dark hull waterline stripe & fender tires along both flanks.
+	box(Vector3(0,-0.32,0),Vector3(3.86,0.24,7.04),dark,false)
+	for side_x: float in [-1.96, 1.96]:
+		for fz: float in [-2.1, 0.2, 2.3]:
+			tube(Vector3(side_x, 0.28, fz), 0.24, 0.16, dark, 1.0, false, Vector3(0, 0, 90))
 	for i in 4:
 		var w := 3.8-i*0.8
 		box(Vector3(0,0,3.5+i*0.58),Vector3(w,1.2,0.75),hull)
 		box(Vector3(0,0.63,3.5+i*0.58),Vector3(w,0.12,0.75),paint("#f5d8a2"),false)
 	box(Vector3(0,0.67,0),Vector3(3.91,0.17,7.2),surface("#ffecd2","wood"))
 	box(Vector3(0,1.45,0.85),Vector3(2.8,1.6,2.6),paint("#f5dcaf"))
-	box(Vector3(0,1.85,2.17),Vector3(2.4,0.53,0.06),hull,false)
+	# Warm glowing wheelhouse windows with dark mullions.
+	box(Vector3(0,1.85,2.17),Vector3(2.4,0.53,0.06),lit("#ffd488"),false)
+	for mx: float in [-0.75, 0.0, 0.75]:
+		box(Vector3(mx,1.85,2.21),Vector3(0.07,0.56,0.05),hull,false)
 	for x: float in [-1.41,1.41]:
-		box(Vector3(x,1.85,0.85),Vector3(0.06,0.52,2.1),hull,false)
+		box(Vector3(x,1.85,0.85),Vector3(0.06,0.52,2.1),lit("#f5c278"),false)
+		box(Vector3(x * 1.02,1.85,0.85),Vector3(0.04,0.55,0.08),hull,false)
 	box(Vector3(0,2.32,0.85),Vector3(3.2,0.18,3),paint("#c06848"),false)
+	# Port (red) and starboard (green) navigation running lights + cabin exhaust stack.
+	box(Vector3(-1.46,2.48,1.95),Vector3(0.18,0.16,0.22),lit("#ff4444"),false)
+	box(Vector3(1.46,2.48,1.95),Vector3(0.18,0.16,0.22),lit("#44ee78"),false)
+	tube(Vector3(-0.75,2.92,0.05),0.14,1.15,dark)
+	# Orange life preserver ring mounted on cabin flank.
+	tube(Vector3(1.48,1.25,0.35),0.34,0.10,paint("#e86238"),1.0,false,Vector3(0,0,90))
+	tube(Vector3(1.51,1.25,0.35),0.16,0.11,paint("#f5dcaf"),1.0,false,Vector3(0,0,90))
+	# Aft deck cargo: stacked fish crates + bundled trawl net + drum.
+	box(Vector3(-0.95,1.05,-2.1),Vector3(1.05,0.62,0.82),crate_wood,false)
+	box(Vector3(-0.92,1.55,-2.05),Vector3(0.88,0.46,0.72),crate_wood,false,Vector3(0,14,0))
+	box(Vector3(0.95,1.02,-2.25),Vector3(1.25,0.55,1.35),net_col,false,Vector3(6,-18,4))
+	tube(Vector3(0.85,1.08,-0.95),0.28,0.72,paint("#3a6d85"))
+	# Mast, radar crossbar, outrigger booms, and top anchor beacon.
 	beam(Vector3(0,0.74,-1.1),Vector3(0,5.3,-1.1),0.17,hull,true)
+	box(Vector3(0,4.55,-1.1),Vector3(1.55,0.10,0.12),dark,false)
+	tube(Vector3(0,5.42,-1.1),0.16,0.24,lit("#ffebaa"))
 	for x: float in [-1.65,1.65]:
 		beam(Vector3(0,4.9,-1.1),Vector3(x,2.9,-2.8),0.10,paint("#d6b37f"))
 	finish_prop("shrimp_boat")

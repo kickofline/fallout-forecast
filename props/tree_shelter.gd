@@ -27,3 +27,4 @@ static func install(level: Node3D) -> void:
 			var collision := CollisionShape3D.new()
 			collision.shape = shapes[radius]
 			area.add_child(collision)
+	preload("res://props/district_dressing.gd").install(level)
