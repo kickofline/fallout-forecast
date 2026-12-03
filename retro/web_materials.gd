@@ -7,7 +7,7 @@ class_name WebMaterials
 ## `shader_key`, which mirrors BaseMaterial3D's MaterialKey).
 ##
 ## `normalize` rewrites a material's flags IN PLACE so the common families
-## share one program each, using only changes that leave the pixels alone:
+## share one program each:
 ## - emission is switched on everywhere it's off, with a black colour (adds 0)
 ## - opaque materials get vertex colour where the mesh has no colour channel
 ##   (the renderer then feeds white, so albedo * white = albedo)
@@ -26,6 +26,7 @@ const _DONE := &"_web_mat_done"
 const _VC_ADDED := &"_web_vc_added"
 const _VC_FREE := &"_web_vc_free"
 const _EMISSION_ADDED := &"_web_emission_added"
+const SurfaceWeather := preload("res://retro/surface_weather.gd")
 
 static var _installed := false
 static var _enabled := -1
@@ -150,6 +151,10 @@ static func normalize(material: Material, colorless := false) -> bool:
 		m.disable_receive_shadows = false
 		m.disable_ambient_light = false
 	else:
+		# Reuse WeatherFX's uniform-only wetness updates. Mark the additional
+		# hard surfaces before it collects the level's materials.
+		if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and SurfaceWeather.profile(m) >= 0.58:
+			m.set_meta(SurfaceWeather.WET_SURFACE, true)
 		# Black emission adds nothing; one program instead of two.
 		if not m.emission_enabled:
 			m.emission = Color.BLACK
