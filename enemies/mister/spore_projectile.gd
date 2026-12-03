@@ -4,7 +4,23 @@ extends Node3D
 
 const SporeCloud := preload("res://enemies/mister/spore_cloud.gd")
 const CLOUDBURST_CUE := preload("res://enemies/mister/cloudburst_cue.gdshader")
+const BOSS_WARNING := preload("res://enemies/mister/boss_warning.gdshader")
+const StormArt := preload("res://enemies/boss/fx/storm_art.gd")
 const ACID_RADIUS := 3.0
+const SPORE_RADIUS := 2.5
+enum Warning { DEFAULT, DOWNBURST, CROSSWIND, SQUALL, RAIN_FRONT, POOL_RING }
+const WARNING_COLORS := {
+	Warning.DOWNBURST: Color("#ff8a55"),
+	Warning.CROSSWIND: Color("#d0a1ff"),
+	Warning.SQUALL: Color("#75edf0"),
+	Warning.RAIN_FRONT: Color("#ffd069"),
+	Warning.POOL_RING: Color("#f7a4bc"),
+}
+
+# The reliable salvo arrives in launch order. The three outer Downburst globs
+# reuse the default acid flight time, so match their center shot and sequence.
+static var _downburst_center: WeakRef
+static var _cue_plane: PlaneMesh
 
 var damage_per_second := 6.0
 var source: Node = null
@@ -19,10 +35,18 @@ var _trail_left := 0.0
 var _marker: MeshInstance3D
 var _cue_material: ShaderMaterial
 var _cue_duration := 0.0
+var _downburst_origin := Vector3.INF
+var _warning := Warning.DEFAULT
+var _has_visuals := false
+var _desktop_visuals := false
 
 
 func _ready() -> void:
 	add_to_group("enemy_hazards")
+	_has_visuals = StormArt.visible_client()
+	if not _has_visuals:
+		return
+	_desktop_visuals = StormArt.desktop()
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 12
@@ -42,14 +66,16 @@ func _ready() -> void:
 func launch(from: Vector3, target: Vector3, time: float) -> void:
 	global_position = from
 	_velocity = (target - from) / time + Vector3.UP * 0.5 * _gravity * time
-	if cloudburst:
-		if not Net.dedicated and DisplayServer.get_name() != "headless":
-			_make_cloudburst_cue()
+	if not _has_visuals:
+		return
+	_warning = _read_warning(time)
+	if cloudburst or (_desktop_visuals and _warning != Warning.DEFAULT):
+		_make_impact_cue()
 		return
 	# Landing ring at the target so players can step out before it bursts.
 	_marker = MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.outer_radius = ACID_RADIUS if acid else 2.5
+	torus.outer_radius = ACID_RADIUS if acid else SPORE_RADIUS
 	torus.inner_radius = torus.outer_radius - .20
 	torus.rings = 24
 	torus.ring_segments = 4
@@ -65,13 +91,44 @@ func launch(from: Vector3, target: Vector3, time: float) -> void:
 	_marker.create_tween().tween_property(_marker, "scale", Vector3.ONE, time)
 
 
-func _make_cloudburst_cue() -> void:
+func _read_warning(flight: float) -> Warning:
+	if cloudburst:
+		return Warning.POOL_RING if is_equal_approx(flight, 1.55) else Warning.RAIN_FRONT
+	# Core salvos share a damage value and have distinct flight times.
+	# The local source is available in solo; native co-op clients have the
+	# same launch arguments without a source node.
+	if not _desktop_visuals or not is_equal_approx(damage_per_second, 13.0):
+		return Warning.DEFAULT
+	if is_instance_valid(source) and not source.is_in_group("boss"):
+		return Warning.DEFAULT
+	if is_equal_approx(flight, 1.15) and acid:
+		_downburst_origin = global_position
+		_downburst_center = weakref(self)
+		return Warning.DOWNBURST
+	if is_equal_approx(flight, 1.45):
+		var center: Node3D = _downburst_center.get_ref() if _downburst_center else null
+		if is_instance_valid(center) and center.get_parent() == get_parent() \
+				and center.get("_downburst_origin") == global_position \
+				and hazard_id > int(center.hazard_id) and hazard_id <= int(center.hazard_id) + 3:
+			return Warning.DOWNBURST
+		return Warning.DEFAULT
+	if not acid or is_equal_approx(flight, 1.3) or is_equal_approx(flight, 1.55):
+		return Warning.SQUALL
+	if is_equal_approx(flight, 1.05) or is_equal_approx(flight, 1.23) \
+			or is_equal_approx(flight, 1.41) or is_equal_approx(flight, 1.59):
+		return Warning.CROSSWIND
+	return Warning.DEFAULT
+
+
+func _make_impact_cue() -> void:
 	# Trace the same fixed-step arc against world geometry. The nominal aim can
 	# sit over a curb, or the glob can strike a facade before reaching it.
 	var space := get_world_3d().direct_space_state
 	var point := global_position
 	var velocity := _velocity
-	var dt := Engine.time_scale / Engine.physics_ticks_per_second
+	# Hit-stop lasts a fraction of the flight. Predict the rest at normal
+	# speed so a slow tick cannot multiply the ray count across the salvo.
+	var dt := maxf(Engine.time_scale, 1.0) / Engine.physics_ticks_per_second
 	var query := PhysicsRayQueryParameters3D.create(point, point, 1)
 	while _cue_duration <= 5.0:
 		_cue_duration += dt
@@ -85,20 +142,29 @@ func _make_cloudburst_cue() -> void:
 		if _cue_duration <= 5.0:
 			point = query.to
 
-	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * ACID_RADIUS * 2.0
+	if _cue_plane == null:
+		_cue_plane = PlaneMesh.new()
+		_cue_plane.size = Vector2(2.0, 2.0)
 	_cue_material = ShaderMaterial.new()
-	_cue_material.shader = CLOUDBURST_CUE
+	_cue_material.shader = BOSS_WARNING if _desktop_visuals else CLOUDBURST_CUE
+	if _desktop_visuals:
+		_cue_material.set_shader_parameter("glyph", int(_warning))
+		_cue_material.set_shader_parameter("warning_color", WARNING_COLORS[_warning])
 	_marker = MeshInstance3D.new()
-	_marker.mesh = plane
+	_marker.mesh = _cue_plane
+	var footprint := ACID_RADIUS if acid else SPORE_RADIUS
+	_marker.scale = Vector3(footprint, 1.0, footprint)
 	_marker.material_override = _cue_material
 	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_parent().add_child(_marker)
-	_marker.global_position = _acid_floor(point) + Vector3.UP * 0.11
-	_update_cloudburst_cue()
+	# A small stable offset keeps overlapping cues from z-fighting.
+	var landing := _acid_floor(point) if acid else point
+	var stagger := float(hazard_id % 8) * 0.004 if _desktop_visuals else 0.0
+	_marker.global_position = landing + Vector3.UP * (0.11 + stagger)
+	_update_impact_cue()
 
 
-func _update_cloudburst_cue() -> void:
+func _update_impact_cue() -> void:
 	# The shrinking inner line gives the order of impact. Keep the full-size
 	# footprint and hatch steady, and drop the moving line with reduced flash.
 	var countdown := -1.0 if Settings.reduced_flash else lerpf(0.80, 0.12, clampf(_age / _cue_duration, 0.0, 1.0))
@@ -111,7 +177,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_age += delta
 	if _cue_material:
-		_update_cloudburst_cue()
+		_update_impact_cue()
 	_velocity.y -= _gravity * delta
 	var step := _velocity * delta
 	var query := PhysicsRayQueryParameters3D.create(global_position, global_position + step, 1 << 0)
@@ -121,15 +187,16 @@ func _physics_process(delta: float) -> void:
 		return
 	# A Shield Dome stops globs at its shell: they splash off it harmlessly.
 	if SporeCloud._in_dome(global_position + step, get_tree()) and not SporeCloud._in_dome(global_position, get_tree()):
-		if not Net.dedicated:
+		if _has_visuals:
 			ShotFX.puff(get_parent(), global_position, Color(0.55, 0.95, 1.0, 0.8), 0.35, 0.45)
 		Sound.play_at("spore_burst", global_position, -8.0)
 		queue_free()
 		return
 	global_position += step
 	_trail_left -= delta
-	if _trail_left <= 0.0 and not Net.dedicated:
-		_trail_left = 0.05
+	if _trail_left <= 0.0 and _has_visuals:
+		# Stagger trail spawns in large salvos to cap live puff geometry.
+		_trail_left = 0.11 if _desktop_visuals and _warning != Warning.DEFAULT else 0.05
 		var color := Color(.84, .83, .18, .8) if acid else Color(0.55, 1.0, 0.3, 0.7)
 		ShotFX.puff(get_parent(), global_position, color, 0.1, 0.35)
 
