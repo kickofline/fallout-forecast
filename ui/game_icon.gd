@@ -275,11 +275,17 @@ static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String,
 			canvas.draw_line(p.call(9, 1), p.call(9, 12), tint, maxf(1.2, 2.0 * u), true)
 			canvas.draw_line(p.call(-9, 12), p.call(9, 12), Color(tint, 0.5 * tint.a), maxf(1.0, 1.5 * u), true)
 		"rain":
-			var drop := PackedVector2Array([p.call(0, -13), p.call(8, 2), p.call(5, 10), p.call(0, 12), p.call(-5, 10), p.call(-8, 2)])
-			canvas.draw_colored_polygon(drop, Color(tint, 0.28 * tint.a))
+			# Drop with driving streaks beside it: exposed to falling rain.
+			var drop := PackedVector2Array([p.call(2, -9), p.call(8, 3), p.call(6, 9), p.call(2, 11), p.call(-2, 9), p.call(-4, 3)])
+			canvas.draw_colored_polygon(drop, Color(tint, 0.3 * tint.a))
 			var loop := drop.duplicate()
 			loop.append(drop[0])
 			canvas.draw_polyline(loop, tint, maxf(1.2, 2.0 * u), true)
+			canvas.draw_circle(p.call(0, 4), 1.3 * u, Color(1, 1, 1, 0.6 * tint.a))
+			var ph := 0.0 if BroadcastUI.reduced_flash() else fmod(float(Time.get_ticks_msec()) / 600.0, 1.0)
+			for i in 2:
+				var y := -12.0 + i * 9.0 + ph * 4.0
+				canvas.draw_line(p.call(-8, y), p.call(-11, y + 6.0), Color(tint, 0.8 * tint.a), maxf(1.0, 1.4 * u), true)
 		"puddle":
 			var drop2 := PackedVector2Array([p.call(0, -13), p.call(5, -3), p.call(0, 1), p.call(-5, -3)])
 			canvas.draw_colored_polygon(drop2, tint)
@@ -371,6 +377,8 @@ static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String,
 			canvas.draw_circle(p.call(1, -7), 7.0 * u, tint)
 			canvas.draw_circle(p.call(7, -4), 5.5 * u, tint)
 			canvas.draw_polyline(PackedVector2Array([p.call(1, 0), p.call(-4, 6), p.call(2, 6), p.call(-2, 13)]), BroadcastUI.HELMET_AMBER, maxf(1.5, 2.2 * u), true)
+		"wx_calm", "wx_drizzle", "wx_downpour", "wx_acid", "wx_clearing", "acid_rain":
+			_helmet_weather(canvas, center, kind, tint, u, val)
 		"weather":
 			for i in 3:
 				canvas.draw_circle(p.call(-7 + i * 7, -5), 5.0 * u, tint)
@@ -390,3 +398,91 @@ static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String,
 		_:
 			canvas.draw_circle(center, 7.0 * u, tint, false, maxf(1.2, 1.8 * u), true)
 
+
+
+## Storm-state glyphs for the visor forecast strip and hazard lamp. Each state
+## has its own silhouette (not just a colour swap) and gentle motion.
+static func _helmet_cloud(canvas: CanvasItem, center: Vector2, u: float, tint: Color, fill: float, dy := -4.0) -> void:
+	var ink := Color(BroadcastUI.HELMET_RIM, 0.85 * tint.a)
+	var lobes := [Vector2(-8, 1), Vector2(-2, -4), Vector2(5, -2), Vector2(10, 2), Vector2(0, 2)]
+	var radii := [5.5, 7.0, 6.0, 4.5, 6.0]
+	for i in lobes.size():
+		canvas.draw_circle(center + (lobes[i] + Vector2(0, dy)) * u, (radii[i] + 1.4) * u, ink)
+	# Opaque body (shaded toward the visor glass) so overlapping lobes merge.
+	var body := tint.lerp(Color(0.05, 0.08, 0.1), 1.0 - fill)
+	body.a = tint.a
+	for i in lobes.size():
+		canvas.draw_circle(center + (lobes[i] + Vector2(0, dy)) * u, radii[i] * u, body)
+	# Flat underside and a lit rim on top so it reads as a cloud, not bubbles.
+	canvas.draw_line(center + Vector2(-13, 4.5 + dy) * u, center + Vector2(14, 4.5 + dy) * u, tint, maxf(1.2, 1.8 * u), true)
+	canvas.draw_arc(center + Vector2(-2, -4 + dy) * u, 7.0 * u, PI * 1.1, PI * 1.85, 8, Color(1, 1, 1, 0.55 * tint.a), maxf(1.0, 1.2 * u), true)
+
+
+static func _helmet_weather(canvas: CanvasItem, center: Vector2, kind: String, tint: Color, u: float, val: float) -> void:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	if BroadcastUI.reduced_flash():
+		t = 0.0
+	var w := maxf(1.2, 1.8 * u)
+	var p := func(x: float, y: float) -> Vector2: return center + Vector2(x * u, y * u)
+	match kind:
+		"wx_calm":
+			# Crescent moon with a twinkling star: the eye of the storm.
+			canvas.draw_arc(p.call(1, -1), 7.5 * u, deg_to_rad(75), deg_to_rad(285), 20, tint, 5.0 * u, true)
+			canvas.draw_arc(p.call(1, -1), 10.0 * u, deg_to_rad(95), deg_to_rad(265), 16, Color(1, 1, 1, 0.35 * tint.a), maxf(1.0, 1.2 * u), true)
+			var tw := 0.55 + 0.45 * sin(t * 3.0)
+			canvas.draw_line(p.call(9, 4), p.call(9, 12), Color(tint, tw * tint.a), w, true)
+			canvas.draw_line(p.call(5, 8), p.call(13, 8), Color(tint, tw * tint.a), w, true)
+		"wx_drizzle":
+			# Thin cloud outline, two light slanted dashes that fall slowly.
+			_helmet_cloud(canvas, center, u, tint, 0.35)
+			for i in 2:
+				var ph := fmod(t * 0.9 + i * 0.5, 1.0)
+				var x := -5.0 + i * 9.0
+				var y := 3.0 + ph * 8.0
+				canvas.draw_line(p.call(x, y), p.call(x - 1.5, y + 3.5), Color(tint, (1.0 - ph) * tint.a), w, true)
+		"wx_downpour":
+			# Heavy filled cloud with dense driving streaks and splash ticks.
+			_helmet_cloud(canvas, center, u, tint, 0.9)
+			for i in 4:
+				var ph := fmod(t * 2.2 + i * 0.27, 1.0)
+				var x := -9.0 + i * 6.0
+				var y := 2.0 + ph * 7.0
+				canvas.draw_line(p.call(x, y), p.call(x - 3.0, y + 7.0), tint, w, true)
+			canvas.draw_line(p.call(-12, 14), p.call(12, 14), Color(tint, 0.45 * tint.a), maxf(1.0, 1.2 * u), true)
+		"wx_acid":
+			# Bruised cloud with a forked bolt and fat acid drops that bubble.
+			_helmet_cloud(canvas, center, u, tint, 0.85, -6.0)
+			canvas.draw_polyline(PackedVector2Array([p.call(2, -1), p.call(-2, 5), p.call(2, 5), p.call(-1, 11)]),
+				Color(1.0, 1.0, 0.75, tint.a), maxf(1.4, 2.0 * u), true)
+			for i in 2:
+				var ph := fmod(t * 1.3 + i * 0.5, 1.0)
+				var x := -8.0 + i * 15.0
+				var y := 1.0 + ph * 6.0
+				var drop := PackedVector2Array([p.call(x, y), p.call(x + 3.2, y + 5.0), p.call(x, y + 7.5), p.call(x - 3.2, y + 5.0)])
+				canvas.draw_colored_polygon(drop, tint)
+				canvas.draw_circle(p.call(x - 1.0, y + 4.5), 0.9 * u, Color(1, 1, 1, 0.7 * tint.a))
+				canvas.draw_arc(p.call(x + 2.5, 14.5 - ph * 2.0), (1.0 + ph * 1.5) * u, 0, TAU, 8, Color(tint, (1.0 - ph) * tint.a), maxf(1.0, 1.2 * u), true)
+		"wx_clearing":
+			# Low sun with rays breaking past a small trailing cloud.
+			for i in 5:
+				var ang := PI + PI * (0.1 + 0.2 * i)
+				var r0 := 9.0 + 1.0 * sin(t * 2.0 + i)
+				canvas.draw_line(p.call(-3, 6) + Vector2.from_angle(ang) * r0 * u, p.call(-3, 6) + Vector2.from_angle(ang) * 14.0 * u, tint, w, true)
+			canvas.draw_arc(p.call(-3, 6), 7.0 * u, PI, TAU, 12, tint, maxf(1.6, 2.4 * u), true)
+			canvas.draw_line(p.call(-14, 6), p.call(10, 6), tint, w, true)
+			var cloud_tint := Color(tint.lightened(0.3), 0.9 * tint.a)
+			for o in [Vector2(7, 1), Vector2(11, -1), Vector2(14, 2)]:
+				canvas.draw_circle(center + o * u, 3.5 * u, cloud_tint)
+		"acid_rain":
+			# Hazard-lamp drop: a fat acid drop with a hazard trefoil and a drip.
+			var drop := PackedVector2Array([p.call(0, -13), p.call(8, 1), p.call(6, 9), p.call(0, 12), p.call(-6, 9), p.call(-8, 1)])
+			canvas.draw_colored_polygon(drop, Color(tint, 0.35 * tint.a))
+			var loop := drop.duplicate()
+			loop.append(drop[0])
+			canvas.draw_polyline(loop, tint, w, true)
+			for i in 3:
+				var a0 := -PI * 0.5 + i * TAU / 3.0
+				canvas.draw_circle(p.call(0, 4) + Vector2.from_angle(a0) * 3.6 * u, 2.1 * u, tint)
+			canvas.draw_circle(p.call(0, 4), 1.2 * u, Color(BroadcastUI.HELMET_GLASS, tint.a))
+			var ph := fmod(t * 1.1, 1.0)
+			canvas.draw_circle(p.call(9, 6 + ph * 7.0), 1.6 * u, Color(tint, (1.0 - ph) * tint.a))

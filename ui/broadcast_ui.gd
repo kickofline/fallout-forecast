@@ -210,7 +210,7 @@ static func animate_button(button: BaseButton) -> void:
 		var pressed := not button.disabled and button.is_pressed() and not button.toggle_mode
 		var brightness := 0.90 if pressed else (1.08 if highlighted else 1.0)
 		var size_factor := 0.985 if pressed else (1.018 if highlighted else 1.0)
-		if Settings.reduced_flash:
+		if reduced_flash():
 			size_factor = 1.0
 		var tween := button.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		active[0] = tween
@@ -291,12 +291,25 @@ static func helmet_draw_text(canvas: CanvasItem, at: Vector2, text_str: String, 
 	if text_str.is_empty():
 		return
 	var a := color.a
+	# Phosphor-on-glass treatment so readouts don't look like clean vector text:
+	# per-line brightness flicker, rare tracking jitter, chroma misregistration
+	# and a soft bloom. Reduced Flash keeps the fringe and bloom but stays still.
+	var steady := reduced_flash()
+	var tick := floori(Time.get_ticks_msec() / 33.0)
+	var line_seed := int(at.y * 0.37) * 7919
+	if not steady:
+		var n := float((tick * 131 + line_seed) % 997) / 997.0
+		a *= 0.86 + 0.14 * n
+		if (tick + line_seed) % 173 == 0:
+			at.x += 2.0 if n > 0.5 else -2.0
 	if glow > 0.0:
 		var bloom := Color(color.r, color.g, color.b, a * glow)
-		canvas.draw_string(FONT, at + Vector2(1.0, 0.0), text_str, align, width, font_size, bloom)
-		canvas.draw_string(FONT, at + Vector2(-1.0, 0.0), text_str, align, width, font_size, bloom)
+		for o: Vector2 in [Vector2(1.5, 0.0), Vector2(-1.5, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]:
+			canvas.draw_string(FONT, at + o, text_str, align, width, font_size, bloom)
 	canvas.draw_string_outline(FONT, at, text_str, align, width, font_size, 2, Color(HELMET_RIM, 0.88 * a))
-	canvas.draw_string(FONT, at, text_str, align, width, font_size, color)
+	canvas.draw_string(FONT, at + Vector2(-1.0, 0.0), text_str, align, width, font_size, Color(1.0, 0.25, 0.3, 0.32 * a))
+	canvas.draw_string(FONT, at + Vector2(1.0, 0.0), text_str, align, width, font_size, Color(0.2, 0.9, 1.0, 0.26 * a))
+	canvas.draw_string(FONT, at, text_str, align, width, font_size, Color(color.r, color.g, color.b, a))
 
 
 static func helmet_draw_key_cap(canvas: CanvasItem, at: Vector2, glyph: String, font_size := T_META,
@@ -346,3 +359,11 @@ static func helmet_draw_screw(canvas: CanvasItem, center: Vector2, radius := 4.0
 static func helmet_curve_y(x_norm: float, strength := 10.0) -> float:
 	return strength * x_norm * x_norm
 
+
+
+## Reduced Flash without naming the Settings autoload, so static helpers here
+## still compile inside `-s` tool scripts where autoloads aren't registered.
+static func reduced_flash() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	var settings := tree.root.get_node_or_null("Settings") if tree else null
+	return settings != null and bool(settings.get("reduced_flash"))

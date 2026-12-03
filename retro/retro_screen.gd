@@ -35,6 +35,10 @@ const GRADE_ACID := [Vector3(0.006, 0.028, 0.0), Vector3(0.97, 1.05, 0.92), 0.97
 @export var interface_only := false
 var _interface_layer: CanvasLayer
 var _interface_mat: ShaderMaterial
+## Faint scanlines + grain laid over the HUD and menus too, so interface text
+## reads as part of the tape instead of clean vector type. Darken-only, no
+## screen read, so it is cheap on web as well.
+var _ui_grain_layer: CanvasLayer
 var _web := WebMaterials.emulate_web_look()
 @export var vertex_snap := 120.0
 @export var lightning_glitch := 1.0
@@ -94,6 +98,7 @@ func _ready() -> void:
 		mat.shader = WEB_VHS
 		mat.set_shader_parameter("interface_only", 1.0 if interface_only else 0.0)
 		screen.material = mat
+		_add_ui_grain()
 		_apply_enabled()
 		return
 	# Interface pass: no screen copy, just a faint scanline/vignette overlay.
@@ -117,10 +122,29 @@ func _ready() -> void:
 		overlay.material = _interface_mat
 		_interface_layer.add_child(overlay)
 
+	_add_ui_grain()
 	get_tree().node_added.connect(_on_node_added)
 	_convert_tree.call_deferred(get_tree().root)
 	get_viewport().size_changed.connect(_apply_enabled)
 	_apply_enabled()
+
+
+func _add_ui_grain() -> void:
+	_ui_grain_layer = CanvasLayer.new()
+	_ui_grain_layer.name = "UIGrain"
+	_ui_grain_layer.layer = 90
+	add_child(_ui_grain_layer)
+	var mat := ShaderMaterial.new()
+	mat.shader = INTERFACE
+	mat.set_shader_parameter("scanline_strength", 0.16)
+	mat.set_shader_parameter("vignette_strength", 0.0)
+	mat.set_shader_parameter("grain", 0.04)
+	mat.set_shader_parameter("hum", 0.0)
+	var overlay := ColorRect.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.material = mat
+	_ui_grain_layer.add_child(overlay)
 
 
 func _exit_tree() -> void:
@@ -329,6 +353,8 @@ func _apply_enabled() -> void:
 		get_viewport().scaling_3d_scale = scale
 	if _interface_layer:
 		_interface_layer.visible = enabled
+	if _ui_grain_layer:
+		_ui_grain_layer.visible = enabled
 	rec.visible = enabled
 	stamp.visible = enabled
 	for m in _ps1_materials:

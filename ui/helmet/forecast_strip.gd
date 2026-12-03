@@ -137,7 +137,7 @@ func _draw() -> void:
 	var x := cx - items_w * 0.5
 
 	# Weather icon + 5 vertical barometric pressure/intensity ticks.
-	GameIcon.helmet_draw_glyph(self, Vector2(x + 9.0, row_y), "weather", Color(accent, a), 17.0, _intensity)
+	GameIcon.helmet_draw_glyph(self, Vector2(x + 9.0, row_y), _weather_glyph(acid), Color(accent, a), 23.0, _intensity)
 	for i in 5:
 		var bx := x + 21.0 + float(i) * 3.5
 		var bh := 4.0 + float(i) * 1.8
@@ -241,3 +241,16 @@ func _draw() -> void:
 			for t in range(1, 4):
 				var tx := bx + bw * (float(t) / 4.0)
 				draw_line(Vector2(tx, bar_y), Vector2(tx, bar_y + 7.0), Color(BroadcastUI.HELMET_RIM, 0.75), 1.0)
+
+
+func _weather_glyph(acid: bool) -> String:
+	if acid:
+		return "wx_acid"
+	match _phase:
+		WeatherManager.Phase.DRIZZLE:
+			return "wx_drizzle"
+		WeatherManager.Phase.DOWNPOUR:
+			return "wx_downpour"
+		WeatherManager.Phase.CLEARING:
+			return "wx_clearing"
+	return "wx_calm"

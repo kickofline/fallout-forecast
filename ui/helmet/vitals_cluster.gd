@@ -176,7 +176,7 @@ func update_vitals(player: Player, delta: float) -> bool:
 		_hazard_kind = "puddle"
 		_hazard_color = BroadcastUI.HELMET_RED if _breach else BroadcastUI.HELMET_ACID
 	elif hazard == "rain":
-		_hazard_kind = "rain"
+		_hazard_kind = "acid_rain" if WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM else "rain"
 		_hazard_color = BroadcastUI.HELMET_RED if _breach else BroadcastUI.HELMET_ACID
 	elif protected:
 		_hazard_kind = "shelter"
