@@ -12,6 +12,7 @@ class_name ItemModels
 ## airdrop: Lid (rear X hinge), Parachute (includes suspension lines).
 
 const G := preload("res://weapons/gun_models.gd")
+const Kit := preload("res://weapons/models/model_kit.gd")
 const LETTERS := preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 const CREAM := Color("#f2e1bd")
 const ENAMEL := Color("#268782")
@@ -58,6 +59,7 @@ static func build(id: String) -> Node3D:
 	_model(root, id, true)
 	for child in root.find_children("*", "MeshInstance3D", true, false):
 		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Kit.finish(root)
 	return root
 
 
@@ -67,22 +69,37 @@ static func pickup(id: String) -> Node3D:
 	if not has(id):
 		return root
 	if not _pickup_meshes.has(id):
-		_model(root, id, false)
+		# Full detail: the whole pickup still bakes into one draw call.
+		_model(root, id, true)
 		# Bake the stationary pickup once. Preserve local pivot offsets off-tree.
 		for pivot in root.get_children():
 			if pivot is MeshInstance3D:
 				continue
 			for part in pivot.get_children():
 				var mesh := part as MeshInstance3D
+				if mesh == null:
+					continue
 				var baked: Transform3D = (pivot as Node3D).transform * mesh.transform
 				mesh.reparent(root, false)
 				mesh.transform = baked
+				mesh.set_meta(Kit.MERGE_META, true)
 			pivot.free()
-		var merged := MeshMerge.merge_children(root)
-		_pickup_meshes[id] = merged.mesh
+		for part in root.get_children():
+			if part is MeshInstance3D:
+				part.set_meta(Kit.MERGE_META, true)
+				part.visible = true
+		Kit.finish(root)
+		var kit := root.get_node("Kit") as MeshInstance3D
+		_pickup_meshes[id] = kit.mesh
+		# Unconvertible extras (reticle dots, glass) don't belong on the ground.
+		for part in root.get_children():
+			if part != kit:
+				part.free()
 	else:
 		var instance := MeshInstance3D.new()
+		instance.name = "Kit"
 		instance.mesh = _pickup_meshes[id]
+		instance.material_override = Kit.material()
 		root.add_child(instance)
 	# Keep pocket supplies legible at the same pickup distance as long guns.
 	var pocket_item := id in ["bleach_bomb", "med_tin", "suit_patch", "bait_radio"]
@@ -337,6 +354,12 @@ static func _battery_zapper(root: Node3D, detail: bool) -> void:
 	G._box(root, Vector3(0.094, 0.013, 0.005), Vector3(0, 0.012, 0.066), G.HAZARD_YELLOW)
 	G._box(root, Vector3(0.013, 0.006, 0.008), Vector3(-0.039, 0.049, 0.024), TOMATO)
 	G._box(root, Vector3(0.005, 0.006, 0.016), Vector3(-0.039, 0.049, 0.024), TOMATO)
+	# Charge LEDs on the lid: three green, one amber.
+	G._box(root, Vector3(0.05, 0.004, 0.012), Vector3(0.012, 0.0495, 0.05), G.POLYMER)
+	for i in 4:
+		G._box(root, Vector3(0.008, 0.003, 0.006), Vector3(-0.004 + i * 0.011, 0.0525, 0.05), G.TOXIC_GREEN).material_override = G._glow(G.TOXIC_GREEN if i < 3 else Color("#ffae38"), 1.6)
+	for x: float in [-0.039, 0.039]:
+		G._box(root, Vector3(0.004, 0.004, 0.004), Vector3(x, 0.072, -0.04), G.NEON_TEAL).material_override = G._glow(Color("#9ad8ff"), 1.4)
 
 
 ## Municipal signal pistol with a flared orange bell and break-action hinge.
@@ -435,7 +458,7 @@ static func _disruptor(root: Node3D, detail: bool) -> void:
 		Vector2(0.09, 0.02), Vector2(0.09, 0.026), Vector2(0.079, 0.019),
 		Vector2(0.06, 0.003), Vector2(0.019, -0.017), Vector2(0, -0.015)]), 12, Vector3.ZERO, COPPER, Vector3(-90, 0, 0))
 	G._cylinder(dish, 0.007, 0.106, Vector3(0, 0, -0.041), G.BRASS, 0.5)
-	G._cylinder(dish, 0.013, 0.012, Vector3(0, 0, -0.092), G.NEON_TEAL)
+	G._cylinder(dish, 0.013, 0.012, Vector3(0, 0, -0.092), G.NEON_TEAL).material_override = G._glow(G.NEON_TEAL, 1.8)
 	for x: float in [-0.039, 0, 0.039]:
 		var tube := _turned(root, PackedVector2Array([Vector2(0, 0), Vector2(0.009, 0),
 			Vector2(0.009, 0.006), Vector2(0.014, 0.013), Vector2(0.014, 0.029),
@@ -461,6 +484,11 @@ static func _disruptor(root: Node3D, detail: bool) -> void:
 		G._cylinder(root, 0.013, 0.016, Vector3(x, -0.018, 0.109), G.POLYMER)
 	G._box(root, Vector3(0.04, 0.008, 0.006), Vector3(0, -0.016, 0.104), G.STEEL)
 	G._box(root, Vector3(0.036, 0.055, 0.037), Vector3(0, -0.065, 0.04), G.GUNMETAL, 0, Vector3(-14, 0, 0))
+	# Charge counter: four amber nixie cells under the frequency scale.
+	G._box(root, Vector3(0.05, 0.012, 0.003), Vector3(0.022, -0.004, 0.1035), G.POLYMER)
+	for i in 4:
+		G._box(root, Vector3(0.008, 0.008, 0.002), Vector3(0.0055 + i * 0.011, -0.004, 0.1052), G.SAFETY_ORANGE).material_override = G._glow(Color("#ffae38"), 1.5 if i < 3 else 0.5)
+	G._box(root, Vector3(0.006, 0.006, 0.003), Vector3(-0.04, -0.004, 0.104), G.NEON_TEAL).material_override = G._glow(G.NEON_TEAL, 2.0)
 
 
 ## Cylindrical cable, rib or brace between two endpoints in parent space.
@@ -611,6 +639,9 @@ static func _bait_radio(root: Node3D, detail: bool) -> void:
 	for x: float in [0.024, 0.052]:
 		G._cylinder(root, 0.009, 0.009, Vector3(x, -0.013, 0.037), G.POLYMER)
 	G._cylinder(antenna, 0.005, 0.01, Vector3(0.021, 0.102, 0), G.BRASS, 0.35, UPRIGHT)
+	G._box(root, Vector3(0.006, 0.006, 0.003), Vector3(0.062, 0.03, 0.034), TOMATO).material_override = G._glow(Color("#ff4b3a"), 1.8)
+	for i in 3:
+		G._box(root, Vector3(0.006, 0.002, 0.003), Vector3(0.024 + i * 0.012, -0.03, 0.0335), G.GUNMETAL)
 
 
 static func projectile(id: String) -> Node3D:
