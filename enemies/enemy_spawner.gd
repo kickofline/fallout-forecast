@@ -32,6 +32,24 @@ const WEATHER_SCENES := [
 const NET_HZ := 20.0
 const MIN_ARRIVAL_DISTANCE := 12.0
 const PREFERRED_ARRIVAL_DISTANCE := 45.0
+## Spawn director fairness. Nothing appears in plain sight closer than this...
+const OPEN_SIGHT_DISTANCE := 28.0
+## ...or this close behind a player's back (REAR_CONE is the facing dot).
+const REAR_DISTANCE := 18.0
+const REAR_CONE := -0.35
+## Arrivals score best around this distance from the nearest player.
+const IDEAL_ARRIVAL_DISTANCE := 26.0
+## Groups this size split across two bearings, and across three from the next.
+const SPLIT_TWO := 4
+const SPLIT_THREE := 8
+## Anchors used by the last few lanes are penalised so waves don't repeat.
+const RECENT_ANCHORS := 6
+## Lane origins scatter this far from their marker onto the navmesh.
+const ANCHOR_SCATTER := 4.0
+const PACK_SPREAD := 1.8
+const LOOSE_SPREAD := 4.2
+## Melee kinds that may detour around the squad's flank.
+const FLANKERS := [Kind.DRIP, Kind.GUTTER, Kind.SLEET, Kind.THUNDERHEAD]
 const MINIBOSS_WAVE := 3
 ## Share of the final wave's regular horde that still spawns once Cumulus is up.
 const BOSS_BUDGET_SHARE := 0.5
@@ -45,8 +63,17 @@ var _wave := 0
 var _budget := 0
 var _spawned := 0
 var _group: Array = []
-var _group_origin := Vector3.ZERO
+## Lane index per pending group member (parallel to _group).
+var _group_lanes: Array[int] = []
+## This group's spawn lanes: {point, key, spread, count, seed, drain, hidden}.
+var _lanes: Array[Dictionary] = []
+var _group_size := 0
 var _group_warned := false
+var _recent_anchors: Array[int] = []
+## Anchor instance id -> [ticks_msec, reaches the squad].
+var _reach_cache: Dictionary = {}
+const REACH_CACHE_MS := 6000
+var _last_bearing := INF
 var _opening_group := true
 var _phase := -1
 var _extras := 0
@@ -96,6 +123,7 @@ func _on_phase(phase: int, wave: int) -> void:
 	if phase == WeatherManager.Phase.CLEARING:
 		retire_stragglers()
 	_group.clear()
+	_group_lanes.clear()
 	_opening_group = true
 	_timer = 1.25 if phase == WeatherManager.Phase.DRIZZLE else 2.1
 	_progress_tick = 0.0
@@ -186,16 +214,20 @@ func _spawn_group_member(limit: int, downpour: bool) -> void:
 		_timer = 1.0
 		return
 	var kind: int = _group.pop_front()
+	var lane_index: int = _group_lanes.pop_front() if not _group_lanes.is_empty() else 0
 	var puddle := _wet_puddle() if kind == Kind.UNDERTOW else null
-	var point := _group_origin
+	var enemy: EnemyBase = null
 	if puddle:
-		point = puddle.global_position
-	elif kind == Kind.GUTTER and _group_warned == false:
-		var drain: Variant = _gutter_spawn_point()
-		if drain is Vector3:
-			point = drain
-			_group_origin = drain
-	var enemy := _spawn_near(_scene_of(kind), point, 0.0 if puddle else 1.8)
+		enemy = _spawn_near(_scene_of(kind), puddle.global_position, 0.0)
+	elif lane_index < _lanes.size():
+		var lane := _lanes[lane_index]
+		# The squad has moved since the group was planned: a lane that is now
+		# in view, too close or behind someone gets a fresh origin.
+		if not _origin_fair(lane.point, _living_players(), lane.hidden):
+			_relocate_lane(lane_index)
+		enemy = _spawn_near(_scene_of(kind), lane.point, lane.spread)
+		if enemy:
+			_assign_lane(enemy, kind, lane)
 	if enemy:
 		_spawned += 1
 		if not _group_warned:
@@ -212,32 +244,300 @@ func _spawn_group_member(limit: int, downpour: bool) -> void:
 
 
 func _plan_group(slots: int, downpour: bool) -> bool:
-	var marker: Variant = _marker_position("enemy_spawn")
-	if marker == null:
-		return false
-	_group_origin = marker
 	_group_warned = false
-	if _opening_group:
+	_group.clear()
+	_group_lanes.clear()
+	var opener := _opening_group
+	if opener:
 		_group = WavePlan.opener(_wave, downpour)
 		_group.resize(mini(slots, _group.size()))
 		_opening_group = false
-		return true
-	# Squads clear more per burst. Give them more bodies in each arrival
-	# instead of stretching the same small groups over a much longer wave.
-	var squad_slots := GameManager.player_count() - 1
-	var size := mini(slots, clampi(4 + _wave + squad_slots, 5, 12 + squad_slots))
-	var mix := WavePlan.weights(_wave, downpour)
-	var special_count := 0
-	while _group.size() < size:
-		var kind := RNG.weighted_index(mix)
-		_group.append(kind)
-		if kind >= Kind.SLEET:
-			special_count += 1
-			mix[kind] = 0
-			if special_count == 2:
-				for special in range(Kind.SLEET, mix.size()):
-					mix[special] = 0
+	else:
+		# Squads clear more per burst. Give them more bodies in each arrival
+		# instead of stretching the same small groups over a much longer wave.
+		var squad_slots := GameManager.player_count() - 1
+		var size := mini(slots, clampi(4 + _wave + squad_slots, 5, 12 + squad_slots))
+		var mix := WavePlan.weights(_wave, downpour)
+		var special_count := 0
+		while _group.size() < size:
+			var kind := RNG.weighted_index(mix)
+			_group.append(kind)
+			if kind >= Kind.SLEET:
+				special_count += 1
+				mix[kind] = 0
+				if special_count == 2:
+					for special in range(Kind.SLEET, mix.size()):
+						mix[special] = 0
+	_group_size = _group.size()
+	if not _plan_lanes():
+		# Nowhere fair to come from yet: keep an authored opener for later.
+		_opening_group = _opening_group or opener
+		_group.clear()
+		return false
 	return true
+
+
+## Split the planned group across bearings around the squad: one lane for a
+## small group, two from SPLIT_TWO, three from SPLIT_THREE. Gutters crawl out
+## of their own drain lane. Members alternate lanes so each lane trickles in.
+func _plan_lanes() -> bool:
+	_lanes.clear()
+	var walkers := 0
+	var gutters := 0
+	for kind: int in _group:
+		if kind == Kind.GUTTER:
+			gutters += 1
+		elif kind != Kind.UNDERTOW:
+			walkers += 1
+	var count := 1
+	if _group.size() >= SPLIT_THREE:
+		count = 3
+	elif _group.size() >= SPLIT_TWO:
+		count = 2
+	if gutters > 0 and count > 1:
+		count -= 1
+	var picks := _choose_origins(get_tree().get_nodes_in_group("enemy_spawn"), maxi(1, count), [])
+	if picks.is_empty():
+		var fallback: Variant = _marker_position("enemy_spawn")
+		if fallback == null:
+			return false
+		picks.append({"point": fallback, "key": 0, "bearing": _bearing_of(fallback), "hidden": false})
+	var drain := -1
+	if gutters > 0:
+		var taken: Array[float] = []
+		for pick in picks:
+			taken.append(float(pick.bearing))
+		var drains := _choose_origins(_gutter_sources(), 1, taken, 0.0)
+		if not drains.is_empty():
+			picks.append(drains[0])
+			drain = picks.size() - 1
+	for i in picks.size():
+		var loose := walkers >= 3 and randf() < 0.35
+		_lanes.append({"point": picks[i].point, "key": picks[i].key, "count": 0, "seed": randf(), "drain": i == drain, "hidden": picks[i].hidden,
+				"spread": 1.0 if i == drain else (LOOSE_SPREAD if loose else PACK_SPREAD)})
+		_remember_anchor(int(picks[i].key))
+	_last_bearing = float(picks[0].bearing)
+	var walker_lanes := _lanes.size() - (1 if drain >= 0 else 0)
+	var next := randi() % walker_lanes
+	for kind: int in _group:
+		if kind == Kind.GUTTER and drain >= 0:
+			_group_lanes.append(drain)
+		else:
+			_group_lanes.append(next)
+			next = (next + 1) % walker_lanes
+	return true
+
+
+## Spread each lane's infected evenly across the path (golden-ratio steps),
+## and send some melee infected around the squad's flank.
+func _assign_lane(enemy: EnemyBase, kind: int, lane: Dictionary) -> void:
+	var n := int(lane.count)
+	lane.count = n + 1
+	enemy.lane = fposmod(float(lane.seed) + n * 0.618034, 1.0) * 2.0 - 1.0
+	if kind in FLANKERS and _group_size >= SPLIT_TWO and randf() < 0.3:
+		enemy.flank_side = 1 if n % 2 == 0 else -1
+
+
+func _relocate_lane(index: int) -> void:
+	var taken: Array[float] = []
+	for i in _lanes.size():
+		if i != index:
+			taken.append(_bearing_of(_lanes[i].point))
+	var gutter_lane: bool = _lanes[index].drain
+	var sources := _gutter_sources() if gutter_lane else get_tree().get_nodes_in_group("enemy_spawn")
+	var picks := _choose_origins(sources, 1, taken, 0.0 if gutter_lane else ANCHOR_SCATTER)
+	if picks.is_empty():
+		var fallback: Variant = _gutter_spawn_point() if gutter_lane else _marker_position("enemy_spawn")
+		if fallback is Vector3:
+			_lanes[index].point = fallback
+			_lanes[index].hidden = false
+		return
+	_lanes[index].point = picks[0].point
+	_lanes[index].key = picks[0].key
+	_lanes[index].hidden = picks[0].hidden
+	_remember_anchor(int(picks[0].key))
+
+
+## Score every anchor against the squad as it stands now and greedily pick
+## `count` of them: fair (out of sight, not on top of or behind anyone), a
+## sensible distance away, not used recently, and spread apart in bearing from
+## each other and from the previous group's main lane. Anchors in plain sight
+## (beyond OPEN_SIGHT_DISTANCE) are only used when no hidden one is fair.
+func _choose_origins(anchors: Array, count: int, taken: Array[float], scatter := ANCHOR_SCATTER) -> Array[Dictionary]:
+	var players := _living_players()
+	var picks: Array[Dictionary] = []
+	if players.is_empty() or anchors.is_empty():
+		return picks
+	var hidden: Array[Dictionary] = []
+	var in_sight: Array[Dictionary] = []
+	for anchor: Node3D in anchors:
+		var point := anchor.global_position
+		if not _origin_clear(point, players):
+			continue
+		var near := _distance_to_players(point, players)
+		var covered := _hidden_from_players(point, players)
+		if not covered and near < OPEN_SIGHT_DISTANCE:
+			continue
+		var key := anchor.get_instance_id()
+		(hidden if covered else in_sight).append({"point": point, "key": key, "score": _origin_score(near, key),
+				"bearing": _bearing_of(point), "hidden": covered})
+	var scored := hidden if not hidden.is_empty() else in_sight
+	var bearings := taken.duplicate()
+	var used: Array[int] = []
+	var tries := count + 4
+	while picks.size() < count and tries > 0:
+		tries -= 1
+		var best: Dictionary = {}
+		var best_score := -INF
+		for candidate in scored:
+			if int(candidate.key) in used:
+				continue
+			var score: float = candidate.score + randf() * 1.6
+			if bearings.is_empty():
+				if _last_bearing != INF:
+					score += 1.5 * _angle_gap(candidate.bearing, _last_bearing) / PI
+			else:
+				var gap := PI
+				for bearing: float in bearings:
+					gap = minf(gap, _angle_gap(candidate.bearing, bearing))
+				score += 3.0 * gap / PI - (2.0 if gap < deg_to_rad(35.0) else 0.0)
+			if score > best_score:
+				best_score = score
+				best = candidate
+		if best.is_empty():
+			break
+		used.append(int(best.key))
+		if not _reaches_squad(best, players):
+			continue
+		if scatter > 0.0:
+			best.point = _scatter_origin(best.point, scatter, players, best.hidden)
+		picks.append(best)
+		bearings.append(float(best.bearing))
+	return picks
+
+
+## Whether a navmesh path from this anchor actually reaches the nearest player
+## (a drain in a sealed yard would leave its pack stranded). Cached per anchor
+## for a few seconds: one path query per anchor, not per spawn.
+func _reaches_squad(candidate: Dictionary, players: Array) -> bool:
+	var key := int(candidate.key)
+	var now := Time.get_ticks_msec()
+	var cached: Array = _reach_cache.get(key, [])
+	if not cached.is_empty() and now - int(cached[0]) < REACH_CACHE_MS:
+		return cached[1]
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return true
+	var nearest: Node3D = null
+	var best := INF
+	for player: Node3D in players:
+		var gap := player.global_position.distance_squared_to(candidate.point)
+		if gap < best:
+			best = gap
+			nearest = player
+	var ok := nearest == null or _is_connected(NavigationServer3D.map_get_closest_point(map, candidate.point), nearest.global_position)
+	_reach_cache[key] = [now, ok]
+	return ok
+
+
+func _origin_score(near: float, key: int) -> float:
+	var score := 0.0
+	if near <= PREFERRED_ARRIVAL_DISTANCE:
+		score += 2.0 - absf(near - IDEAL_ARRIVAL_DISTANCE) / 14.0
+	else:
+		# Far anchors tend to strand packs on long detours: a last resort.
+		score -= (near - PREFERRED_ARRIVAL_DISTANCE) / 4.0
+	var recent := _recent_anchors.find(key)
+	if recent >= 0:
+		# Most recent anchors sit at the back of the list.
+		score -= 1.2 + 0.9 * (recent + 1)
+	return score
+
+
+## Outside the safe radius of everyone and not right behind anyone's back.
+func _origin_clear(point: Vector3, players: Array) -> bool:
+	for player: Node3D in players:
+		var gap := player.global_position.distance_to(point)
+		if gap < MIN_ARRIVAL_DISTANCE or (gap < REAR_DISTANCE and _behind(player, point)):
+			return false
+	return true
+
+
+## Fair spawn: clear, and hidden from every player. `strict = false` also
+## accepts plain sight beyond OPEN_SIGHT_DISTANCE (the no-cover fallback).
+func _origin_fair(point: Vector3, players: Array, strict := true) -> bool:
+	if players.is_empty():
+		return true
+	if not _origin_clear(point, players):
+		return false
+	if not strict and _distance_to_players(point, players) >= OPEN_SIGHT_DISTANCE:
+		return true
+	return _hidden_from_players(point, players)
+
+
+func _behind(player: Node3D, point: Vector3) -> bool:
+	var head := player.get("head") as Node3D
+	var facing := -(head if head else player).global_basis.z
+	facing.y = 0.0
+	var to_point := point - player.global_position
+	to_point.y = 0.0
+	if facing.length_squared() < 0.001 or to_point.length_squared() < 0.001:
+		return false
+	return facing.normalized().dot(to_point.normalized()) < REAR_CONE
+
+
+## Nudge a lane origin off its exact marker so repeat visits differ: a random
+## navmesh point within `radius` on the same floor, reachable in a straight
+## line from the marker and still fair. Keeps the marker if no probe passes.
+func _scatter_origin(point: Vector3, radius: float, players: Array, strict := true) -> Vector3:
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return point
+	var base := NavigationServer3D.map_get_closest_point(map, point)
+	var space := get_world_3d().direct_space_state
+	for attempt in 3:
+		var probe := base + Vector3(radius * sqrt(randf()), 0.0, 0.0).rotated(Vector3.UP, randf() * TAU)
+		var snapped := NavigationServer3D.map_get_closest_point(map, probe)
+		if Vector2(snapped.x - probe.x, snapped.z - probe.z).length() > 0.75 or absf(snapped.y - base.y) > 0.8:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.6, snapped + Vector3.UP * 0.6, 1)
+		if not space.intersect_ray(ray).is_empty() or not _origin_fair(snapped, players, strict):
+			continue
+		return snapped
+	return point
+
+
+func _remember_anchor(key: int) -> void:
+	if key == 0:
+		return
+	_recent_anchors.erase(key)
+	_recent_anchors.append(key)
+	while _recent_anchors.size() > RECENT_ANCHORS:
+		_recent_anchors.pop_front()
+
+
+## Bearing of `point` around the squad's centre, in radians.
+func _bearing_of(point: Vector3) -> float:
+	var players := _living_players()
+	var center := Vector3.ZERO
+	for player: Node3D in players:
+		center += player.global_position
+	if not players.is_empty():
+		center /= players.size()
+	return atan2(point.x - center.x, point.z - center.z)
+
+
+static func _angle_gap(a: float, b: float) -> float:
+	return absf(wrapf(a - b, -PI, PI))
+
+
+## One fair origin from `group`, director-scored, else the old nearest pick.
+func _pick_origin(group: String) -> Variant:
+	var picks := _choose_origins(get_tree().get_nodes_in_group(group), 1, [])
+	if not picks.is_empty():
+		_remember_anchor(int(picks[0].key))
+		return picks[0].point
+	return _marker_position(group)
 
 
 func _warn_group(at: Vector3) -> void:
@@ -259,7 +559,7 @@ func _trigger_false_clearing() -> void:
 	GameManager.show_banner("FALSE CLEARING", Color("8ce8ff"), 2.4)
 	var elite_kind: int = [Kind.SLEET, Kind.HAILSTONE, Kind.UNDERTOW, Kind.STATIC, Kind.SMOG, Kind.THUNDERHEAD][clampi(_wave - 1, 0, 5)]
 	var elite_scene := _scene_of(elite_kind)
-	var at: Variant = _marker_position("enemy_spawn")
+	var at: Variant = _pick_origin("enemy_spawn")
 	if at == null:
 		return
 	var point: Vector3 = at
@@ -283,26 +583,34 @@ func _run_beat(wave: int) -> void:
 	match wave:
 		2:
 			var target: Vector3 = GameManager.crates.last_drop_position
-			var drains := get_tree().get_nodes_in_group("drain_spawn")
-			var closest := INF
-			var origin: Variant = null
-			for drain: Node3D in drains:
-				var length := drain.global_position.distance_to(target)
-				if length < closest and _safe_spawn(drain.global_position, MIN_ARRIVAL_DISTANCE) \
-						and _is_connected(drain.global_position, target):
-					closest = length
-					origin = drain.global_position
-			if origin == null:
-				origin = _gutter_spawn_point()
-			if origin is Vector3:
+			# The two closest fair drains to the drop, so the ambush closes
+			# from two sides instead of as one Gutter conga.
+			var origins: Array[Vector3] = []
+			var lengths: Array[float] = []
+			for drain: Node3D in get_tree().get_nodes_in_group("drain_spawn"):
+				var at := drain.global_position
+				if not _safe_spawn(at, MIN_ARRIVAL_DISTANCE) or not _is_connected(at, target):
+					continue
+				var length := at.distance_to(target)
+				var slot := lengths.bsearch(length)
+				lengths.insert(slot, length)
+				origins.insert(slot, at)
+			if origins.size() > 1 and (origins[1].distance_to(origins[0]) < 6.0 or lengths[1] > lengths[0] * 1.7 + 6.0):
+				origins.resize(1)
+			origins.resize(mini(origins.size(), 2))
+			if origins.is_empty():
+				var fallback: Variant = _gutter_spawn_point()
+				if fallback is Vector3:
+					origins.append(fallback)
+			if not origins.is_empty():
 				GameManager.show_banner("GUTTER AMBUSH", Color("#ffc365"), 2.0)
-				_warn_group(origin)
+				_warn_group(origins[0])
 				# Solo 3 Gutters, +1 per extra pair of players (4p: 5, was 7).
 				for i in 3 + ceili((GameManager.player_count() - 1) * 0.5):
-					_spawn_extra(gutter_scene, origin, 2.0)
+					_spawn_extra(gutter_scene, origins[i % origins.size()], 2.0)
 		_:
 			if wave > WeatherManager.FINAL_WAVE and WavePlan.modifier(wave) == WavePlan.HEAVY_WEATHER:
-				var origin: Variant = _marker_position("enemy_spawn")
+				var origin: Variant = _pick_origin("enemy_spawn")
 				if origin is Vector3:
 					_warn_group(origin)
 					_spawn_extra(_scene_of(Kind.THUNDERHEAD), origin, 0.0)
@@ -346,7 +654,7 @@ func spawn_miniboss(wave: int) -> EnemyBase:
 			scene = mister_scene
 		_:
 			scene = drip_scene
-	var at: Variant = _marker_position("enemy_spawn")
+	var at: Variant = _pick_origin("enemy_spawn")
 	if at == null:
 		return null
 	var point: Vector3 = at
@@ -597,7 +905,9 @@ func _distance_to_players(point: Vector3, players: Array) -> float:
 func _hidden_from_players(point: Vector3, players: Array) -> bool:
 	var space := get_world_3d().direct_space_state
 	for player: Player in players:
-		var sight := PhysicsRayQueryParameters3D.create(player.head.global_position, point + Vector3.UP * 1.0, 1)
+		# Aim at an infected's head, not its waist: a low wall shouldn't count
+		# as cover for something that stands taller than it.
+		var sight := PhysicsRayQueryParameters3D.create(player.head.global_position, point + Vector3.UP * 1.35, 1)
 		if space.intersect_ray(sight).is_empty():
 			return false
 	return true
@@ -608,6 +918,15 @@ func _is_connected(from: Vector3, to: Vector3) -> bool:
 	var end := NavigationServer3D.map_get_closest_point(map, to)
 	var path := NavigationServer3D.map_get_path(map, from, end, true)
 	return not path.is_empty() and path[-1].distance_squared_to(end) < 1.0
+
+
+## Drain markers plus puddles big enough for a Gutter to crawl out of.
+func _gutter_sources() -> Array:
+	var sources: Array = get_tree().get_nodes_in_group("drain_spawn")
+	for puddle in get_tree().get_nodes_in_group("puddles"):
+		if puddle.has_method("can_spawn_gutter") and puddle.can_spawn_gutter():
+			sources.append(puddle)
+	return sources
 
 
 ## Gutters crawl out of storm drains, or out of any puddle big enough.

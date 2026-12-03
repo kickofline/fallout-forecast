@@ -60,6 +60,52 @@ const REPATH_INTERVAL := 1.5
 const POS_HISTORY_LIMIT := 24
 
 var _repath_timer := 0.0
+
+## Anti-conga steering (host only). Every infected keeps its own lane across
+## the navmesh path instead of filing down the shortest-path centreline.
+## Metres of sideways offset at |lane| = 1.
+const LANE_WIDTH := 1.3
+## Path corners: swing this far outside the inside edge (scaled by sharpness).
+const CORNER_SWING := 0.95
+## Long straight legs get a lane point every LANE_STEP metres.
+const LANE_STEP := 5.0
+## Only the next LANE_HORIZON metres of path are laned; repaths refresh the rest.
+const LANE_HORIZON := 16.0
+## The offset fades over the last metres to the goal so attacks still connect.
+const LANE_TAPER := 4.5
+const SEPARATION_RADIUS := 1.6
+const SEPARATION_GAIN := 0.6
+const SEPARATION_CELL := 2.0
+const STUCK_CHECK := 0.8
+## Still stuck on the raw path (a bank or lip the navmesh walks but the capsule
+## can't climb): hop about a metre.
+const STUCK_HOP_SPEED := 4.6
+## Flank routing: part of a pack detours via a point beside the target.
+const FLANK_OFFSET := 9.0
+const FLANK_MIN_DISTANCE := 16.0
+const FLANK_RELEASE_DISTANCE := 9.0
+const FLANK_TIME := 12.0
+## -1..1 sideways lane; the spawner spreads these evenly across each pack.
+var lane := randf_range(-1.0, 1.0)
+## Per-infected stride and steering response (mean speed is unchanged).
+var stride := randf_range(0.94, 1.06)
+## -1 or 1 routes this infected around the target's flank first; 0 = direct.
+var flank_side := 0
+var _steer_rate := randf_range(6.5, 13.0)
+var _steer := Vector3.ZERO
+var _separation := Vector3.ZERO
+var _separation_tick := randi() % 3
+var _lane_off_left := 0.0
+var _stuck_left := STUCK_CHECK
+var _stuck_from := Vector3.INF
+var _stuck_strikes := 0
+var _hop := false
+var _flank_point := Vector3.INF
+var _flank_anchor := Vector3.ZERO
+var _flank_left := 0.0
+## Physics-frame bucket grid shared by every infected for separation.
+static var _grid: Dictionary = {}
+static var _grid_frame := -1
 ## Host-recorded recent positions for hitscan lag compensation.
 var _pos_history: Array[Dictionary] = []
 ## Client-side interpolation target from _sync_enemies.
@@ -192,22 +238,28 @@ func _physics_process(delta: float) -> void:
 				else:
 					_attack_timer = randf_range(0.2, 0.4)
 			move = in_range_move(to_target, buff)
+			_stuck_from = Vector3.INF
 		else:
+			var goal := _chase_goal(is_lure, delta)
 			# Re-path when the target has moved, or every REPATH_INTERVAL in case
 			# this enemy was pushed off its path. Not every frame.
 			_repath_timer -= delta
-			if _repath_timer <= 0.0 or (_repath_timer < REPATH_INTERVAL - 0.3 and _last_target_position.distance_to(target.global_position) > 1.25):
+			if _repath_timer <= 0.0 or (_repath_timer < REPATH_INTERVAL - 0.3 and _last_target_position.distance_to(goal) > 1.25):
 				_repath_timer = REPATH_INTERVAL
-				_last_target_position = target.global_position
+				_last_target_position = goal
 				_repath(_last_target_position)
-			move = chase_direction(target.global_position) * data.move_speed * buff
+			move = _steer_toward(chase_direction(goal), delta) * data.move_speed * buff * stride
+			_check_stuck(delta, buff)
 		_face(to_target)
 
 	move += _push
 	_push = _push.move_toward(Vector3.ZERO, 25.0 * delta)
 	velocity.x = move.x
 	velocity.z = move.z
-	if is_on_floor():
+	if _hop and is_on_floor():
+		velocity.y = STUCK_HOP_SPEED
+		_hop = false
+	elif is_on_floor():
 		velocity.y = 0.0
 	else:
 		velocity.y -= _gravity * delta
@@ -699,6 +751,227 @@ func _repath(destination: Vector3) -> void:
 	agent.get_next_path_position()  # forces the path query
 	_path = agent.get_current_navigation_path()
 	_path_index = 0
+	if miniboss_wave == 0 and _lane_off_left <= 0.0 and _path.size() >= 2:
+		_path = _laned_path(_path)
+
+
+## The shortest path hugs every corner and puts a whole pack on one line.
+## Shift the next stretch of it sideways into this infected's lane, swing wide
+## of corners, and clamp each shifted point back onto the navmesh (same floor,
+## not through a wall). Runs once per repath, not per frame.
+func _laned_path(path: PackedVector3Array) -> PackedVector3Array:
+	var raw := _simplified(path)
+	# Densify long legs so open streets get lanes too, not just corners.
+	var dense := PackedVector3Array([raw[0]])
+	var travelled := 0.0
+	var cut := raw.size()
+	for i in range(1, raw.size()):
+		var leg := _flat_of(raw[i] - raw[i - 1]).length()
+		var pieces := clampi(floori(leg / LANE_STEP), 1, 6)
+		for k in range(1, pieces):
+			dense.append(raw[i - 1].lerp(raw[i], float(k) / pieces))
+		dense.append(raw[i])
+		travelled += leg
+		if travelled > LANE_HORIZON and i < raw.size() - 1:
+			cut = i + 1
+			break
+	# Distance left to the goal at each point, for the taper.
+	var total := 0.0
+	for i in range(1, raw.size()):
+		total += _flat_of(raw[i] - raw[i - 1]).length()
+	var laned := dense.size()
+	for i in range(cut, raw.size()):
+		dense.append(raw[i])
+	var map := get_world_3d().navigation_map
+	var space := get_world_3d().direct_space_state
+	var shift := lane * LANE_WIDTH
+	var base := dense.duplicate()
+	var walked := 0.0
+	for i in range(1, mini(laned, dense.size() - 1)):
+		walked += _flat_of(base[i] - base[i - 1]).length()
+		var left := total - walked
+		var fade := clampf(left / LANE_TAPER, 0.0, 1.0)
+		if fade <= 0.0:
+			continue
+		var incoming := _flat_of(base[i] - base[i - 1]).normalized()
+		var outgoing := _flat_of(base[i + 1] - base[i]).normalized()
+		var heading := (incoming + outgoing)
+		if heading.length_squared() < 0.01:
+			heading = outgoing
+		var offset := heading.normalized().cross(Vector3.UP) * shift
+		# A real corner: everyone swings outside the inside edge, so the lanes
+		# fan around it instead of half the pack clamping onto the vertex.
+		var bend := incoming - outgoing
+		if bend.length_squared() > 0.01:
+			offset += bend.normalized() * CORNER_SWING * clampf(bend.length() / 1.2, 0.0, 1.0)
+		offset *= fade
+		if offset.length_squared() < 0.01:
+			continue
+		var want := dense[i] + offset
+		var snapped := NavigationServer3D.map_get_closest_point(map, want)
+		if absf(snapped.y - dense[i].y) > 0.6:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(dense[i] + Vector3.UP * 0.5, snapped + Vector3.UP * 0.5, 1)
+		if not space.intersect_ray(ray).is_empty():
+			continue
+		dense[i] = snapped
+	return dense
+
+
+## Navmesh paths carry a point at every polygon edge they cross. Drop the
+## ones that sit on the line between their neighbours, leaving real corners.
+static func _simplified(path: PackedVector3Array) -> PackedVector3Array:
+	if path.size() <= 2:
+		return path
+	var kept := PackedVector3Array([path[0]])
+	for i in range(1, path.size() - 1):
+		var a := kept[kept.size() - 1]
+		var b := path[i]
+		var c := path[i + 1]
+		var line := _flat_of(c - a)
+		var span := line.length()
+		if span < 0.001:
+			continue
+		var t := clampf(_flat_of(b - a).dot(line) / (span * span), 0.0, 1.0)
+		var off := _flat_of(b - a) - line * t
+		if off.length() > 0.12 or absf(b.y - lerpf(a.y, c.y, t)) > 0.25:
+			kept.append(b)
+	kept.append(path[path.size() - 1])
+	return kept
+
+
+## Host: where the chase currently heads. Flankers detour via a point beside
+## the target until they're close, it moves away, or the detour times out.
+func _chase_goal(is_lure: bool, delta: float) -> Vector3:
+	var goal := target.global_position
+	if flank_side == 0 or is_lure:
+		return goal
+	if _flank_point == Vector3.INF:
+		if _flat_distance(goal) < FLANK_MIN_DISTANCE:
+			flank_side = 0
+			return goal
+		var toward := _flat_of(goal - global_position).normalized()
+		var beside := toward.cross(Vector3.UP) * float(flank_side)
+		var map := get_world_3d().navigation_map
+		for reach in [FLANK_OFFSET, FLANK_OFFSET * 0.6]:
+			var want: Vector3 = goal + beside * reach - toward * 2.0
+			var snapped := NavigationServer3D.map_get_closest_point(map, want)
+			if _flat_of(snapped - want).length() < 2.5 and absf(snapped.y - goal.y) < 1.5:
+				_flank_point = snapped
+				break
+		if _flank_point == Vector3.INF:
+			flank_side = 0
+			return goal
+		_flank_anchor = goal
+		_flank_left = FLANK_TIME
+		_repath_timer = 0.0
+	_flank_left -= delta
+	if _flank_left <= 0.0 or _flat_distance(_flank_point) < 2.5 or _flat_distance(goal) < FLANK_RELEASE_DISTANCE \
+			or _flat_of(goal - _flank_anchor).length() > 8.0:
+		flank_side = 0
+		_flank_point = Vector3.INF
+		_repath_timer = 0.0
+		return goal
+	return _flank_point
+
+
+## Host: smooth the chase heading at this infected's own turn response and
+## add a little push away from close neighbours.
+func _steer_toward(desired: Vector3, delta: float) -> Vector3:
+	if desired.length_squared() < 0.0001:
+		_steer = Vector3.ZERO
+		return Vector3.ZERO
+	if _steer.length_squared() < 0.01:
+		_steer = desired
+	else:
+		_steer = _steer.lerp(desired, 1.0 - exp(-_steer_rate * delta))
+		if _steer.length_squared() > 0.0001:
+			_steer = _steer.normalized()
+	if miniboss_wave > 0:
+		return _steer
+	_separation_tick -= 1
+	if _separation_tick <= 0:
+		_separation_tick = 3
+		_separation = _separation_push(_steer)
+	var move := _steer + _separation * SEPARATION_GAIN
+	return move.normalized() if move.length_squared() > 1.0 else move
+
+
+## Sideways push away from other infected within SEPARATION_RADIUS, from a
+## per-frame bucket grid (no all-pairs scan). Mostly lateral, so neighbours
+## step out of line instead of queueing behind one another.
+func _separation_push(forward: Vector3) -> Vector3:
+	# Rebuilt every few frames: infected move well under a cell meanwhile.
+	var frame := Engine.get_physics_frames()
+	if frame - _grid_frame >= 3 or frame < _grid_frame:
+		_grid_frame = frame
+		_grid.clear()
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var other := node as Node3D
+			var key := Vector2i(floori(other.global_position.x / SEPARATION_CELL), floori(other.global_position.z / SEPARATION_CELL))
+			var bucket: Array = _grid.get(key, [])
+			if bucket.is_empty():
+				_grid[key] = bucket
+			bucket.append(other)
+	var push := Vector3.ZERO
+	var across := forward.cross(Vector3.UP)
+	# Only the one to four cells the separation radius actually overlaps.
+	var x0 := floori((global_position.x - SEPARATION_RADIUS) / SEPARATION_CELL)
+	var x1 := floori((global_position.x + SEPARATION_RADIUS) / SEPARATION_CELL)
+	var z0 := floori((global_position.z - SEPARATION_RADIUS) / SEPARATION_CELL)
+	var z1 := floori((global_position.z + SEPARATION_RADIUS) / SEPARATION_CELL)
+	for cx in range(x0, x1 + 1):
+		for cz in range(z0, z1 + 1):
+			for node in _grid.get(Vector2i(cx, cz), []):
+				if node == self or not is_instance_valid(node):
+					continue
+				var other := node as Node3D
+				var away := _flat_of(global_position - other.global_position)
+				var gap := away.length()
+				if gap >= SEPARATION_RADIUS or absf(other.global_position.y - global_position.y) > 1.2:
+					continue
+				var weight := 1.0 - gap / SEPARATION_RADIUS
+				var along := away.dot(forward)
+				var side := away.dot(across)
+				# Dead in line: break the tie toward this infected's own lane.
+				if absf(side) < 0.15:
+					side = 0.15 * (1.0 if lane >= 0.0 else -1.0)
+				push += across * signf(side) * weight
+				if along < 0.0:
+					push += forward * along / maxf(gap, 0.1) * weight * 0.2
+	return push.limit_length(1.0)
+
+
+## Host: an infected that has barely moved while chasing drops its lane for a
+## few seconds and re-paths on the raw shortest path. Stuck again after that,
+## it hops.
+func _check_stuck(delta: float, buff: float) -> void:
+	_lane_off_left = maxf(0.0, _lane_off_left - delta)
+	if _stuck_from == Vector3.INF:
+		_stuck_from = global_position
+		_stuck_left = STUCK_CHECK
+		return
+	_stuck_left -= delta
+	if _stuck_left > 0.0:
+		return
+	var moved := _flat_of(global_position - _stuck_from).length()
+	_stuck_from = global_position
+	_stuck_left = STUCK_CHECK
+	if moved >= data.move_speed * buff * STUCK_CHECK * 0.3:
+		_stuck_strikes = 0
+		return
+	_stuck_strikes += 1
+	if _lane_off_left <= 0.0:
+		_lane_off_left = 3.0
+		_repath_timer = 0.0
+	elif _stuck_strikes >= 3 and is_instance_valid(target) and _flat_distance(target.global_position) > 6.0:
+		# Crowded at the squad is not stuck; only hop out of terrain far away.
+		_stuck_strikes = 0
+		_hop = true
+
+
+static func _flat_of(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
 
 
 func _path_direction(fallback: Vector3) -> Vector3:
