@@ -86,6 +86,8 @@ var _rain_gain := 0.0
 var _shelter_mix := 0.0
 var _tell_left := 0.0
 var _tell_mix := 0.0
+## Rain and wind dip under each thunder strike (seconds of duck left).
+var _thunder_duck := 0.0
 var _last_phase := Vector2i(-1, -1)
 var _web := OS.has_feature("web")
 var _headless := DisplayServer.get_name() == "headless"
@@ -261,6 +263,7 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("local_player")
 	var paused := get_tree().paused
 	_tell_left = maxf(0.0, _tell_left - real)
+	_thunder_duck = maxf(0.0, _thunder_duck - real)
 	var tell_active := _tell_left > 0.0 and not paused
 	_tell_mix = lerpf(_tell_mix, 1.0 if tell_active else 0.0, 1.0 - exp(-(24.0 if tell_active else 7.0) * real))
 	var gains := [0.72, 0.18, 0.0, 0.0]
@@ -293,14 +296,19 @@ func _process(delta: float) -> void:
 	if not _web:
 		_rain_filter.cutoff_hz = lerpf(16000.0, 1500.0, _shelter_mix)
 	if _rain:
-		var rvol := _rain_gain * lerpf(0.4, 0.22 if _web else 0.32, _shelter_mix) * RAIN_GAIN * lerpf(1.0, 0.68, _tell_mix)
+		var rvol := _rain_gain * lerpf(0.4, 0.22 if _web else 0.32, _shelter_mix) * RAIN_GAIN * lerpf(1.0, 0.68, _tell_mix) * _thunder_duck_gain()
 		_rain.volume_linear = rvol
 		if _web:
 			var pause_rain := rvol < 0.005
 			if _rain.stream_paused != pause_rain:
 				_rain.stream_paused = pause_rain
 	if _wind:
-		_wind.volume_linear = smoothstep(0.23, 1.0, _rain_gain) * lerpf(0.27, 0.09, _shelter_mix) * lerpf(1.0, 0.68, _tell_mix)
+		_wind.volume_linear = smoothstep(0.23, 1.0, _rain_gain) * lerpf(0.27, 0.09, _shelter_mix) * lerpf(1.0, 0.68, _tell_mix) * _thunder_duck_gain()
+
+
+## About -6 dB on rain and wind for the first two seconds of a strike, easing back.
+func _thunder_duck_gain() -> float:
+	return lerpf(1.0, 0.5, clampf(_thunder_duck / 1.2, 0.0, 1.0))
 
 
 func _is_calm_phase() -> bool:
@@ -442,6 +450,7 @@ func play_thunder(volume_db := -1.0, pitch := 1.0) -> void:
 		stream = _get_sfx("thunder")
 	if _play_stream(stream, cue_gain("thunder", volume_db), pitch, &"Ambience", WebPriority.FOREGROUND):
 		Juice.duck_music(-7.0, 1.4)
+		_thunder_duck = 2.2
 		Perf.mark("thunder playback")
 
 

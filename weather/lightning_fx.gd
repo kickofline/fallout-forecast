@@ -114,7 +114,7 @@ func _on_ambient_lightning_struck(position: Vector3, strike_seed: int) -> void:
 	rng.seed = strike_seed
 	_spawn_bolt(position, rng)
 	_spawn_impact(position, false)
-	_schedule_thunder(position, rng, -3.0)
+	_schedule_thunder(position, rng, -1.0)
 
 
 func _notify_weather_flash(position: Vector3, strength: float) -> void:
@@ -135,7 +135,8 @@ func _schedule_thunder(position: Vector3, rng: RandomNumberGenerator, volume_off
 	var distance := listener.distance_to(position)
 	# Sound travels ~343 m/s: close strikes crack right away, far ones lag a touch.
 	var delay := clampf(0.05 + distance / 343.0, 0.05, 0.35)
-	var level := thunder_volume_db + volume_offset_db - clampf(distance / 18.0, 0.0, 7.0)
+	# Thunder carries across the whole district: distance softens it a little, never buries it.
+	var level := thunder_volume_db + volume_offset_db - clampf(distance / 25.0, 0.0, 4.0)
 	var pitch := rng.randf_range(0.93, 1.06)
 	# Bound to the Sound autoload so the cue survives this node being freed.
 	get_tree().create_timer(delay, false).timeout.connect(Sound.play_thunder.bind(level, pitch))
