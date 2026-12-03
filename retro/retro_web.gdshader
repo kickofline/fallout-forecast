@@ -5,7 +5,7 @@ shader_type canvas_item;
 // bar and static snow on lightning/downed, and a camcorder flash lift.
 
 uniform float lines = 240.0;
-uniform float scanline_strength = 0.24;
+uniform float scanline_strength = 0.28;
 uniform float vignette_strength = 0.42;
 uniform float glitch = 0.0;
 uniform float storm = 0.0;
@@ -24,10 +24,12 @@ void fragment() {
 	float frame = floor(t * 29.97);
 	float fx = 1.0 - interface_only * 0.55;
 
-	// Beam-profile scanlines: dark gaps between 240 soft lines.
+	// Beam-profile scanlines: one soft dark gap per pair of the 240 lines, so
+	// the pattern reads as chunky CRT rows instead of fine hatching on
+	// high-DPI browser canvases.
 	float vy = uv.y * lines;
 	float row = floor(vy);
-	float d = (fract(vy) - 0.5) / 0.4;
+	float d = (fract(vy * 0.5) - 0.5) / 0.3;
 	float scan = (1.0 - exp(-d * d)) * scanline_strength * fx;
 	vec2 v = uv * 2.0 - 1.0;
 	float r2 = dot(v * vec2(0.92, 1.0), v * vec2(0.92, 1.0));
