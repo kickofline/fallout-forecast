@@ -546,3 +546,17 @@ A visual-only pass that keeps the PS1 vertex snap, nearest-filtered low-res text
 - **Props** (`props/district_dressing.gd` and the per-district builders): visual-only Halloween 1987 set dressing in every district, including power lines, jack-o'-lanterns, barricades, lit windows, forecast CRTs and district landmarks. It adds no collision and no navigation changes.
 
 Measured on the Radeon 780M iGPU at 960 × 720 with retro on and a 26-infected Downpour, p95 frame times were 11.2 ms on Pinecrest, 8.8 ms on Harbor and 7.6 ms on Maple Hollow.
+
+### Interface, borders and spawns - December 3, 2026
+
+- **Helmet visor HUD and menus.** The in-game HUD is drawn as a 1987 hazmat helmet visor. Visor text glows with a phosphor bloom, a slight colour fringe and a faint flicker, and a scanline and grain pass covers all UI. Each storm phase and acid rain has its own glyph. The gun picker, mutation cards, inventory, vending, pause, tape choice and results screens are visor or instrument panels that use gauges, LEDs and key caps instead of prose. The title is a 3D civil-defence ready-room, the Cloud Play lobby is a 3D decon bay with each squadmate's suit, map select is a forecast board, and feats are a patch wall.
+- **4:3 everywhere.** The game, HUD and menus always render at 4:3 with black bars. On wide phones the web shell draws the touch controls on the bars: the move stick on the left, and the hotbar, look pad and actions on the right. Narrower screens use the in-game overlay inside the 4:3 frame.
+- **Crouch** is fully animated and replicated to other players (`Net.PROTOCOL` 21).
+- **Tarp removed.** The Tarp utility, its pickup, ping and HUD indicator, and its RPCs are gone. Shelter now comes from roofs, canopies, shelter areas, Shield Domes and Umbrella Stands.
+- **ADS sleeves.** First-person sleeves always run off the bottom of the screen, so aiming never shows the ends of the arms.
+- **Natural district borders.** The invisible walls are replaced by visible barriers that hold the collision, with dressed edge strips and fogged backdrops beyond:
+  - **Pinecrest:** a National Guard quarantine fence, container checkpoints across Main Street, and a Town Hall on the square, with the town, woods and hills behind.
+  - **Harbor:** quarantine fences and gates, a container wall, a sealed tide lock, a moored cargo ship along the south wharf and a breakwater.
+  - **Maple Hollow:** a dense treeline, ranger roadblocks, creek culverts, and game trails at the enemy spawns.
+  - Enemy spawns read as breaches, trails or manholes.
+- **Spawn variety.** Groups of 4 or more spawn from 2–3 directions at fair points (hidden, at least 12 m from every player, not behind them). Each infected keeps its own lane, swings wide at corners and spreads from its neighbours, and some flank. Single-file conga lines dropped from about 30% to about 1%, and host frame time at 60 alive fell from about 12 ms to 4.5 ms.
