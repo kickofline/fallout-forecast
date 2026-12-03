@@ -4,9 +4,10 @@ extends Control
 const STICK_RADIUS := 36.0
 const LOOK_DEADZONE := 6.0
 const MAX_LOOK_STEP := 80.0
-const HELD_ACTIONS := [&"fire", &"reload", &"interact", &"jump"]
+const HELD_ACTIONS := [&"fire", &"reload", &"interact", &"jump", &"crouch"]
 const ACTION_CAPTIONS := {
 	&"fire": "FIRE", &"reload": "RELOAD", &"interact": "USE", &"jump": "JUMP",
+	&"crouch": "CROUCH",
 	&"loadout": "LOADOUT", &"pause": "PAUSE", &"ready_up": "READY",
 }
 
@@ -69,6 +70,7 @@ func _layout() -> void:
 		&"reload": Rect2(right - 83, bottom - 110, 74, 44),
 		&"interact": Rect2(right - 155, bottom - 175, 64, 58),
 		&"jump": Rect2(right - 155, bottom - 110, 64, 44),
+		&"crouch": Rect2(right - 227, bottom - 110, 64, 44),
 	}
 	queue_redraw()
 

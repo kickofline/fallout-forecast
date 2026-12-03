@@ -880,11 +880,11 @@ class FullTierClient:
         self.send_rpc(f"Main/Players/P_{self.peer_id}", "_report_exposure", [sheltered, in_puddle])
 
     def send_transform(self, pos: tuple[float, float, float], yaw: float, pitch: float,
-                       vel: tuple[float, float, float]) -> None:
+                       vel: tuple[float, float, float], crouch: bool = False) -> None:
         self.send_rpc(
             f"Main/Players/P_{self.peer_id}",
             "_push_transform",
-            [v_vec3(*pos), float(yaw), float(pitch), v_vec3(*vel)],
+            [v_vec3(*pos), float(yaw), float(pitch), v_vec3(*vel), crouch],
             ch=0,
             mode=TRANSFER_UNRELIABLE_ORDERED,
         )
@@ -1062,6 +1062,8 @@ def run_conformance(args: argparse.Namespace) -> int:
         next_step = walk_start
         step = 0
         sent_transforms = 0
+        own_player = f"Main/Players/P_{client.peer_id}"
+        crouch_echoes: list[bool] = []
         while time.monotonic() - walk_start < args.walk_seconds:
             now = time.monotonic()
             if now >= next_step:
@@ -1070,15 +1072,21 @@ def run_conformance(args: argparse.Namespace) -> int:
                 pos = (math.cos(angle) * 3.0, 0.2, math.sin(angle) * 3.0)
                 vel = (-math.sin(angle) * 2.0, 0.0, math.cos(angle) * 2.0)
                 yaw = angle
-                client.send_transform(pos, yaw, 0.0, vel)
+                client.send_transform(pos, yaw, 0.0, vel, crouch=5 <= step < 15)
                 sent_transforms += 1
                 step += 1
             try:
-                client.poll_one(timeout=0.02)
+                message = client.poll_one(timeout=0.02)
             except EOFError:
                 break
+            if message and message.get("node") == own_player and message.get("method") == "_relay_transform":
+                transform = message["args"]
+                if len(transform) == 5 and isinstance(transform[4], bool):
+                    if not crouch_echoes or crouch_echoes[-1] != transform[4]:
+                        crouch_echoes.append(transform[4])
 
         record("sent_player_transforms", sent_transforms >= 20, f"sent={sent_transforms}")
+        record("decoded_crouch_transitions", crouch_echoes == [False, True, False], f"crouch={crouch_echoes}")
         record("decoded_weather_phases", len(client.weather_phases) >= 1, f"phases={client.weather_phases}")
         own_vitals_key = f"Main/Players/P_{client.peer_id}._apply_vitals"
         record(

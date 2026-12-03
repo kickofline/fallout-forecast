@@ -42,13 +42,13 @@ is listed in [rpc-catalog.md](rpc-catalog.md) (machine-readable:
 `name` is ignored on Full. Reply:
 
 ```json
-{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":20,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
+{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":21,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
 ```
 
 - `you` is your peer id (random, 2 … 2^31-1). Your player node in a run is
   `Main/Players/P_<you>`.
 - `game_protocol` MUST equal the protocol your RPC implementation targets
-  (`open-protocol-schema.json` → `game_protocol`, currently 20). If it differs,
+  (`open-protocol-schema.json` → `game_protocol`, currently 21). If it differs,
   your RPC table is stale: stop, or regenerate your bindings.
 - From now on the server may already send you `Net._rtt_ping` (1 Hz) and some
   broadcasts; answer `_rtt_ping` (§ [client-responsibilities §4](client-responsibilities.md#4-rtt-keepalive)).
@@ -77,7 +77,7 @@ Outcomes:
 - **Accepted:** you are added to the roster and every roster peer (you included)
   receives `Net._push_roster(...)` (§4). If a run is in progress the server then
   sends you `Net._start_run(map_id)` immediately (late join, §5).
-- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v20, YOU HAVE v19)"`
+- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v21, YOU HAVE v20)"`
   (protocol mismatch) or `"SERVER FULL"` (4 players already), then the server
   closes the connection about 0.5 s later. Show `reason` to the user.
 
@@ -182,7 +182,7 @@ stateDiagram-v2
 One RPC per JSON text message:
 
 ```json
-{"t":"rpc","node":"Main/Players/P_5","method":"_push_transform","args":[{"_t":"v3","v":[3.0,0.2,0.0]},1.5,-0.25,{"_t":"v3","v":[0.0,0.0,-5.0]}],"ch":0,"rel":false}
+{"t":"rpc","node":"Main/Players/P_5","method":"_push_transform","args":[{"_t":"v3","v":[3.0,0.2,0.0]},1.5,-0.25,{"_t":"v3","v":[0.0,0.0,-2.5]},true],"ch":0,"rel":false}
 ```
 
 | Field | Type | C → S | Meaning |
@@ -352,19 +352,19 @@ decoder that ignores bits 16–17 misreads the element-type word as the count.
 
 Payloads as sent on WebSocket. On raw TCP prepend the 4-byte length shown.
 
-**1. `Net._hello('{"name":"3DS","color":1,"skin":0,"colors":[]}', 20)`** — 80 bytes, TCP prefix `50 00 00 00`:
+**1. `Net._hello('{"name":"3DS","color":1,"skin":0,"colors":[]}', 21)`** — 80 bytes, TCP prefix `50 00 00 00`:
 
 ```text
 03 02 00 03 00 4e 65 74 06 5f 68 65 6c 6c 6f 02
 04 00 00 00 2d 00 00 00 7b 22 6e 61 6d 65 22 3a
 22 33 44 53 22 2c 22 63 6f 6c 6f 72 22 3a 31 2c
 22 73 6b 69 6e 22 3a 30 2c 22 63 6f 6c 6f 72 73
-22 3a 5b 5d 7d 00 00 00 02 00 00 00 14 00 00 00
+22 3a 5b 5d 7d 00 00 00 02 00 00 00 15 00 00 00
 ```
 
 `03` tag · `02` reliable · `00` channel · `03 00` + `Net` · `06` + `_hello` ·
 `02` argc · `04 00 00 00` STRING, `2d 00 00 00` 45 bytes, the JSON text, `00 00 00`
-pad · `02 00 00 00` INT (i32) `14 00 00 00` = 20.
+pad · `02 00 00 00` INT (i32) `15 00 00 00` = 21.
 
 **2. `Net._request_ready(true)`** — 32 bytes, prefix `20 00 00 00`:
 
@@ -380,19 +380,19 @@ pad · `02 00 00 00` INT (i32) `14 00 00 00` = 20.
 6d 5f 72 75 6e 5f 72 65 61 64 79 00
 ```
 
-**4. `Main/Players/P_5._push_transform(Vector3(3, 0.2, 0), 1.5, -0.25, Vector3(0, 0, -5))`** — 86 bytes, prefix `56 00 00 00`:
+**4. `Main/Players/P_5._push_transform(Vector3(3, 0.2, 0), 1.5, -0.25, Vector3(0, 0, -2.5), true)`** — 94 bytes, prefix `5e 00 00 00`:
 
 ```text
 03 01 00 10 00 4d 61 69 6e 2f 50 6c 61 79 65 72
 73 2f 50 5f 35 0f 5f 70 75 73 68 5f 74 72 61 6e
-73 66 6f 72 6d 04 09 00 00 00 00 00 40 40 cd cc
+73 66 6f 72 6d 05 09 00 00 00 00 00 40 40 cd cc
 4c 3e 00 00 00 00 03 00 00 00 00 00 c0 3f 03 00
 00 00 00 00 80 be 09 00 00 00 00 00 00 00 00 00
-00 00 00 00 a0 c0
+00 00 00 00 20 c0 01 00 00 00 01 00 00 00
 ```
 
 `01` = unreliable-ordered · VECTOR3 `09 00 00 00` + 3 × f32 (vector components are
-always f32, so 0.2 is `cd cc 4c 3e`) · FLOAT `03 00 00 00` 1.5 · FLOAT -0.25 · VECTOR3.
+always f32, so 0.2 is `cd cc 4c 3e`) · FLOAT `03 00 00 00` 1.5 · FLOAT -0.25 · VECTOR3 · BOOL `01 00 00 00 01 00 00 00` true.
 
 **5. `Main/Enemies._sync_enemies(PackedInt32Array([1]), PackedVector3Array([(10, 0.5, -4)]), PackedFloat32Array([1.5]))`** — 76 bytes, prefix `4c 00 00 00`:
 
@@ -494,7 +494,7 @@ Guard against double-applying your own:
 | `Net._chat_rpc` | It is the authoritative chat line; display it (do not also display locally). |
 | `GameManager._sync_pause` | Authoritative pause state. |
 | `Main/Pings._show_ping` | Authoritative ping (draw it once). |
-| `Main/Players/P_<id>._relay_transform` | **Ignore for your own id** (you own your transform). |
+| `Main/Players/P_<id>._relay_transform(pos, yaw, pitch, vel, crouch)` | The fifth argument is a bool for a remote player's crouch pose, including in late-join sync. **Ignore for your own id** (you own your transform). |
 | `Main/Players/P_<id>._apply_tarp` | Authoritative tarp state (also for you). |
 | `.../WeaponHolder._shot_fx` | If it is yours and `predicted` is true, skip re-playing muzzle/recoil/sound; still draw `traces`. |
 | `.../WeaponHolder._throw_fx` | The echo for a Full throw carries `predicted:true`. Skip presentation already played locally, or play it on receipt if you deferred it. |

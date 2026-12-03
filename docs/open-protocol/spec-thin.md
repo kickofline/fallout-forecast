@@ -48,7 +48,7 @@ values in `welcome`:
 `welcome` example (the server writes `radius` as a float):
 
 ```json
-{"t":"welcome","v":1,"game_protocol":20,"you":2,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}],"tier":"thin","enc":"json","rate":10,"radius":0.0,"max_enemies":-1}
+{"t":"welcome","v":1,"game_protocol":21,"you":2,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}],"tier":"thin","enc":"json","rate":10,"radius":0.0,"max_enemies":-1}
 ```
 
 Immediately after `welcome` the server sends `status` `lobby` and one `lobby`.
@@ -157,7 +157,7 @@ show everyone ready. Use `status loading` as the transition.
 | 1 | Fire | Automatic weapons fire while held; others fire on the press edge. With a pouch selected, the press throws it. While Turned, the press is a melee swing. |
 | 2 | Aim (ADS) | Held. Slows you to 70 % walk speed; tighter spread. |
 | 4 | Jump | Press edge (buffered 0.12 s, coyote 0.12 s). |
-| 8 | Crouch | Held (stays crouched under low ceilings). |
+| 8 | Crouch | Held while `ok`. The player stays crouched under low ceilings after release. |
 | 16 | Sprint | Held; only while moving forward (`mv.y < -0.1`), not aiming/crouching. Sprinting blocks firing. |
 | 32 | Reload | Press edge. |
 | 64 | Interact | Held: hold-to-use (decon shower 1 s, revive 3 s, pickups/vending per `interact_progress`). |
@@ -272,8 +272,9 @@ Vectors are `[x,y,z]` metres rounded to 0.01. Angles are radians rounded to
 
 `{id, name, pos, yaw, pitch, state, item, crouch, suit_color, skin}`:
 `item` is the held catalog id (a pouch id while a pouch is selected) or `""`;
-`crouch` is a bool for Thin players and `null` for native/Full players (their
-transform does not carry crouch); `suit_color` is CSS `"#rrggbb"`; `skin` is the
+`crouch` is a bool for players of all tiers and is `false` outside `ok`.
+Servers before game protocol 21 sent `null` for native/Full players.
+`suit_color` is CSS `"#rrggbb"`; `skin` is the
 display name (`"STANDARD"`, `"GAS MASK"`, `"FIREFIGHTER"`, `"BIO-TECH"`,
 `"ION RIG"`). Players are not radius-filtered.
 
@@ -353,7 +354,7 @@ uses `65535` = null; enum = u8 index, `255` = unknown.
 | 15 | you.revive, you.interact_progress | f1000, f1000 |
 | 16 | you.prompt, you.pouch | str, str |
 | 17 | you.grenades, you.domes | u16, u16 |
-| 18 | players | u16 count, then each: u32 id, pos, ang yaw, ang pitch, enum State, u8 crouch (0, 1, 2 = null), str name, str item, u32 suit_color, str skin |
+| 18 | players | u16 count, then each: u32 id, pos, ang yaw, ang pitch, enum State, u8 crouch (0 = false, 1 = true, 2 = legacy null), str name, str item, u32 suit_color, str skin |
 | 19 | enemies | u16 count, then each: i32 id, enum EnemyType, pos, ang yaw, f1000 hp, enum Anim |
 | 20 | pickups | u16 count, then each: i64 id, enum PickupKind, pos, str item |
 | 21 | projectiles | u16 count, then each: i64 id, pos, vel, str kind |

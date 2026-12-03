@@ -175,6 +175,7 @@ func _ready() -> void:
 	collider.shape = collider.shape.duplicate()
 	_height = stand_height
 	_apply_height()
+	head.position.y = _height - 0.15
 	if GameManager.bonus_max_health() > 0.0:
 		max_health = 100.0 + GameManager.bonus_max_health()
 		health = max_health
@@ -334,7 +335,9 @@ func _physics_process(delta: float) -> void:
 		_jump_buffer_timer -= delta
 
 	# Crouch: hold to crouch, stay down while something is overhead. Downed = flat.
-	if not loadout_input and action_pressed("crouch"):
+	if state != "ok":
+		is_crouching = false
+	elif not loadout_input and action_pressed("crouch"):
 		is_crouching = true
 	elif is_crouching and _can_stand():
 		is_crouching = false
@@ -344,6 +347,9 @@ func _physics_process(delta: float) -> void:
 	if not is_equal_approx(_height, target_height):
 		_height = move_toward(_height, target_height, crouch_transition_speed * delta)
 		_apply_height()
+	var eye_height := _height - 0.15
+	# Ease the view independently of the capsule, but keep it below low ceilings.
+	head.position.y = minf(lerpf(head.position.y, eye_height, 1.0 - exp(-20.0 * delta)), _height - 0.06)
 
 	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not is_crouching and state != "downed":
 		velocity.y = jump_velocity * GameManager.jump_scale()
@@ -713,6 +719,8 @@ func _set_state(new_state: String) -> void:
 		if Net.thin_server and new_state == "downed":
 			Net.thin_server.record_down(peer_id())
 	state = new_state
+	if state != "ok":
+		is_crouching = false
 	state_changed.emit(state)
 	match state:
 		"downed", "turned": Sound.play_at(state, global_position)
@@ -974,7 +982,6 @@ func _apply_height() -> void:
 	var capsule := collider.shape as CapsuleShape3D
 	capsule.height = maxf(_height, capsule.radius * 2.0)
 	collider.position.y = capsule.height * 0.5
-	head.position.y = _height - 0.15
 
 
 func _can_stand() -> bool:
@@ -1029,7 +1036,7 @@ func _set_exposure(is_sheltered: bool, is_in_puddle: bool) -> void:
 
 
 # ------------------------------------------------------------------ network
-## Owner -> host -> everyone else. ENet clients can only address the host, so
+## Owner -> host -> everyone else. Clients can only address the host, so
 ## the host relays; that is why each value has a _push_ and an _apply_ half.
 ##
 ## These RPCs are "any_peer" rather than "authority" on purpose: the node's
@@ -1057,9 +1064,9 @@ func _net_step(delta: float) -> void:
 		_net_left = 1.0 / NET_RATE
 		if is_multiplayer_authority():
 			if Net.is_host():
-				Net.rpc_to_run(_relay_transform, [global_position, rotation.y, head.rotation.x, velocity])
+				Net.rpc_to_run(_relay_transform, [global_position, rotation.y, head.rotation.x, velocity, is_crouching])
 			else:
-				_push_transform.rpc_id(1, global_position, rotation.y, head.rotation.x, velocity)
+				_push_transform.rpc_id(1, global_position, rotation.y, head.rotation.x, velocity, is_crouching)
 	if not Net.is_host():
 		return
 	_vitals_left -= delta
@@ -1068,24 +1075,29 @@ func _net_step(delta: float) -> void:
 		Net.rpc_to_run(_apply_vitals, [health, suit_integrity, state, bleed_left, tarp_raised, max_health, static_charge, invulnerable])
 
 
+## Send the latest transform when a peer loads, including during a squad pause.
+func sync_transform_to_peer(peer: int) -> void:
+	_relay_transform.rpc_id(peer, global_position, rotation.y, head.rotation.x, velocity, is_crouching)
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3) -> void:
+func _push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool) -> void:
 	if not Net.is_host() or multiplayer.get_remote_sender_id() != get_multiplayer_authority():
 		return
-	_apply_transform(pos, yaw, pitch, vel)
-	Net.rpc_to_run(_relay_transform, [pos, yaw, pitch, vel])
+	_apply_transform(pos, yaw, pitch, vel, crouch)
+	Net.rpc_to_run(_relay_transform, [pos, yaw, pitch, vel, is_crouching])
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _relay_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3) -> void:
+func _relay_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool) -> void:
 	if multiplayer.get_remote_sender_id() != 1:
 		return
-	_apply_transform(pos, yaw, pitch, vel)
+	_apply_transform(pos, yaw, pitch, vel, crouch)
 
 
 ## Remote copies are driven straight from the network; only the owner moves
 ## itself with move_and_slide (its _physics_process returns early otherwise).
-func _apply_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3) -> void:
+func _apply_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool) -> void:
 	if is_multiplayer_authority():
 		return
 	# Remote copies glide toward the latest network state instead of snapping
@@ -1095,6 +1107,7 @@ func _apply_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3) -> v
 	_net_target_pitch = pitch
 	_net_age = 0.0
 	velocity = vel
+	is_crouching = crouch and state == "ok"
 	if not _net_has_target or global_position.distance_to(pos) > 4.0:
 		global_position = pos
 		rotation.y = yaw
@@ -1136,6 +1149,8 @@ func _apply_vitals(hp: float, suit: float, new_state: String, bleed: float, tarp
 	# Assigned, not _set_state(): a remote player's change must not replay the
 	# downed/revive stingers on this machine.
 	state = new_state
+	if state != "ok":
+		is_crouching = false
 
 
 func _set_tarp(value: bool) -> void:

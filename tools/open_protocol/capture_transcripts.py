@@ -389,7 +389,7 @@ class FullBot(threading.Thread):
                 vel = [(self.pos[i] - prev[i]) / 0.05 for i in range(3)]
                 if not self.enemies:
                     self.yaw = math.atan2(-vel[0], -vel[2]) if any(vel) else self.yaw
-                self.rpc(self.me(), "_push_transform", [fc.v_vec3(*self.pos), self.yaw, 0.0, fc.v_vec3(*vel)], rel=False)
+                self.rpc(self.me(), "_push_transform", [fc.v_vec3(*self.pos), self.yaw, 0.0, fc.v_vec3(*vel), False], rel=False)
             item = self.rows[self.slot] if 0 <= self.slot < 5 else []
             if self.enemies and item and now >= next_shot:
                 eye = [self.pos[0], self.pos[1] + 1.65, self.pos[2]]

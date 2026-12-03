@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "open_protocol_version": 1,
-  "game_protocol": 20,
+  "game_protocol": 21,
   "generated_by": "tools/open_protocol/gen_schema.gd",
   "node_count": 13,
   "rpc_count": 102,
@@ -1994,6 +1994,12 @@
           "type": "Vector3",
           "type_id": 9,
           "optional": false
+        },
+        {
+          "name": "crouch",
+          "type": "bool",
+          "type_id": 1,
+          "optional": false
         }
       ]
     },
@@ -2101,6 +2107,12 @@
           "name": "vel",
           "type": "Vector3",
           "type_id": 9,
+          "optional": false
+        },
+        {
+          "name": "crouch",
+          "type": "bool",
+          "type_id": 1,
           "optional": false
         }
       ]

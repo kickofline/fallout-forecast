@@ -298,8 +298,10 @@ func _process(delta: float) -> void:
 	var crouching := player != null and bool(player.get("is_crouching")) and state == "ok"
 	var smoothing := 1.0 - exp(-11.0 * delta)
 	_speed_smooth = lerpf(_speed_smooth, planar_speed, smoothing)
-	_sprint_blend = lerpf(_sprint_blend, smoothstep(5.8, 7.5, _speed_smooth), smoothing)
-	_crouch_blend = lerpf(_crouch_blend, float(crouching), smoothing)
+	var sprint := smoothstep(5.8, 7.5, _speed_smooth) if state == "ok" and not crouching else 0.0
+	_sprint_blend = lerpf(_sprint_blend, sprint, smoothing)
+	_crouch_blend = move_toward(_crouch_blend, float(crouching), delta * 5.0)
+	var crouch := smoothstep(0.0, 1.0, _crouch_blend)
 	_down_blend = move_toward(_down_blend, float(state == "downed"), delta * 3.0)
 	_clock += delta * 2.6
 	_stride_phase += delta * (2.0 + _speed_smooth * 1.60)
@@ -311,25 +313,26 @@ func _process(delta: float) -> void:
 	var head_node := player.get_node_or_null("Head") as Node3D if player else null
 	var pitch := head_node.rotation.x if head_node else 0.0
 	var aim := pitch * (1.0 - _sprint_blend * .67)
-	_hips.position = Vector3(sway * .018, .90 + bob - _crouch_blend * .37 - _down_blend * .71, _crouch_blend * .12)
+	_hips.position = Vector3(sway * .018, .90 + bob, 0.0)
 	_hips.rotation = Vector3(0.0, sway * .055, sway * .042 + strafe * -.10)
-	_torso.rotation = Vector3(aim * .26 - .08 - .25 * _sprint_blend - .42 * _crouch_blend + breath,
+	_torso.rotation = Vector3(aim * .26 - .08 - .25 * _sprint_blend - .38 * crouch + breath,
 		-sway * .11 - .08, .016 - sway * .067)
-	_head.rotation = Vector3(aim * .71 + .11 * _sprint_blend + .29 * _crouch_blend - breath, sway * .052 + .08, sway * .058)
-	var crouch := _crouch_blend * (1.0 - .28 * stride)
+	_head.rotation = Vector3(aim * .71 + .11 * _sprint_blend + .33 * crouch - breath, sway * .052 + .08, sway * .058)
 	for i in 2:
 		var side := float(i * 2 - 1)
 		var phase := _stride_phase + float(i) * PI
 		var step := sin(phase) * stride
-		var shin := -maxf(0, -sin(phase - .16)) * .95 * stride - crouch * 1.27 - .05
-		_legs[i].rotation = Vector3(step * .64 * backstep + crouch * .86, strafe * -.19, side * .035 + strafe * -.12)
+		var shin := -maxf(0, -sin(phase - .16)) * .95 * stride - .05
+		_legs[i].rotation = Vector3(step * .64 * backstep, strafe * -.19, side * .035 + strafe * -.12)
 		_shins[i].rotation.x = shin
-		_boots[i].rotation.x = -(shin + _legs[i].rotation.x) * .60
+		_boots[i].rotation = Vector3(-(shin + _legs[i].rotation.x) * .60, 0.0, 0.0)
 		_arms[i].rotation = Vector3(lerpf(1.23, .54 + step * .39, _sprint_blend) + aim * .52 + .26 * crouch,
 			-side * .21 - .09, -side * lerpf(.28, .20, _sprint_blend))
 		_forearms[i].rotation.x = lerpf(.42 + side * -.16, 1.12, _sprint_blend)
 	_pack.rotation.x = (absf(sin(_stride_phase - .53)) - .45) * stride * .11 + breath * .7
 	_tag.rotation = Vector3(-.11 - .37 * _sprint_blend + sway * .22, sway * .2, sin(_stride_phase - .3) * stride * .28)
+	if crouch > 0.0:
+		_pose_crouch(crouch, local_velocity)
 	if player == null:
 		_arms[0].rotation = Vector3(.22 + breath, .12, .20)
 		_arms[1].rotation = Vector3(.06 - breath, -.08, -.21)
@@ -343,8 +346,47 @@ func _process(delta: float) -> void:
 	# Sample the glove afterwards so rebuilding a suit cannot detach the weapon.
 	weapon_mount.global_position = _forearms[1].to_global(Vector3(0, -.29, 0))
 	var port_arms := Vector3(-.24, .29, .29)
-	weapon_mount.global_basis = _torso.global_basis * Basis.from_euler(Vector3(aim * .74, .08, 0).lerp(port_arms, _sprint_blend))
+	weapon_mount.global_basis = _torso.global_basis * Basis.from_euler(Vector3(aim * .74 + .33 * crouch, .08, 0).lerp(port_arms, _sprint_blend))
 	weapon_mount.visible = state == "ok"
+
+
+func _pose_crouch(blend: float, local_velocity: Vector3) -> void:
+	var left_ankle := to_local(_boots[0].global_position)
+	var right_ankle := to_local(_boots[1].global_position)
+	var motion := smoothstep(.10, 2.5, _speed_smooth)
+	var travel := Vector3(local_velocity.x, 0.0, local_velocity.z).limit_length(2.5) * .10
+	var weight_shift := lerpf(sin(_clock * .65) * .022, sin(_stride_phase) * .033, motion)
+	var bob := (1.0 - absf(cos(_stride_phase))) * .031 * motion
+	_hips.position = _hips.position.lerp(Vector3(weight_shift, .54 + bob, .14), blend)
+	_hips.rotation.z += weight_shift * blend * 1.3
+	_torso.rotation.z -= weight_shift * blend * 2.6
+	_pose_crouch_leg(0, left_ankle, travel, _stride_phase, motion, blend)
+	_pose_crouch_leg(1, right_ankle, travel, _stride_phase + PI, motion, blend)
+
+
+func _pose_crouch_leg(index: int, ankle: Vector3, travel: Vector3, phase: float, motion: float, blend: float) -> void:
+	var thigh := _legs[index]
+	var shin := _shins[index]
+	var boot := _boots[index]
+	var swing := maxf(0.0, cos(phase))
+	var step := Vector3(thigh.position.x * 1.13, .135 + swing * .10 * motion, 0.0) + travel * sin(phase)
+	var target := _hips.to_local(to_global(ankle.lerp(step, blend))) - thigh.position
+	var down := Vector2(target.x, target.y).length()
+	var roll := atan2(target.x, -target.y)
+	# Solve the knee against the ankle target so a planted foot stays on the
+	# floor through the stance change and each low, alternating step.
+	var upper := shin.position.length()
+	var lower := boot.position.length()
+	var reach := clampf(Vector2(down, target.z).length(), absf(upper - lower) + .001, upper + lower - .001)
+	var knee := acos(clampf((reach * reach - upper * upper - lower * lower) / (2.0 * upper * lower), -1.0, 1.0))
+	var hip := atan2(-target.z, down) + atan2(lower * sin(knee), upper + lower * cos(knee))
+	var upper_offset := atan2(-shin.position.z, -shin.position.y)
+	var lower_offset := atan2(-boot.position.z, -boot.position.y)
+	var swing_basis := global_basis * Basis(Vector3.RIGHT, swing * .19 * motion)
+	var boot_basis := boot.global_basis.slerp(swing_basis, blend)
+	thigh.basis = Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, hip - upper_offset)
+	shin.rotation.x = -knee + upper_offset - lower_offset
+	boot.global_basis = boot_basis
 
 
 func _pose_turned(sway: float) -> void:
@@ -358,6 +400,7 @@ func _pose_turned(sway: float) -> void:
 
 func _pose_downed() -> void:
 	var reach := sin(_clock * 1.35)
+	_hips.position = _hips.position.lerp(Vector3(0.0, .19, 0.0), _down_blend)
 	_hips.rotation = _hips.rotation.lerp(Vector3(.04, .03, 1.31), _down_blend)
 	_torso.rotation = _torso.rotation.lerp(Vector3(-.42, .03, .10), _down_blend)
 	_head.rotation = _head.rotation.lerp(Vector3(.26, -.15, -.33), _down_blend)

@@ -1,6 +1,6 @@
 # RPC catalog (generated)
 
-Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **20**, 102 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
+Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **21**, 102 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
 
 Semantics and when to send each client → server RPC are in [client-responsibilities.md](client-responsibilities.md); wire encoding is in [spec-full.md](spec-full.md).
 
@@ -128,7 +128,7 @@ One node per peer in Net.roster, authority = owning peer_id. All RPCs use any_pe
 | Direction | Delivery | Signature |
 | --- | --- | --- |
 | client → server | reliable, ch 0, `any_peer` | `_push_tarp(value: bool)` |
-| client → server | unreliable ordered, ch 0, `any_peer` | `_push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3)` |
+| client → server | unreliable ordered, ch 0, `any_peer` | `_push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool)` |
 | client → server | reliable, ch 0, `any_peer` | `_report_exposure(is_sheltered: bool, is_in_puddle: bool)` |
 | client → server | reliable, ch 0, `any_peer` | `_request_melee()` |
 | server → peers in the run | unreliable ordered, ch 0, `any_peer` | `_apply_vitals(hp: float, suit: float, new_state: String, bleed: float, tarp: bool, max_hp: float = 100.0, charge: float = 0.0, invuln: bool = false)` |
@@ -138,7 +138,7 @@ One node per peer in Net.roster, authority = owning peer_id. All RPCs use any_pe
 | server → one peer | unreliable, ch 0, `any_peer` | `_receive_hurt_from(at: Vector3)` |
 | server → one peer | reliable, ch 0, `any_peer` | `_teleport(xf: Transform3D)` |
 | relayed (server → all incl. sender) | reliable, ch 0, `any_peer` | `_apply_tarp(value: bool)` |
-| relayed (server → all incl. sender) | unreliable ordered, ch 0, `any_peer` | `_relay_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3)` |
+| relayed (server → all incl. sender) | unreliable ordered, ch 0, `any_peer` | `_relay_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool)` |
 
 ## `Main/Level/DeconShowers/<decon_marker>/Interact`
 
