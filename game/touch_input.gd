@@ -1,6 +1,11 @@
 extends Node
 ## Browser input mode and the shared cursor policy. Godot still emulates a
 ## single mouse for GUI controls outside the live touch overlay.
+##
+## The game is always 4:3 (stretch aspect KEEP). On wide landscape phones the
+## web shell draws the move stick, look pad, action buttons and hotbar as HTML
+## over the black side bars, outside Godot's clipped content rect, and
+## `bars` is true. TouchControls polls that input every frame.
 
 signal interrupted
 signal layout_changed
@@ -10,6 +15,8 @@ var landscape := true
 var foreground := true
 var gameplay_active := false
 var movement := Vector2.ZERO
+## The web shell owns the side-bar controls (wide landscape touch screens).
+var bars := false
 
 var _css_height := 0.0
 var _backing_scale := 1.0
@@ -35,18 +42,20 @@ func _on_browser_change(args: Array) -> void:
 	var new_foreground := bool(args[2])
 	var new_css_height := float(args[3])
 	var new_backing_scale := maxf(float(args[4]), 1.0)
+	var new_bars := args.size() > 5 and bool(args[5])
 	var changed := new_enabled != enabled or new_landscape != landscape or new_foreground != foreground \
-		or not is_equal_approx(new_css_height, _css_height) or not is_equal_approx(new_backing_scale, _backing_scale)
+		or new_bars != bars or not is_equal_approx(new_css_height, _css_height) \
+		or not is_equal_approx(new_backing_scale, _backing_scale)
 	if not changed:
 		return
 	var lose_touch := not new_enabled or not new_landscape or not new_foreground
-	var mode_flipped := new_enabled != enabled or new_landscape != landscape
+	var mode_flipped := new_enabled != enabled or new_landscape != landscape or new_bars != bars
 	enabled = new_enabled
 	landscape = new_landscape
 	foreground = new_foreground
+	bars = new_bars
 	_css_height = new_css_height
 	_backing_scale = new_backing_scale
-	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if enabled else Window.CONTENT_SCALE_ASPECT_KEEP
 	if lose_touch or mode_flipped:
 		interrupt()
 	if enabled and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
@@ -73,6 +82,27 @@ func set_gameplay_active(value: bool) -> void:
 	Input.emulate_mouse_from_touch = not value
 
 
+## Pending side-bar input as compact JSON, or "" when nothing changed.
+func poll_bars() -> String:
+	if _browser == null or not bars:
+		return ""
+	var raw: Variant = _browser.poll()
+	return raw if raw is String else ""
+
+
+## Mirrors the in-run button set, captions and hotbar into the side bars.
+func push_bar_hud(state: Dictionary) -> void:
+	if _browser != null:
+		_browser.setHud(JSON.stringify(state))
+
+
+## Drop the shell's held side-bar contacts (focus loss, state change, menus).
+func reset_bars() -> void:
+	if _browser != null:
+		_browser.reset()
+
+
+## `_css_height` is the CSS height of the 4:3 content rect, not the canvas.
 func units_per_css_pixel() -> float:
 	return get_viewport().get_visible_rect().size.y / maxf(_css_height, 1.0) if _css_height > 0.0 else 1.0
 
