@@ -543,9 +543,7 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 		return
 	var stream := data.mechanic in ["wash", "gust", "zap", "suppress"]
 	if muzzle_fx:
-		ShotFX.puff(parent, muzzle, data.tracer_color, 0.09, 0.07)
-		if not stream:
-			ShotFX.flash(parent, muzzle, data.tracer_color, 3.5)
+		CombatFX.muzzle(muzzle, _fx_aim(parent, muzzle, traces), data.tracer_color, _muzzle_style(data), local)
 	if data.mechanic == "reel":
 		if not traces.is_empty():
 			var impact: int = traces[0][1]
@@ -563,12 +561,9 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 			if stream:
 				ShotFX.beam(parent, muzzle, end, data.tracer_color, 0.14 if data.mechanic in ["wash", "gust"] else 0.06)
 			else:
-				ShotFX.tracer(parent, muzzle, end, data.tracer_color)
+				CombatFX.tracer(muzzle, end, data.tracer_color, data.mechanic == "hunt")
 			if impact > 0:
-				if impact == 3 and not stream:
-					ShotFX.sparks(parent, end, (muzzle - end).normalized(), 3)
-				else:
-					ShotFX.puff(parent, end, Color("#b0f580") if impact == 2 else Color("#bbad99"), 0.08, 0.17)
+				_impact_fx(parent, muzzle, end, impact, data, stream, i >= 3)
 		if surface_contact == 0 and impact in [1, 3]:
 			surface_contact = impact
 			contact_at = end
@@ -583,11 +578,87 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 static func _harpoon_contact(at: Vector3, parent: Node, muzzle: Vector3, impact: int) -> void:
 	match impact:
 		1:
-			ShotFX.puff(parent, at, Color("#bbad99"), 0.10, 0.17)
+			CombatFX.impact(at, muzzle, 1)
 			Sound.play_at("step_1", at, -18.0, 0.78)
 		2:
-			ShotFX.puff(parent, at, Color("#b0f580"), 0.10, 0.17)
+			_flesh_fx(parent, muzzle, at, true)
 			Sound.play_at("hit_flesh", at, -12.0, 0.82)
 		3:
-			ShotFX.sparks(parent, at, (muzzle - at).normalized(), 6)
+			CombatFX.impact(at, muzzle, 3)
 			Sound.play_at("reel_tick", at, -14.0, 1.35)
+
+
+## Visual only: which muzzle blast a weapon makes.
+static func _muzzle_style(data: WeaponData) -> String:
+	match data.mechanic:
+		"wash":
+			return "water"
+		"gust":
+			return "air"
+		"zap":
+			return "zap"
+		"suppress":
+			return "emp"
+		"pin":
+			return "nail"
+		"hunt":
+			return "heavy"
+	return "shotgun" if data.pellets > 1 else "gun"
+
+
+## Visual only: barrel direction for the muzzle blast (first trace, else the
+## view camera's forward for predicted first-person shots).
+static func _fx_aim(parent: Node, muzzle: Vector3, traces: Array) -> Vector3:
+	if not traces.is_empty():
+		var aim: Vector3 = traces[0][0] - muzzle
+		if aim.length_squared() > 0.01:
+			return aim.normalized()
+	var cam := parent.get_viewport().get_camera_3d() if parent and parent.is_inside_tree() else null
+	return -cam.global_basis.z if cam else Vector3.FORWARD
+
+
+## Visual only: material-aware surface hits, ichor and hit flash on infected.
+static func _impact_fx(parent: Node, muzzle: Vector3, end: Vector3, impact: int, data: WeaponData, stream: bool, extra_pellet: bool) -> void:
+	if impact == 2:
+		if stream:
+			CombatFX.puff(end, Color(data.tracer_color, 0.6), 0.08, 0.2)
+		else:
+			_flesh_fx(parent, muzzle, end, data.pellets == 1 and data.mechanic in ["hunt", "salt"], extra_pellet)
+	elif stream:
+		if data.mechanic == "wash":
+			if randf() < 0.3:
+				CombatFX.impact(end, muzzle, 1, true)
+			else:
+				CombatFX.puff(end, Color(0.8, 0.92, 1.0, 0.7), 0.1, 0.25)
+		elif data.mechanic == "zap" and impact == 3:
+			CombatFX.sparks(end, (muzzle - end).normalized(), 3, data.tracer_color)
+	else:
+		CombatFX.impact(end, muzzle, impact, extra_pellet)
+
+
+## Finds the infected nearest a flesh trace (every peer has the trace) to
+## flash it and pick its ichor colour.
+static func _flesh_fx(parent: Node, muzzle: Vector3, at: Vector3, heavy: bool, small := false) -> void:
+	var kind := "acid"
+	if parent and parent.is_inside_tree():
+		var best: Node3D
+		var best_d := 1.4
+		for node in parent.get_tree().get_nodes_in_group("enemies") + parent.get_tree().get_nodes_in_group("boss_parts"):
+			var body := node as Node3D
+			if body == null or body.is_queued_for_deletion():
+				continue
+			var off := at - body.global_position
+			var d := Vector2(off.x, off.z).length() + maxf(0.0, -off.y - 0.2) + maxf(0.0, off.y - 3.0)
+			if d < best_d:
+				best_d = d
+				best = body
+		if best:
+			if best.has_method("hit_flash"):
+				best.hit_flash()
+			var enemy := best as EnemyBase
+			if enemy and enemy.data:
+				kind = CombatFX.ichor_kind(str(enemy.data.display_name))
+	if small:
+		CombatFX.puff(at, Color(CombatFX.ICHOR[kind][1], 0.9), 0.07, 0.2)
+	else:
+		CombatFX.flesh_hit(at, at - muzzle, kind, heavy)

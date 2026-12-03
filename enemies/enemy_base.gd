@@ -40,8 +40,6 @@ var _dead := false
 var _status_frame := -1
 var _last_hit_dir := Vector3.ZERO
 var _last_hit_force := 0.0
-static var _fragment_materials: Array[StandardMaterial3D] = []
-static var _fragment_mesh: BoxMesh
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _retarget_timer := 0.0
@@ -454,16 +452,17 @@ func knockback(impulse: Vector3) -> void:
 		stagger(0.4)
 
 
-## Local only: brief white-red hit confirmation flash when a shot lands.
+## Local only: crisp hot-white hit confirmation flash when a shot lands
+## (dimmer with Reduced Flash).
 func hit_flash() -> void:
 	if _hit_material == null:
 		_hit_material = StandardMaterial3D.new()
 		_hit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_hit_material.albedo_color = Color(1.0, 0.25, 0.2, 0.55)
 		_hit_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_hit_material.grow = true
-		_hit_material.grow_amount = 0.015
-	_hit_left = 0.08
+		_hit_material.grow_amount = 0.012
+	_hit_material.albedo_color = Color(1.0, 0.97, 0.86, 0.3 if Settings.reduced_flash else 0.72)
+	_hit_left = 0.06
 	_refresh_overlay()
 
 
@@ -500,33 +499,24 @@ func play_molt() -> void:
 	molted.emit()
 	if not Net.dedicated and get_parent():
 		ShotFX.sparks(get_parent(), global_position + Vector3.UP * 1.1, Vector3.UP, 8)
+		CombatFX.flesh_hit(global_position + Vector3.UP * 1.2, Vector3.UP, CombatFX.ichor_kind(str(data.display_name)), true)
 		Sound.play_at("hit_flesh", global_position + Vector3.UP, -12.0, 1.4)
 
 
-## Shared death fragments: runs on the host and on every client from _despawn_enemy.
+## Shared death burst: runs on the host and on every client from _despawn_enemy.
+## Ichor spray, tumbling chunks, ground splats and lingering acid steam.
 static func spawn_death_fragments(parent: Node, at: Vector3, throw_vec: Vector3, critical: bool) -> void:
 	if Net.dedicated or parent == null:
 		return
-	if _fragment_materials.is_empty():
-		for c in [Color("#b5df68"), Color("#337c87")]:
-			var material := StandardMaterial3D.new()
-			material.albedo_color = c
-			_fragment_materials.append(material)
-	if _fragment_mesh == null:
-		_fragment_mesh = BoxMesh.new()
-		_fragment_mesh.size = Vector3.ONE
-	for i in 6:
-		var fragment := MeshInstance3D.new()
-		fragment.mesh = _fragment_mesh
-		fragment.scale = Vector3.ONE * randf_range(0.1, 0.22)
-		fragment.material_override = _fragment_materials[i % 2]
-		parent.add_child(fragment)
-		fragment.global_position = at + Vector3.UP * (1.6 if critical else 1.0)
-		var scatter := Vector3(randf_range(-1.0, 1.0), randf_range(0.3, 1.2), randf_range(-1.0, 1.0)) + throw_vec * randf_range(0.7, 1.3)
-		var tween := fragment.create_tween()
-		tween.tween_property(fragment, "position", fragment.position + scatter, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(fragment, "scale", Vector3.ZERO, 0.3)
-		tween.tween_callback(fragment.queue_free)
+	# The dying infected still stands at `at` on every peer: borrow its ichor.
+	var kind := "acid"
+	if parent.is_inside_tree():
+		for node in parent.get_tree().get_nodes_in_group("enemies"):
+			var enemy := node as EnemyBase
+			if enemy and enemy.data and enemy.global_position.distance_squared_to(at) < 0.09:
+				kind = CombatFX.ichor_kind(str(enemy.data.display_name))
+				break
+	CombatFX.enemy_death(at, throw_vec, critical, kind)
 
 
 ## Local only: explicit through-wall reveal (lightning strikes, Flare Gun).
@@ -827,6 +817,8 @@ func make_corpse(throw_vec: Vector3) -> void:
 	tween.tween_interval(2.4)
 	tween.tween_property(model, "global_position", xf.origin + dir * 0.6 + Vector3.DOWN * 0.8, 1.2)
 	tween.tween_callback(model.queue_free)
+	# The acid eats the body while it lies there, steaming in the rain.
+	CombatFX.dissolve(model, 3.9, CombatFX.ichor_kind(str(data.display_name)) if data else "acid")
 
 
 func stagger(duration: float) -> void:
