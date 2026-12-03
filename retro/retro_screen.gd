@@ -10,6 +10,7 @@ extends CanvasLayer
 ## F8 toggles the whole effect.
 
 const PS1 := preload("res://retro/ps1.gdshader")
+const SurfaceWeather := preload("res://retro/surface_weather.gd")
 const WeatherFX := preload("res://weather/weather_fx.gd")
 const WEB_VHS := preload("res://retro/retro_web.gdshader")
 const MONTH := "OCT"
@@ -27,6 +28,8 @@ var _glitch := 0.0
 var _clock := 0.0
 var _converted := {}  # original material -> ShaderMaterial
 var _ps1_materials: Array[ShaderMaterial] = []
+var _world_shader: Shader
+var _surface_wear: Texture2D
 
 @onready var screen: ColorRect = $Screen
 @onready var rec: Label = %Rec
@@ -178,6 +181,9 @@ func _convert_id(id: int) -> void:
 
 
 func _convert_tree(node: Node) -> void:
+	add_child(SurfaceWeather.new())
+	_world_shader = load("res://retro/ps1_world.gdshader")
+	_surface_wear = load("res://assets/textures/surface_wear.png")
 	for n in node.find_children("*", "GeometryInstance3D", true, false):
 		_convert_node(n)
 
@@ -215,8 +221,11 @@ func _convert(material: Material) -> ShaderMaterial:
 	if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
 			or WebMaterials.glows(m) or m.grow or m.no_depth_test:
 		return null
+	var profile := SurfaceWeather.profile(m)
+	if profile == 0.0 and WeatherFX.is_wet_surface(m):
+		profile = 0.62
 	var s := ShaderMaterial.new()
-	s.shader = PS1
+	s.shader = _world_shader if profile > 0.0 else PS1
 	s.set_shader_parameter("albedo", m.albedo_color)
 	if m.albedo_texture:
 		s.set_shader_parameter("albedo_texture", m.albedo_texture)
@@ -229,8 +238,9 @@ func _convert(material: Material) -> ShaderMaterial:
 	if m.has_meta(WeatherFX.WIND_FOLIAGE):
 		s.set_meta(WeatherFX.WIND_FOLIAGE, true)
 		s.set_shader_parameter("foliage", float(m.get_meta(WeatherFX.WIND_FOLIAGE)))
-	if WeatherFX.is_wet_surface(m):
-		s.set_meta(WeatherFX.WET_SURFACE, true)
+	if profile > 0.0:
+		s.set_shader_parameter("surface_profile", profile)
+		s.set_shader_parameter("surface_wear", _surface_wear)
 		s.set_shader_parameter("dry_roughness", m.roughness)
 	_converted[material] = s
 	_ps1_materials.append(s)
