@@ -32,12 +32,21 @@ const RIGHT_GRIP := Vector3(0.026, -0.045, 0.033)
 const RUBBER := Color("#333f3d")
 const TAPE := Color("#8d8f86")
 const SUIT := Color("#c8a245")
+## Sleeve pivot (inside the gauntlet cuff, arm space) and length, model units.
+const SLEEVE_PIVOT := -0.03
+const SLEEVE_LENGTH := 1.6
+## Shoulders in camera space: below and just behind the eye, so a sleeve aimed
+## at one leaves through the bottom of the screen and is cut by the near plane
+## off screen, at any pose, FOV or aspect.
+const SHOULDERS := [Vector3(-0.12, -0.42, 0.12), Vector3(0.22, -0.42, 0.12)]
 var support: Node3D
 var part: Node3D
 var rest := Transform3D.IDENTITY
 var grip := Vector3.ZERO
 var rounds: Array[Node3D] = []
 var action: String
+## Left and right sleeve pivots, aimed at SHOULDERS every pose.
+var sleeves: Array[Node3D] = []
 ## First-person look: private gear material, wetness, look inertia, lightning.
 var _material: ShaderMaterial
 var _wet := 0.0
@@ -63,6 +72,7 @@ func bind(model: Node3D, id: String) -> void:
 	var suit := SUIT
 	if player is Node and player.get("suit_color") is Color:
 		suit = (player.get("suit_color") as Color).darkened(0.18)
+	sleeves.clear()
 	for side in [-1, 1]:
 		var hand := Node3D.new()
 		hand.name = "GloveL" if side < 0 else "GloveR"
@@ -72,6 +82,7 @@ func bind(model: Node3D, id: String) -> void:
 			support = hand
 			grip = hand.position
 		_glove(hand, side, suit)
+		sleeves.append(hand.get_node("Sleeve"))
 	Kit.finish(model)
 	_material = Kit.viewmodel_material()
 	Kit.apply(model, _material)
@@ -113,12 +124,21 @@ static func _glove(hand: Node3D, side: int, suit: Color) -> void:
 	for i in 2:
 		_place(Kit.tag(G._cylinder(hand, 0.0322 - i * 0.0006, 0.0085, Vector3(0, 0, -0.012 + i * 0.011), TAPE, 0, Vector3(90, 7 * (1 - 2 * i), 0)), Kit.Kind.FABRIC), arm)
 	_place(Kit.tag(G._box(hand, Vector3(0.01, 0.0025, 0.012), Vector3(side * 0.028, -0.014, -0.005), TAPE, 0, Vector3(0, 0, side * 35)), Kit.Kind.FABRIC), arm)
-	# Suit sleeve: coated fabric with fold rings and a reflective band.
-	_place(Kit.tag(G._box(hand, Vector3(0.056, 0.055, 0.1), Vector3.ZERO, suit), Kit.Kind.FABRIC), arm)
+	# Suit sleeve: coated fabric with fold rings and a reflective band. It
+	# pivots inside the gauntlet cuff and runs a whole arm's length back, so
+	# `_aim_sleeves` can always swing it off screen toward the shoulder.
+	var sleeve := Node3D.new()
+	sleeve.name = "Sleeve"
+	hand.add_child(sleeve)
+	sleeve.transform = arm * Transform3D(Basis.IDENTITY, Vector3(0, 0, SLEEVE_PIVOT))
+	Kit.tag(G._box(sleeve, Vector3(0.056, 0.055, 0.1), Vector3(0, 0, 0.03), suit), Kit.Kind.FABRIC)
 	for i in 3:
 		var fold := Vector3(0.0595, 0.0585, 0.0065) * (1.0 - 0.01 * i)
-		_place(Kit.tag(G._box(hand, fold, Vector3(0, 0, 0.012 + i * 0.019), suit.darkened(0.22)), Kit.Kind.FABRIC), arm)
-	_place(G._box(hand, Vector3(0.0575, 0.0565, 0.009), Vector3(0, 0, 0.038), suit.lightened(0.35)), arm)
+		Kit.tag(G._box(sleeve, fold, Vector3(0, 0, 0.042 + i * 0.019), suit.darkened(0.22)), Kit.Kind.FABRIC)
+	G._box(sleeve, Vector3(0.0575, 0.0565, 0.009), Vector3(0, 0, 0.068), suit.lightened(0.35))
+	Kit.tag(G._box(sleeve, Vector3(0.062, 0.06, SLEEVE_LENGTH - 0.075), Vector3(0, 0, 0.075 + (SLEEVE_LENGTH - 0.075) * 0.5), suit), Kit.Kind.FABRIC)
+	for i in 2:
+		Kit.tag(G._box(sleeve, Vector3(0.065, 0.063, 0.008), Vector3(0, 0, 0.15 + i * 0.09), suit.darkened(0.22)), Kit.Kind.FABRIC)
 
 static func _rubber(mesh: MeshInstance3D) -> MeshInstance3D:
 	return Kit.tag(mesh, Kit.Kind.RUBBER)
@@ -149,6 +169,7 @@ func pose(model: Node3D, reload_phase: float, pulse: float, charge: float, delta
 			model.position += Vector3(-0.025, -0.055, -0.11) * pulse
 		"lob", "toss":
 			model.position += Vector3(-0.045, 0.06, -0.095) * pulse
+	_aim_sleeves(model)
 	if not part:
 		return
 	if action == "fan":
@@ -211,6 +232,25 @@ func _ambient(model: Node3D, delta: float) -> void:
 	_material.set_shader_parameter("rim_color", acid.lerp(Color(0.85, 0.9, 1.0), _flash))
 	_material.set_shader_parameter("rim", 0.3 + 0.15 * storm)
 	_material.set_shader_parameter("snap", Kit.snap_value())
+
+## Swing each sleeve from its glove cuff toward a shoulder behind the camera,
+## so the arm always leaves the screen whatever the pose, FOV or aspect.
+## Only on a model held by a camera's WeaponHolder.
+func _aim_sleeves(model: Node3D) -> void:
+	var holder := model.get_parent()
+	var camera := holder.get_parent() as Camera3D if holder and holder.has_method("selected_weapon") else null
+	if camera == null:
+		return
+	for side in sleeves.size():
+		var sleeve := sleeves[side]
+		var hand := sleeve.get_parent() as Node3D
+		var to_hand := hand.global_transform.affine_inverse()
+		var shoulder := to_hand * (camera.global_transform * (SHOULDERS[side] as Vector3))
+		var back := shoulder - sleeve.position
+		if back.length_squared() < 1e-6:
+			continue
+		var up := (to_hand.basis * camera.global_basis.y).normalized()
+		sleeve.basis = Basis.looking_at(-back, up)
 
 func _on_lightning(_at: Vector3, _seed: int) -> void:
 	_flash = 1.0
