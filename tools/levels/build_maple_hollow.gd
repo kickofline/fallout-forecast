@@ -92,6 +92,12 @@ func build() -> void:
 	fallen_log()
 	rock_outcrop()
 
+	# District edge set pieces + visual-only backdrop under props/borders/maple_hollow/
+	ranger_roadblock()
+	creek_culvert()
+	trail_blowdown()
+	edge_backdrop()
+
 	if "--props-only" in OS.get_cmdline_user_args():
 		print("maple_hollow: rebuilt prop scenes only")
 		quit()
@@ -111,6 +117,7 @@ func build() -> void:
 	forest_trees_and_undergrowth()
 	fog_pockets()
 	outlying_forest()
+	district_edge()
 	markers()
 	boundary()
 	bake_map()
@@ -966,11 +973,7 @@ func ranger_trailhead() -> void:
 	box(Vector3(-28.6, 0.42, 36.8), Vector3(11.0, 0.12, 0.12), rail_wood, false)
 	_cast_shadow = true
 	collider(Vector3(-28.6, 0.55, 36.8), Vector3(11.2, 1.1, 0.28))
-
-	for rx: float in [-62.0, 62.0]:
-		var rz := 32.0 if rx < 0.0 else 15.0
-		_no_shadow_model("roads", "construction-barrier", Vector3(rx, 0.05, rz - 1.5), 3.6, 88.0)
-		_no_shadow_model("roads", "construction-barrier", Vector3(rx, 0.05, rz + 1.8), 3.6, 94.0)
+	# The logging road's two exits are closed by ranger roadblocks (district_edge()).
 
 
 func tower_clearing() -> void:
@@ -1227,115 +1230,21 @@ void fragment() {
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func _build_pine_multimesh_asset(bark: Material, crown: Material) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var trunk_cyl := CylinderMesh.new()
-	trunk_cyl.radial_segments = 6
-	trunk_cyl.rings = 0
-	trunk_cyl.height = 4.2
-	trunk_cyl.bottom_radius = 0.28
-	trunk_cyl.top_radius = 0.16
-
-	var st_bark := SurfaceTool.new()
-	st_bark.append_from(trunk_cyl, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, 2.1, 0.0)))
-	st_bark.commit(mesh)
-	mesh.surface_set_material(0, bark)
-
-	var st_crown := SurfaceTool.new()
-	var cone1 := CylinderMesh.new()
-	cone1.radial_segments = 7
-	cone1.rings = 0
-	cone1.height = 4.5
-	cone1.bottom_radius = 2.6
-	cone1.top_radius = 0.38
-	st_crown.append_from(cone1, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, 4.6, 0.0)))
-
-	var cone2 := CylinderMesh.new()
-	cone2.radial_segments = 7
-	cone2.rings = 0
-	cone2.height = 4.0
-	cone2.bottom_radius = 2.0
-	cone2.top_radius = 0.08
-	st_crown.append_from(cone2, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, 7.6, 0.0)))
-	st_crown.commit(mesh)
-	mesh.surface_set_material(1, crown)
-	return mesh
-
-
-func _add_multimesh_trees(title: String, mesh: Mesh, transforms: Array[Transform3D]) -> void:
-	if transforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.instance_count = transforms.size()
-	mm.mesh = mesh
-	var buf := PackedFloat32Array()
-	buf.resize(transforms.size() * 12)
-	for i: int in transforms.size():
-		var xf: Transform3D = transforms[i]
-		var o := i * 12
-		buf[o + 0] = xf.basis.x.x
-		buf[o + 1] = xf.basis.y.x
-		buf[o + 2] = xf.basis.z.x
-		buf[o + 3] = xf.origin.x
-		buf[o + 4] = xf.basis.x.y
-		buf[o + 5] = xf.basis.y.y
-		buf[o + 6] = xf.basis.z.y
-		buf[o + 7] = xf.origin.y
-		buf[o + 8] = xf.basis.x.z
-		buf[o + 9] = xf.basis.y.z
-		buf[o + 10] = xf.basis.z.z
-		buf[o + 11] = xf.origin.z
-	mm.buffer = buf
-	var mmi := add(part, MultiMeshInstance3D.new(), title) as MultiMeshInstance3D
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
 func outlying_forest() -> void:
+	# Forest floor under the treeline and backdrop. Mill Creek runs into culverts
+	# at the district edge, so the ground beyond is continuous.
 	section("OutlyingWoodland")
 	_cast_shadow = false
 	var verge := surface("#7a8574", "forest_floor", 0.14)
-	var gravel := surface("#a49b90", "dirt_trail", 0.20)
 	for side: int in [-1, 1]:
 		box(Vector3(float(side) * 124.0, -0.16, 0.0), Vector3(120.0, 0.3, 128.0), verge, false)
-		for span: Vector2 in [Vector2(-184.0, -51.0), Vector2(-42.5, 184.0)]:
-			box(Vector3((span.x + span.y) * 0.5, -0.16, float(side) * 125.0), Vector3(span.y - span.x, 0.3, 122.0), verge, false)
-		box(Vector3(-46.75, -2.55, float(side) * 125.0), Vector3(8.5, 0.12, 122.0), surface("#5f9ca1", "water", 0.17), false)
-	box(Vector3(-109.0, 0.02, 32.0), Vector3(90.0, 0.05, 6.4), gravel, false)
-	box(Vector3(109.0, 0.02, 15.0), Vector3(90.0, 0.05, 6.0), gravel, false)
+		box(Vector3(0.0, -0.16, float(side) * 125.0), Vector3(368.0, 0.3, 122.0), verge, false)
+	# Dark needle duff under the treeline so the brush line doesn't sit on bright ground.
+	var duff := surface("#454c3f", "forest_floor", 0.18)
+	for side: int in [-1, 1]:
+		box(Vector3(float(side) * 78.5, 0.004, 0.0), Vector3(31.0, 0.02, 188.0), duff, false)
+		box(Vector3(0.0, 0.006, float(side) * 78.5), Vector3(126.0, 0.02, 31.0), duff, false)
 	_cast_shadow = true
-
-	var bark := paint("#463936")
-	var pine_a := _build_pine_multimesh_asset(bark, paint("#24393e"))
-	var pine_b := _build_pine_multimesh_asset(bark, paint("#2f4742"))
-	var transforms_a: Array[Transform3D] = []
-	var transforms_b: Array[Transform3D] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 987654
-
-	for i: int in 260:
-		var a := float(i) * 2.39996
-		var direction := Vector3(cos(a), 0.0, sin(a))
-		var dist := 68.0 + fmod(float(i) * 7.31, 46.0)
-		var p := direction * dist / maxf(absf(direction.x), absf(direction.z))
-		if p.x < -62.0 and absf(p.z - 32.0) < 5.5:
-			continue
-		if p.x > 62.0 and absf(p.z - 15.0) < 5.5:
-			continue
-		if absf(p.x + 46.75) < 5.2:
-			continue
-		var s := rng.randf_range(0.85, 1.55)
-		var sy := s * rng.randf_range(0.95, 1.35)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, sy, s))
-		var xf := Transform3D(b, p)
-		if i % 2 == 0:
-			transforms_a.append(xf)
-		else:
-			transforms_b.append(xf)
-
-	_add_multimesh_trees("BackgroundPinesDark", pine_a, transforms_a)
-	_add_multimesh_trees("BackgroundPinesSpruce", pine_b, transforms_b)
 
 
 # ==============================================================================
@@ -1415,21 +1324,856 @@ func markers() -> void:
 	# Boss anchor over the open ~30m cemetery arena at hover height y = 18
 	marker("", "boss_anchor", "BossAnchor", Vector3(46.0, 18.0, -26.0))
 
-	puddles([
-		Vector3(-37.0, 2.5, 32.0),
-		Vector3(-24.0, 2.2, 33.0),
-		Vector3(8.0, 2.4, 30.0),
-		Vector3(28.0, 2.4, 24.0),
-		Vector3(44.0, 2.2, 16.0),
-		Vector3(-9.0, 2.2, 16.0),
-		Vector3(-11.0, 2.0, -18.0),
-		Vector3(-26.0, 2.2, -34.0),
-		Vector3(-37.0, 2.4, -34.0),
-		Vector3(-56.5, 2.0, -14.0),
-		Vector3(-56.5, 2.0, 14.0),
-		Vector3(-28.0, 2.2, -3.0),
-		Vector3(19.0, 2.6, -20.0),
-		Vector3(39.0, 2.8, -28.0),
-		Vector3(53.0, 2.5, -36.0),
-		Vector3(17.0, 2.2, 8.0),
-	])
+	puddles(PUDDLE_SPOTS)
+
+
+# ==============================================================================
+# DISTRICT EDGE: the woods close in instead of ending.
+# The play space ends at a dense spruce-and-brush treeline, two ranger
+# roadblocks on the logging road and two culvert headwalls where Mill Creek
+# leaves the map. boundary() puts the collision exactly on that line, so the
+# thicket, fence or headwall IS the wall. Every enemy spawn sits at the mouth
+# of a game trail that runs a few metres into the woods to a blowdown.
+# Everything past the line is a visual-only, shadowless, static backdrop
+# (props/borders/maple_hollow/edge_backdrop.scn): instanced spruce, brush,
+# rocks and deadfall, two ridge rings fading into the fog, a far lookout
+# tower and the lights of the next valley.
+# ==============================================================================
+
+const EDGE := 63.0
+## The east edge sits right behind the cemetery's back wall.
+const EDGE_CEMETERY := 61.85
+const CEMETERY_SPAN := Vector2(-52.3, 4.5)
+const WALL_DEPTH := 3.0
+const WALL_BOTTOM := -4.0
+const WALL_TOP := 16.0
+const TRAIL_HW := 2.0
+const TRAIL_DEPTH := 6.5
+const CREEK_X := -46.75
+const CREEK_HALF := 5.9
+## side, along-edge centre, where the game trail starts (enemy spawn / footpath end)
+const TRAIL_MOUTHS := [
+	["W", 52.0, Vector2(-60.0, 52.0)],
+	["W", 12.0, Vector2(-60.0, 12.0)],
+	["W", -22.0, Vector2(-60.0, -22.0)],
+	["N", -56.5, Vector2(-56.5, -58.0)],
+	["N", -36.0, Vector2(-36.0, -59.0)],
+	["N", -10.0, Vector2(-10.0, -59.0)],
+	["N", 14.0, Vector2(14.0, -59.0)],
+	["N", 46.0, Vector2(46.0, -58.0)],
+	["E", 28.0, Vector2(59.0, 28.0)],
+	["E", 54.0, Vector2(55.0, 54.0)],
+	["S", 18.0, Vector2(18.0, 57.0)],
+	["S", -36.0, Vector2(-36.0, 56.0)],
+	["S", -56.5, Vector2(-56.5, 58.0)],
+]
+## side, road centre, half width, which way the road bends beyond the block
+const ROAD_ENDS := [
+	["W", 32.0, 3.3, -1.0],
+	["E", 15.0, 3.0, 1.0],
+]
+## Floodlight on each roadblock, in the roadblock's local frame.
+const FLOODLIGHT := Vector3(5.6, 0.0, -1.3)
+const PUDDLE_SPOTS := [
+	Vector3(-37.0, 2.5, 32.0),
+	Vector3(-24.0, 2.2, 33.0),
+	Vector3(8.0, 2.4, 30.0),
+	Vector3(28.0, 2.4, 24.0),
+	Vector3(44.0, 2.2, 16.0),
+	Vector3(-9.0, 2.2, 16.0),
+	Vector3(-11.0, 2.0, -18.0),
+	Vector3(-26.0, 2.2, -34.0),
+	Vector3(-37.0, 2.4, -34.0),
+	Vector3(-56.5, 2.0, -14.0),
+	Vector3(-56.5, 2.0, 14.0),
+	Vector3(-28.0, 2.2, -3.0),
+	Vector3(19.0, 2.6, -20.0),
+	Vector3(39.0, 2.8, -28.0),
+	Vector3(53.0, 2.5, -36.0),
+	Vector3(17.0, 2.2, 8.0),
+]
+const NEAR_RING_R := [100.0, 120.0, 142.0, 166.0, 192.0]
+const NEAR_RING_Y := [-0.08, 0.42, 1.0, 0.74, 0.25]
+const FAR_RING_R := [186.0, 212.0, 240.0, 262.0]
+const FAR_RING_Y := [-0.08, 0.66, 1.0, 0.6]
+
+
+func _edge_of(side: String, along: float) -> float:
+	if side == "E" and along > CEMETERY_SPAN.x and along < CEMETERY_SPAN.y:
+		return EDGE_CEMETERY
+	return EDGE
+
+
+func _side_xz(side: String, along: float, dist: float) -> Vector2:
+	match side:
+		"W":
+			return Vector2(-dist, along)
+		"E":
+			return Vector2(dist, along)
+		"N":
+			return Vector2(along, -dist)
+	return Vector2(along, dist)
+
+
+## Yaw that turns a border prop's local +Z to face into the district.
+func _side_yaw(side: String) -> float:
+	match side:
+		"W":
+			return 90.0
+		"E":
+			return -90.0
+		"N":
+			return 0.0
+	return 180.0
+
+
+func _along(side: String, p: Vector2) -> float:
+	return p.y if side == "W" or side == "E" else p.x
+
+
+func _out(side: String, p: Vector2) -> float:
+	match side:
+		"W":
+			return -p.x
+		"E":
+			return p.x
+		"N":
+			return -p.y
+	return p.y
+
+
+## How far p lies beyond the district edge (negative = inside the play space).
+func _outside(p: Vector2) -> float:
+	var best := -INF
+	for side: String in ["W", "E", "N", "S"]:
+		best = maxf(best, _out(side, p) - _edge_of(side, _along(side, p)))
+	return best
+
+
+func _local_to_world(side: String, along: float, dist: float, local: Vector3) -> Vector3:
+	var at := _side_xz(side, along, dist)
+	return Vector3(at.x, 0.0, at.y) + Basis(Vector3.UP, deg_to_rad(_side_yaw(side))) * local
+
+
+func _road_points(road: Array) -> Array[Vector2]:
+	var side: String = road[0]
+	var c: float = road[1]
+	var bend: float = road[3]
+	return [_side_xz(side, c, EDGE - 0.5), _side_xz(side, c, EDGE + 22.0), _side_xz(side, c + bend * 9.0, EDGE + 38.0)]
+
+
+## True where backdrop dressing of footprint radius r would cover a trail
+## notch, a closed road, a floodlight or a creek headwall.
+func _edge_blocked(p: Vector2, r: float) -> bool:
+	for m: Array in TRAIL_MOUTHS:
+		var side: String = m[0]
+		var c: float = m[1]
+		var o := _out(side, p) - _edge_of(side, c)
+		if absf(_along(side, p) - c) < TRAIL_HW + r + 0.25 and o - r < TRAIL_DEPTH + 0.6 and o + r > -1.0:
+			return true
+	for road: Array in ROAD_ENDS:
+		var pts := _road_points(road)
+		for i: int in pts.size() - 1:
+			if _dist_to_segment(p, pts[i], pts[i + 1]) < float(road[2]) + 1.0 + r:
+				return true
+		var light := _local_to_world(road[0], road[1], EDGE, FLOODLIGHT)
+		if p.distance_to(Vector2(light.x, light.z)) < 1.4 + r:
+			return true
+	if absf(p.x - CREEK_X) < CREEK_HALF + r and absf(p.y) - EDGE - r < 1.2:
+		return true
+	return false
+
+
+func _finish_border_prop(id: String) -> void:
+	var keep := district
+	district = "borders/maple_hollow"
+	finish_prop(id)
+	district = keep
+
+
+# ------------------------------------------------------------------------------
+# Border set pieces (props/borders/maple_hollow/*.tscn). Local frame: +Z faces
+# into the district and z = 0 is the collision line from boundary().
+# ------------------------------------------------------------------------------
+
+func ranger_roadblock() -> void:
+	start_scene("RangerRoadblock")
+	var concrete := surface("#a19e96", "sidewalk", 0.35)
+	var stripe := paint("#d4a23c")
+	var steel := paint("#5d636a")
+	var wire := paint("#41474e")
+	var orange := paint("#d9622a")
+	var board := paint("#e4dccb")
+	var yellow := paint("#c79a32")
+	_cast_shadow = false
+	# Jersey barriers just inside the line (they carry their own collision).
+	for x: float in [-3.75, -1.25, 1.25, 3.75]:
+		box(Vector3(x, 0.2, 0.45), Vector3(2.4, 0.4, 0.62), concrete, false)
+		box(Vector3(x, 0.62, 0.45), Vector3(2.4, 0.46, 0.32), concrete, false)
+		box(Vector3(x, 0.62, 0.625), Vector3(2.0, 0.1, 0.03), stripe, false)
+		collider(Vector3(x, 0.45, 0.45), Vector3(2.4, 0.9, 0.62))
+	# Chain-link quarantine fence with barbed-wire arms leaning outward.
+	var fz := -0.15
+	for i: int in 6:
+		var px := -6.25 + float(i) * 2.5
+		box(Vector3(px, 1.5, fz), Vector3(0.1, 3.0, 0.1), steel, false)
+		beam(Vector3(px, 2.95, fz), Vector3(px, 3.4, fz - 0.45), 0.06, steel)
+	box(Vector3(0.0, 2.92, fz), Vector3(12.6, 0.07, 0.07), steel, false)
+	box(Vector3(0.0, 0.12, fz), Vector3(12.6, 0.06, 0.06), steel, false)
+	for i: int in 40:
+		box(Vector3(-6.2 + float(i) * 0.318, 1.5, fz), Vector3(0.022, 2.8, 0.022), wire, false)
+	for j: int in 8:
+		box(Vector3(0.0, 0.3 + float(j) * 0.36, fz), Vector3(12.4, 0.022, 0.022), wire, false)
+	for k: int in 3:
+		box(Vector3(0.0, 3.1 + float(k) * 0.15, fz - 0.15 - float(k) * 0.15), Vector3(12.6, 0.02, 0.02), wire, false)
+	# Signs hung on the fence, facing the district.
+	box(Vector3(-2.3, 1.75, -0.07), Vector3(2.75, 1.08, 0.03), board, false)
+	box(Vector3(-2.3, 1.75, -0.04), Vector3(2.6, 0.95, 0.05), orange, false)
+	label("ROAD CLOSED", Vector3(-2.3, 1.78, -0.005), 0.42, "#1d1a17")
+	box(Vector3(2.3, 1.85, -0.04), Vector3(2.3, 1.35, 0.05), board, false)
+	label("QUARANTINE", Vector3(2.3, 2.25, -0.005), 0.34, "#b3312a")
+	label("ZONE", Vector3(2.3, 1.93, -0.005), 0.30, "#b3312a")
+	label("NO ENTRY BY ORDER OF", Vector3(2.3, 1.62, -0.005), 0.16, "#2a2622")
+	label("STATE FOREST SERVICE", Vector3(2.3, 1.44, -0.005), 0.16, "#2a2622")
+	# Generator floodlight tower on the shoulder, aimed back down the road.
+	var f := FLOODLIGHT
+	box(f + Vector3(0.0, 0.45, 0.0), Vector3(1.4, 0.9, 0.9), yellow, false)
+	box(f + Vector3(0.0, 0.93, 0.0), Vector3(1.3, 0.06, 0.8), steel, false)
+	tube(f + Vector3(0.0, 3.3, 0.0), 0.08, 4.8, steel)
+	box(f + Vector3(0.0, 5.6, 0.0), Vector3(1.6, 0.1, 0.1), steel, false)
+	for lx: float in [-0.5, 0.5]:
+		box(f + Vector3(lx, 5.85, 0.05), Vector3(0.62, 0.48, 0.3), steel, false, Vector3(22.0, 0.0, 0.0))
+		box(f + Vector3(lx, 5.80, 0.21), Vector3(0.5, 0.36, 0.04), lit("#fff1cf"), false, Vector3(22.0, 0.0, 0.0))
+	label("FOREST SVC", f + Vector3(0.0, 0.5, 0.46), 0.2, "#2a2418")
+	_cast_shadow = true
+	_finish_border_prop("ranger_roadblock")
+
+
+func creek_culvert() -> void:
+	# Mill Creek leaves the district through a culvert under the old county road.
+	start_scene("CreekCulvert")
+	var concrete := surface("#8d8f8c", "sidewalk", 0.32)
+	var moss := surface("#55684f", "forest_floor", 0.36)
+	var rust := paint("#6e4a36")
+	var dark := paint("#07090b")
+	var earth := surface("#5f6658", "forest_floor", 0.16)
+	var steel := paint("#4a4f55")
+	var asphalt := surface("#4a4b4e", "asphalt", 0.2)
+	_cast_shadow = false
+	box(Vector3(0.0, -0.95, -0.5), Vector3(11.6, 4.3, 1.0), concrete, false)
+	box(Vector3(0.0, 1.25, -0.45), Vector3(11.8, 0.16, 1.1), moss, false)
+	tube(Vector3(0.0, -1.55, 0.02), 1.3, 0.04, dark, 1.0, false, Vector3(90.0, 0.0, 0.0))
+	for i: int in 16:
+		var a := float(i) * TAU / 16.0
+		box(Vector3(cos(a) * 1.42, -1.55 + sin(a) * 1.42, 0.08), Vector3(0.58, 0.2, 0.2), rust, false, Vector3(0.0, 0.0, rad_to_deg(a) + 90.0))
+	for i: int in 9:
+		box(Vector3(-1.2 + float(i) * 0.3, -1.6, 0.32), Vector3(0.07, 2.5, 0.07), steel, false)
+	box(Vector3(0.0, -0.4, 0.32), Vector3(2.8, 0.09, 0.09), steel, false)
+	box(Vector3(0.0, -2.3, 0.32), Vector3(2.8, 0.09, 0.09), steel, false)
+	label("MILL CREEK C-7", Vector3(0.0, 0.5, 0.005), 0.34, "#d9d2b8")
+	label("1962", Vector3(3.7, -0.35, 0.005), 0.28, "#c8c0a8")
+	# Broken headwall chunks in the bed (solid).
+	_cast_shadow = true
+	box(Vector3(-3.2, -2.5, 0.75), Vector3(1.1, 0.75, 1.0), concrete, true, Vector3(8.0, 24.0, -6.0))
+	box(Vector3(3.4, -2.55, 0.6), Vector3(0.9, 0.65, 0.8), concrete, true, Vector3(-5.0, -31.0, 9.0))
+	_cast_shadow = false
+	# Earth berm, county road and guardrail behind the headwall.
+	box(Vector3(0.0, -1.0, -5.0), Vector3(22.0, 4.4, 9.0), earth, false)
+	box(Vector3(0.0, 1.21, -5.0), Vector3(22.0, 0.04, 5.6), asphalt, false)
+	for i: int in 11:
+		box(Vector3(-10.0 + float(i) * 2.0, 1.62, -1.6), Vector3(0.14, 0.85, 0.14), steel, false)
+	box(Vector3(0.0, 1.95, -1.55), Vector3(20.4, 0.3, 0.06), steel, false)
+	_cast_shadow = true
+	_finish_border_prop("creek_culvert")
+
+
+func trail_blowdown() -> void:
+	# A wind-thrown spruce and its root plate close a game trail.
+	start_scene("TrailBlowdown")
+	var bark := surface("#5a463b", "wood", 0.42)
+	var earth := surface("#4b3d33", "forest_floor", 0.30)
+	var moss := surface("#4c6449", "forest_floor", 0.40)
+	var dead := paint("#6a4b30")
+	var needles := surface("#2c3f3a", "forest_floor", 0.3)
+	_cast_shadow = false
+	tube(Vector3(-2.2, 1.35, -0.9), 1.55, 0.6, earth, 0.8, false, Vector3(90.0, 0.0, 10.0))
+	for i: int in 7:
+		var a := float(i) * TAU / 7.0 + 0.3
+		beam(Vector3(-2.2, 1.35, -0.6), Vector3(-2.2 + cos(a) * 1.9, 1.35 + sin(a) * 1.7, -0.45), 0.12, dead)
+	tube(Vector3(0.6, 0.55, -0.4), 0.42, 7.4, bark, 0.78, false, Vector3(0.0, 6.0, 90.0))
+	tube(Vector3(-0.1, 1.2, -0.95), 0.34, 5.6, bark, 0.82, false, Vector3(0.0, -14.0, 84.0))
+	tube(Vector3(0.9, 1.75, -1.35), 0.27, 4.4, bark, 0.8, false, Vector3(0.0, 18.0, 97.0))
+	box(Vector3(0.4, 0.98, -0.4), Vector3(4.2, 0.08, 0.5), moss, false, Vector3(0.0, 6.0, 0.0))
+	tube(Vector3(3.9, 1.0, -0.8), 1.15, 2.6, needles, 0.15, false, Vector3(0.0, 0.0, -78.0))
+	tube(Vector3(4.6, 1.5, -1.6), 0.9, 2.0, dead, 0.12, false, Vector3(12.0, 0.0, -70.0))
+	for b: Array in [
+		[Vector3(1.8, 0.9, -0.3), Vector3(2.3, 1.9, -0.1)],
+		[Vector3(-0.8, 0.9, -0.3), Vector3(-1.2, 2.0, -0.1)],
+		[Vector3(0.2, 1.4, -0.9), Vector3(0.6, 2.6, -0.6)],
+	]:
+		beam(b[0], b[1], 0.09, dead)
+	_cast_shadow = true
+	_finish_border_prop("trail_blowdown")
+
+
+# ------------------------------------------------------------------------------
+# Backdrop (props/borders/maple_hollow/edge_backdrop.scn): visual only, no
+# collision, no shadows, no wind. Instanced meshes keep the file and the draw
+# calls small; sectors keep frustum culling useful.
+# ------------------------------------------------------------------------------
+
+func _inst_mat(texture := "", tile := 0.3) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color.WHITE
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 1.0
+	# No sky sheen at grazing angles (the PS1 pass doesn't reach instanced
+	# meshes). A value, not a specular mode, so Web keeps one shader family.
+	m.metallic_specular = 0.0
+	if texture:
+		m.albedo_texture = load("res://assets/textures/%s.png" % texture)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * tile
+	return m
+
+
+func _spruce_mesh(radius: float, tier_h: float, segs: int, mat: Material) -> ArrayMesh:
+	# Three skirted tiers down to the ground: no trunk gap to see the horizon through.
+	var st := SurfaceTool.new()
+	var base := 0.1
+	var r := radius
+	var h := tier_h
+	for t: int in 3:
+		var cone := CylinderMesh.new()
+		cone.radial_segments = segs
+		cone.rings = 0
+		cone.top_radius = 0.0
+		cone.bottom_radius = r
+		cone.height = h
+		cone.cap_top = false
+		cone.cap_bottom = false
+		st.append_from(cone, 0, Transform3D(Basis(Vector3.UP, float(t) * 0.45), Vector3(0.0, base + h * 0.5, 0.0)))
+		base += h * 0.56
+		r *= 0.74
+		h *= 0.92
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _blob_mesh(blobs: Array, segs: int, rings: int, mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for blob: Array in blobs:
+		var sphere := SphereMesh.new()
+		sphere.radial_segments = segs
+		sphere.rings = rings
+		sphere.radius = 1.0
+		sphere.height = 2.0
+		st.append_from(sphere, 0, Transform3D(Basis.from_scale(blob[1]), blob[0]))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _log_mesh(mat: Material) -> ArrayMesh:
+	var cyl := CylinderMesh.new()
+	cyl.radial_segments = 6
+	cyl.rings = 0
+	cyl.top_radius = 1.0
+	cyl.bottom_radius = 1.0
+	cyl.height = 1.0
+	var st := SurfaceTool.new()
+	st.append_from(cyl, 0, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3.ZERO))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _fern_mesh(mat: Material) -> ArrayMesh:
+	# Five single-quad fronds (two triangles each).
+	var frond := PlaneMesh.new()
+	frond.size = Vector2.ONE
+	var st := SurfaceTool.new()
+	for k: int in 5:
+		var yaw := float(k) * TAU / 5.0
+		var dir := Vector3(sin(yaw), 0.0, cos(yaw))
+		var b := Basis.from_euler(Vector3(deg_to_rad(-26.0), yaw, 0.0)).scaled_local(Vector3(0.24, 1.0, 0.9))
+		st.append_from(frond, 0, Transform3D(b, dir * 0.36 + Vector3(0.0, 0.2, 0.0)))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _litter_mesh(mat: Material) -> ArrayMesh:
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE
+	var st := SurfaceTool.new()
+	st.append_from(quad, 0, Transform3D.IDENTITY)
+	st.append_from(quad, 0, Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3(0.7, 1.0, 0.6)), Vector3(0.35, 0.004, 0.2)))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _sector(p: Vector2, count: int) -> int:
+	return int(floor((atan2(p.y, p.x) + PI) / (TAU / float(count)))) % count
+
+
+func _push(buckets: Dictionary, kind: String, sectors: int, p: Vector2, xf: Transform3D, color: Color) -> void:
+	if not buckets.has(kind):
+		var lists: Array = []
+		for i: int in sectors:
+			lists.append([])
+		buckets[kind] = lists
+	(buckets[kind][_sector(p, sectors)] as Array).append([xf, color])
+
+
+func _multimesh_node(title: String, mesh: Mesh, items: Array) -> void:
+	if items.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = items.size()
+	mm.mesh = mesh
+	var buf := PackedFloat32Array()
+	buf.resize(items.size() * 16)
+	for i: int in items.size():
+		var xf: Transform3D = items[i][0]
+		var c: Color = items[i][1]
+		var o := i * 16
+		buf[o + 0] = xf.basis.x.x
+		buf[o + 1] = xf.basis.y.x
+		buf[o + 2] = xf.basis.z.x
+		buf[o + 3] = xf.origin.x
+		buf[o + 4] = xf.basis.x.y
+		buf[o + 5] = xf.basis.y.y
+		buf[o + 6] = xf.basis.z.y
+		buf[o + 7] = xf.origin.y
+		buf[o + 8] = xf.basis.x.z
+		buf[o + 9] = xf.basis.y.z
+		buf[o + 10] = xf.basis.z.z
+		buf[o + 11] = xf.origin.z
+		buf[o + 12] = c.r
+		buf[o + 13] = c.g
+		buf[o + 14] = c.b
+		buf[o + 15] = 1.0
+	mm.buffer = buf
+	var mmi := add(scene, MultiMeshInstance3D.new(), title) as MultiMeshInstance3D
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _pick(rng: RandomNumberGenerator, palette: Array) -> Color:
+	var c := Color(palette[rng.randi() % palette.size()])
+	var v := rng.randf_range(0.9, 1.08)
+	return Color(c.r * v, c.g * v, c.b * v)
+
+
+func _near_ridge(a: float) -> float:
+	return maxf(7.0, 17.0 + 7.0 * sin(3.0 * a + 0.7) + 4.5 * sin(7.0 * a + 2.1) + 2.5 * sin(13.0 * a + 0.4))
+
+
+func _far_ridge(a: float) -> float:
+	return 36.0 + 9.0 * sin(2.0 * a + 1.3) + 6.0 * sin(5.0 * a + 0.2) + 3.0 * sin(11.0 * a + 2.0)
+
+
+## Ground height on a ridge ring at angle a and radius r (piecewise linear).
+func _ring_y(a: float, r: float, radii: Array, ys: Array, far: bool) -> float:
+	var h := _far_ridge(a) if far else _near_ridge(a)
+	if r <= float(radii[0]):
+		return float(ys[0]) * h
+	for j: int in radii.size() - 1:
+		var r0: float = radii[j]
+		var r1: float = radii[j + 1]
+		if r <= r1:
+			return lerpf(float(ys[j]), float(ys[j + 1]), (r - r0) / (r1 - r0)) * h
+	return float(ys[ys.size() - 1]) * h
+
+
+func _ridge_mesh(radii: Array, ys: Array, far: bool, segs: int, mat: Material) -> ArrayMesh:
+	var grid: Array = []
+	for j: int in radii.size():
+		var row: Array[Vector3] = []
+		for i: int in segs:
+			var a := TAU * float(i) / float(segs)
+			var r := float(radii[j]) * (1.0 + 0.035 * sin(4.0 * a + float(j) * 1.7))
+			var h := _far_ridge(a) if far else _near_ridge(a)
+			row.append(Vector3(cos(a) * r, float(ys[j]) * h, sin(a) * r))
+		grid.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j: int in radii.size() - 1:
+		for i: int in segs:
+			var a: Vector3 = grid[j][i]
+			var b: Vector3 = grid[j][(i + 1) % segs]
+			var c: Vector3 = grid[j + 1][i]
+			var d: Vector3 = grid[j + 1][(i + 1) % segs]
+			_up_tri(st, a, b, c)
+			_up_tri(st, b, d, c)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## Flat-shaded triangle facing up, wound clockwise as seen from its front.
+func _up_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var n := (c - a).cross(b - a)
+	if n.y < 0.0:
+		var t := b
+		b = c
+		c = t
+		n = -n
+	n = n.normalized()
+	for v: Vector3 in [a, b, c]:
+		st.set_normal(n)
+		st.add_vertex(v)
+
+
+func edge_backdrop() -> void:
+	start_scene("EdgeBackdrop")
+	_cast_shadow = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19871031 + 63
+
+	var foliage_mat := _inst_mat("forest_floor", 0.32)
+	# Every instanced material is textured + vertex-coloured, so Web folds
+	# them into one shader family (one warm-up compile).
+	var plain_mat := _inst_mat("forest_floor", 0.5)
+	var frond_mat := _inst_mat("grass", 0.5)
+	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var stone_mat := _inst_mat("sidewalk", 0.35)
+	var bark_mat := _inst_mat("wood", 0.42)
+	var kind_meshes := {
+		"spruce": _spruce_mesh(2.3, 3.7, 6, foliage_mat),
+		"far": _spruce_mesh(2.2, 4.6, 5, plain_mat),
+		"bush": _blob_mesh([
+			[Vector3(0.0, 0.45, 0.0), Vector3(1.0, 0.75, 1.0)],
+			[Vector3(0.6, 0.3, 0.35), Vector3(0.7, 0.55, 0.7)],
+			[Vector3(-0.5, 0.28, -0.4), Vector3(0.65, 0.5, 0.6)],
+		], 5, 2, foliage_mat),
+		"rock": _blob_mesh([[Vector3(0.0, 0.25, 0.0), Vector3(1.0, 0.7, 0.85)]], 5, 2, stone_mat),
+		"log": _log_mesh(bark_mat),
+		"fern": _fern_mesh(frond_mat),
+		"litter": _litter_mesh(plain_mat),
+	}
+
+	var spruce_pal := ["#22383a", "#2a403b", "#1f3236", "#304537", "#263b33"]
+	var far_pal := ["#1c2d33", "#22353a", "#1a2a30", "#203229"]
+	var bush_pal := ["#2d3f33", "#344632", "#3b4a35", "#2a3a2e"]
+	var autumn_pal := ["#8a4a2c", "#9a6232", "#6e3a2a", "#7a6a34"]
+	var rock_pal := ["#6a6f76", "#5d6268", "#707468"]
+	var bark_pal := ["#6b5444", "#5c483b", "#77604b"]
+	var b := {}
+
+	# 1. Front row: brush, boulders and deadfall right on the collision line.
+	for side: String in ["W", "E", "N", "S"]:
+		var along := -66.0
+		while along <= 66.0:
+			var a := along + rng.randf_range(-0.35, 0.35)
+			along += rng.randf_range(1.0, 1.4)
+			var e := _edge_of(side, a)
+			var roll := rng.randf()
+			if roll < 0.10:
+				var length := rng.randf_range(3.5, 5.5)
+				var rad := rng.randf_range(0.32, 0.5)
+				var lp := _side_xz(side, a, e + rad + 0.05)
+				if _edge_blocked(lp, length * 0.5):
+					continue
+				var yaw := deg_to_rad(_side_yaw(side) + 90.0 + rng.randf_range(-8.0, 8.0))
+				_push(b, "log", 4, lp, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(length, rad, rad)), Vector3(lp.x, rad * 0.8, lp.y)), _pick(rng, bark_pal))
+				continue
+			if roll < 0.24:
+				var rs := rng.randf_range(0.9, 1.6)
+				var rp := _side_xz(side, a, e + rs * 0.95)
+				if _edge_blocked(rp, rs):
+					continue
+				var rb := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(rs, rs * rng.randf_range(0.8, 1.3), rs))
+				_push(b, "rock", 4, rp, Transform3D(rb, Vector3(rp.x, -0.1, rp.y)), _pick(rng, rock_pal))
+				continue
+			var s := rng.randf_range(0.95, 1.6)
+			var p := _side_xz(side, a, e + s * 1.15 - 0.15)
+			if _edge_blocked(p, s * 1.15):
+				continue
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.7), s))
+			var col := _pick(rng, autumn_pal) if rng.randf() < 0.16 else _pick(rng, bush_pal)
+			_push(b, "bush", 8, p, Transform3D(basis, Vector3(p.x, 0.0, p.y)), col)
+		# Staggered second row: taller brush and young spruce close the gaps.
+		along = -66.0 + rng.randf() * 0.8
+		while along <= 66.0:
+			var a := along + rng.randf_range(-0.4, 0.4)
+			along += rng.randf_range(1.3, 1.9)
+			var e := _edge_of(side, a)
+			if rng.randf() < 0.3:
+				var ss := rng.randf_range(0.42, 0.65)
+				var sp := _side_xz(side, a, e + 2.3 * ss + 0.6 + rng.randf() * 0.8)
+				if _edge_blocked(sp, 2.3 * ss):
+					continue
+				var sb := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(ss, ss * rng.randf_range(1.0, 1.4), ss))
+				_push(b, "spruce", 8, sp, Transform3D(sb, Vector3(sp.x, 0.0, sp.y)), _pick(rng, spruce_pal))
+				continue
+			var bs := rng.randf_range(1.2, 1.9)
+			var bp := _side_xz(side, a, e + bs * 1.15 + 0.9 + rng.randf() * 0.8)
+			if _edge_blocked(bp, bs * 1.15):
+				continue
+			var bb := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(bs, bs * rng.randf_range(1.3, 2.0), bs))
+			var bc := _pick(rng, autumn_pal) if rng.randf() < 0.12 else _pick(rng, bush_pal)
+			_push(b, "bush", 8, bp, Transform3D(bb, Vector3(bp.x, 0.0, bp.y)), bc)
+
+	# 2. Thicket: skirted spruce and brush 1-16 m deep.
+	var gx := -80.0
+	while gx <= 80.0:
+		var gz := -80.0
+		while gz <= 80.0:
+			var p := Vector2(gx + rng.randf_range(-1.2, 1.2), gz + rng.randf_range(-1.2, 1.2))
+			gz += 3.0
+			var o := _outside(p)
+			if o < 0.8 or o > 16.0:
+				continue
+			if o < 6.0 and rng.randf() < 0.25:
+				var bs := rng.randf_range(1.1, 1.8)
+				if o - bs * 1.15 < -0.1 or _edge_blocked(p, bs * 1.15):
+					continue
+				var bb := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(bs, bs * rng.randf_range(1.1, 1.8), bs))
+				_push(b, "bush", 8, p, Transform3D(bb, Vector3(p.x, 0.0, p.y)), _pick(rng, bush_pal))
+				continue
+			var s := rng.randf_range(0.85, 1.5)
+			var r := 2.3 * s
+			if o - r < 0.15 or _edge_blocked(p, r):
+				# Too close for a full spruce: a sapling still thickens the line.
+				s = rng.randf_range(0.42, 0.62)
+				r = 2.3 * s
+				if o - r < 0.15 or _edge_blocked(p, r):
+					continue
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.4), s))
+			var col := Color("#5a4632") if rng.randf() < 0.05 else _pick(rng, spruce_pal)
+			_push(b, "spruce", 8, p, Transform3D(basis, Vector3(p.x, 0.0, p.y)), col)
+		gx += 3.0
+
+	# 3. Deep woods out to the ridges.
+	gx = -118.0
+	while gx <= 118.0:
+		var gz := -118.0
+		while gz <= 118.0:
+			var p := Vector2(gx + rng.randf_range(-2.0, 2.0), gz + rng.randf_range(-2.0, 2.0))
+			gz += 5.4
+			if _outside(p) < 15.0 or p.length() > 132.0 or _edge_blocked(p, 2.5):
+				continue
+			var s := rng.randf_range(1.0, 1.8)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.35), s))
+			var y := maxf(0.0, _ring_y(atan2(p.y, p.x), p.length(), NEAR_RING_R, NEAR_RING_Y, false) - 0.4)
+			_push(b, "far", 8, p, Transform3D(basis, Vector3(p.x, y, p.y)), _pick(rng, far_pal))
+		gx += 5.4
+
+	# 4. Treelines along both ridge rings.
+	for ring: Array in [[122.0, 5.0, 1.1, 1.7, false], [142.0, 4.2, 1.3, 2.1, false], [240.0, 7.0, 2.2, 3.0, true]]:
+		var rr: float = ring[0]
+		var far: bool = ring[4]
+		var steps := int(TAU * rr / float(ring[1]))
+		for i: int in steps:
+			var a := TAU * (float(i) + rng.randf_range(-0.3, 0.3)) / float(steps)
+			var r := rr + rng.randf_range(-3.0, 3.0)
+			var p := Vector2(cos(a) * r, sin(a) * r)
+			var y := _ring_y(a, r, FAR_RING_R if far else NEAR_RING_R, FAR_RING_Y if far else NEAR_RING_Y, far) - 0.5
+			var s := rng.randf_range(float(ring[2]), float(ring[3]))
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.3), s))
+			_push(b, "far", 8, p, Transform3D(basis, Vector3(p.x, y, p.y)), _pick(rng, far_pal))
+
+	# 5. Ground cover inside the play space along the edge: ferns, leaves, stones.
+	var trails: Array[Array] = []
+	for m: Array in TRAIL_MOUTHS:
+		trails.append([m[2], _side_xz(m[0], m[1], _edge_of(m[0], m[1]) + TRAIL_DEPTH)])
+	gx = -63.0
+	while gx <= 63.0:
+		var gz := -63.0
+		while gz <= 63.0:
+			var p := Vector2(gx + rng.randf_range(-0.8, 0.8), gz + rng.randf_range(-0.8, 0.8))
+			gz += 1.9
+			var inside := -_outside(p)
+			if inside < 0.3 or inside > 17.0 or not _is_clear_for_tree(p, 0.3):
+				continue
+			var skip := false
+			for t: Array in trails:
+				if _dist_to_segment(p, t[0], t[1]) < 1.8:
+					skip = true
+					break
+			for puddle: Vector3 in PUDDLE_SPOTS:
+				if p.distance_to(Vector2(puddle.x, puddle.z)) < puddle.y + 1.2:
+					skip = true
+					break
+			if skip:
+				continue
+			var roll := rng.randf()
+			var yaw := rng.randf() * TAU
+			if roll < 0.45:
+				var fs := rng.randf_range(0.55, 1.05)
+				var fc := Color("#4e4a2c") if rng.randf() < 0.2 else _pick(rng, ["#33503b", "#3c5a3c", "#2f4b37"])
+				_push(b, "fern", 4, p, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * fs), Vector3(p.x, 0.0, p.y)), fc)
+			elif roll < 0.66:
+				var sz := Vector3(rng.randf_range(0.5, 1.3), 1.0, rng.randf_range(0.45, 1.1))
+				_push(b, "litter", 4, p, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(sz), Vector3(p.x, 0.045 + rng.randf() * 0.004, p.y)), _pick(rng, ["#5e3420", "#6e4424", "#4c2c1e", "#6a5428", "#523a24"]))
+			elif roll < 0.72:
+				var ss := rng.randf_range(0.16, 0.32)
+				_push(b, "rock", 4, p, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(ss, ss * 0.8, ss)), Vector3(p.x, -0.06, p.y)), _pick(rng, rock_pal))
+		gx += 1.9
+
+	var counts: Array[String] = []
+	for kind: String in ["spruce", "far", "bush", "rock", "log", "fern", "litter"]:
+		var lists: Array = b.get(kind, [])
+		var total := 0
+		for i: int in lists.size():
+			_multimesh_node("%s%d" % [kind.capitalize(), i], kind_meshes[kind], lists[i])
+			total += (lists[i] as Array).size()
+		counts.append("%s %d" % [kind, total])
+	print("maple_hollow edge backdrop: ", ", ".join(counts))
+
+	# 6. Ridges fading into the fog.
+	var hills := add(scene, MeshInstance3D.new(), "NearRidge") as MeshInstance3D
+	hills.mesh = _ridge_mesh(NEAR_RING_R, NEAR_RING_Y, false, 96, surface("#1d272d", "forest_floor", 0.06))
+	hills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var far_hills := add(scene, MeshInstance3D.new(), "FarRidge") as MeshInstance3D
+	far_hills.mesh = _ridge_mesh(FAR_RING_R, FAR_RING_Y, true, 72, paint("#232c40"))
+	far_hills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# 7. Far landmarks: a manned lookout on the north ridge, a radio mast and
+	# the lights of the next valley to the south-east.
+	var dark := paint("#26282c")
+	var amber := lit("#ffbf6e")
+	var red := lit("#ff4a3a")
+	var ta := atan2(-0.82, -0.57)
+	var tr := 146.0
+	var tb := Vector3(cos(ta) * tr, _ring_y(ta, tr, NEAR_RING_R, NEAR_RING_Y, false) - 0.5, sin(ta) * tr)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			beam(tb + Vector3(2.4 * x, 0.0, 2.4 * z), tb + Vector3(1.4 * x, 15.0, 1.4 * z), 0.3, dark)
+	for y: float in [4.0, 9.0]:
+		beam(tb + Vector3(-2.1, y, -2.1), tb + Vector3(1.8, y + 4.5, 1.8), 0.14, dark)
+		beam(tb + Vector3(2.1, y, -2.1), tb + Vector3(-1.8, y + 4.5, 1.8), 0.14, dark)
+	box(tb + Vector3(0.0, 15.3, 0.0), Vector3(3.6, 0.7, 3.6), dark, false)
+	box(tb + Vector3(0.0, 16.05, 0.0), Vector3(3.3, 0.8, 3.3), amber, false)
+	tube(tb + Vector3(0.0, 17.2, 0.0), 2.6, 1.4, dark, 0.05)
+	box(tb + Vector3(0.0, 18.2, 0.0), Vector3(0.35, 0.35, 0.35), red, false)
+	var ma := atan2(0.55, 0.83)
+	var mr := 244.0
+	var mb := Vector3(cos(ma) * mr, _ring_y(ma, mr, FAR_RING_R, FAR_RING_Y, true) - 1.0, sin(ma) * mr)
+	for k: int in 3:
+		var ka := float(k) * TAU / 3.0
+		beam(mb + Vector3(cos(ka) * 1.6, 0.0, sin(ka) * 1.6), mb + Vector3(0.0, 46.0, 0.0), 0.22, dark)
+	for y: float in [23.0, 46.0]:
+		box(mb + Vector3(0.0, y, 0.0), Vector3(0.7, 0.7, 0.7), red, false)
+	var town := ["#ffd38a", "#ffeeb0", "#ffb86a", "#9fd0ff"]
+	for i: int in 34:
+		var a := ma + rng.randf_range(-0.22, 0.22)
+		var r := rng.randf_range(226.0, 238.0)
+		var at := Vector3(cos(a) * r, _ring_y(a, r, FAR_RING_R, FAR_RING_Y, true) + 0.4, sin(a) * r)
+		box(at, Vector3.ONE * rng.randf_range(0.5, 0.9), lit(town[i % town.size()]), false)
+
+	flush()
+	props["edge_backdrop"] = save("res://props/borders/maple_hollow/edge_backdrop.scn")
+	scene.free()
+	_cast_shadow = true
+
+
+# ------------------------------------------------------------------------------
+# Level placement + collision
+# ------------------------------------------------------------------------------
+
+func district_edge() -> void:
+	section("DistrictEdge")
+	_cast_shadow = false
+	prop("edge_backdrop", Vector3.ZERO)
+	var gravel := surface("#b6aca0", "dirt_trail", 0.24)
+	var dirt := surface("#9a8b7b", "dirt_trail", 0.26)
+
+	# Logging road exits: ranger roadblock on the line, the road running on
+	# into the woods and bending out of sight.
+	for road: Array in ROAD_ENDS:
+		var side: String = road[0]
+		var c: float = road[1]
+		var at := _side_xz(side, c, EDGE)
+		prop("ranger_roadblock", Vector3(at.x, 0.0, at.y), _side_yaw(side))
+		lamp(_local_to_world(side, c, EDGE, Vector3(FLOODLIGHT.x, 4.6, 1.2)), "#dfe8ff")
+		var pts := _road_points(road)
+		var w := float(road[2]) * 2.0
+		_trail_ribbon(pts[0], pts[1], w, gravel, 0.026)
+		_trail_ribbon(pts[1], pts[2], w - 0.6, gravel, 0.026)
+	# West: the ranger pickup that set the block. East: a storm-felled pine and flares.
+	model("cars", "truck", _local_to_world("W", 32.0, EDGE, Vector3(-1.2, 0.0, -9.5)), 5.0, 252.0, false, "#5d7a5a")
+	var bark := surface("#5b463b", "wood", 0.42)
+	var crown := surface("#2a3f3b", "forest_floor", 0.3)
+	var fall_yaw := _side_yaw("E") + 10.0
+	var fall := _local_to_world("E", 15.0, EDGE, Vector3(0.5, 0.0, -11.0))
+	tube(fall + Vector3(0.0, 0.5, 0.0), 0.5, 15.0, bark, 0.7, false, Vector3(0.0, fall_yaw, 90.0))
+	var tip := _local_to_world("E", 15.0, EDGE, Vector3(-6.5, 0.0, -9.9))
+	tube(tip + Vector3(0.0, 1.2, 0.0), 1.9, 4.2, crown, 0.1, false, Vector3(0.0, fall_yaw, 90.0))
+	for i: int in 3:
+		var flare := _local_to_world("E", 15.0, EDGE, Vector3(-1.8 + float(i) * 1.8, 0.0, -3.0 - float(i % 2) * 0.8))
+		box(flare + Vector3(0.0, 0.06, 0.0), Vector3(0.32, 0.07, 0.07), lit("#ff3b2f"), false, Vector3(0.0, float(i) * 50.0, 0.0))
+
+	# Mill Creek leaves through culverts at both ends.
+	for side: String in ["N", "S"]:
+		var at := _side_xz(side, CREEK_X, EDGE)
+		prop("creek_culvert", Vector3(at.x, 0.0, at.y), _side_yaw(side))
+
+	# Game trails: from each enemy spawn into the trees to a blowdown.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1031
+	for m: Array in TRAIL_MOUTHS:
+		var side: String = m[0]
+		var c: float = m[1]
+		var start: Vector2 = m[2]
+		var e := _edge_of(side, c)
+		var mouth := _side_xz(side, c, e - 1.0)
+		_trail_ribbon(start, mouth, 2.4, dirt, 0.021)
+		_trail_ribbon(mouth, _side_xz(side, c, e + TRAIL_DEPTH - 0.4), 2.1, dirt, 0.021)
+		var at := _side_xz(side, c, e + TRAIL_DEPTH - 0.5)
+		prop("trail_blowdown", Vector3(at.x, 0.0, at.y), _side_yaw(side) + rng.randf_range(-4.0, 4.0))
+	_cast_shadow = true
+
+
+## Replaces the old invisible walls: collision sits exactly on the treeline,
+## roadblock fences and culvert headwalls, with a notch down each game trail
+## that ends at its blowdown.
+func boundary() -> void:
+	section("Treeline")
+	for side: String in ["W", "E", "N", "S"]:
+		var gaps: Array[Vector2] = []
+		for m: Array in TRAIL_MOUTHS:
+			if m[0] == side:
+				gaps.append(Vector2(float(m[1]) - TRAIL_HW, float(m[1]) + TRAIL_HW))
+		var cuts: Array[float] = [-66.0, 66.0]
+		if side == "E":
+			cuts.append(CEMETERY_SPAN.x)
+			cuts.append(CEMETERY_SPAN.y)
+		for gap: Vector2 in gaps:
+			cuts.append(gap.x)
+			cuts.append(gap.y)
+		cuts.sort()
+		for i: int in cuts.size() - 1:
+			var a0 := cuts[i]
+			var a1 := cuts[i + 1]
+			var mid := (a0 + a1) * 0.5
+			var in_gap := false
+			for gap: Vector2 in gaps:
+				if mid > gap.x and mid < gap.y:
+					in_gap = true
+			if in_gap or a1 - a0 < 0.01:
+				continue
+			_wall_box(side, a0, a1, _edge_of(side, mid), EDGE + WALL_DEPTH)
+	for m: Array in TRAIL_MOUTHS:
+		var side: String = m[0]
+		var c: float = m[1]
+		var e := _edge_of(side, c)
+		_wall_box(side, c - TRAIL_HW - 1.0, c - TRAIL_HW, e, e + TRAIL_DEPTH + 1.5)
+		_wall_box(side, c + TRAIL_HW, c + TRAIL_HW + 1.0, e, e + TRAIL_DEPTH + 1.5)
+		_wall_box(side, c - TRAIL_HW, c + TRAIL_HW, e + TRAIL_DEPTH - 0.5, e + TRAIL_DEPTH + 1.5)
+
+
+func _wall_box(side: String, a0: float, a1: float, d0: float, d1: float) -> void:
+	var c := _side_xz(side, (a0 + a1) * 0.5, (d0 + d1) * 0.5)
+	var h := WALL_TOP - WALL_BOTTOM
+	var size := Vector3(d1 - d0, h, a1 - a0) if side == "W" or side == "E" else Vector3(a1 - a0, h, d1 - d0)
+	collider(Vector3(c.x, (WALL_TOP + WALL_BOTTOM) * 0.5, c.y), size)
