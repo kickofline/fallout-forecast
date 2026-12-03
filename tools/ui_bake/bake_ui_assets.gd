@@ -154,6 +154,13 @@ func _preview(district: String, outfile: String, size: Vector2i, cam_args: Array
 	for i in 4:
 		await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
+	# The window can't go below the 4:3 minimum, so a wider card is cropped
+	# out of the middle of the frame (never squashed) before scaling.
+	var src := Vector2(img.get_size())
+	var want := float(size.x) / float(size.y)
+	if absf(src.x / src.y - want) > 0.01:
+		var crop := Vector2i(src.x, roundi(src.x / want)) if src.x / src.y < want else Vector2i(roundi(src.y * want), src.y)
+		img = img.get_region(Rect2i((Vector2i(src) - crop) / 2, crop))
 	if img.get_size() != size:
 		img.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 	img.save_png(outfile)
