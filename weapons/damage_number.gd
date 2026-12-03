@@ -6,9 +6,9 @@ const POP_TIME := 0.14
 const FADE_START := 0.45
 const LIFETIME := 0.70
 const DRIFT_SPEED := 36.0
-const OUTLINE := Color("#17212c")
-const NORMAL := Color("#f4f5e5")
-const CRITICAL := Color("#ff4f6a")
+const OUTLINE := BroadcastUI.HELMET_RIM
+const NORMAL := BroadcastUI.HELMET_AMBER
+const CRITICAL := BroadcastUI.HELMET_RED
 
 class Marker:
 	var enemy_id: int

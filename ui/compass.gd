@@ -1,12 +1,13 @@
 extends Control
+## Curved 1987 visor heading arc hugging the top brow of the helmet glass.
 ## North is -Z, east is +X. Positions are sampled separately from camera yaw.
 
 const ARC := 90.0
 const RANGE_METERS := 45.0
 const SCAN_INTERVAL := 0.10
 const WARNING_TIME := 2.5
-const INFECTED := Color("#ff554f")
-const OBJECTIVE := Color("#ffd56a")
+const INFECTED := BroadcastUI.HELMET_RED
+const OBJECTIVE := BroadcastUI.HELMET_AMBER
 const CARDINALS := ["N", "E", "S", "W"]
 
 enum Marker { INFECTED, ELITE, BOSS, TEAMMATE }
@@ -24,11 +25,11 @@ var _heading := 0.0
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-	offset_left = -180
-	offset_right = 180
-	offset_top = 8
-	offset_bottom = 36
-	pivot_offset.x = 180
+	offset_left = -190
+	offset_right = 190
+	offset_top = 12
+	offset_bottom = 44
+	pivot_offset.x = 190
 	scale = Vector2.ONE * Settings.hud_scale
 	if DisplayServer.get_name() == "headless" or Net.dedicated:
 		hide()
@@ -62,7 +63,7 @@ func _process(delta: float) -> void:
 		_scan_left = SCAN_INTERVAL
 		_scan(player)
 	var busy := _warning_left > 0.0 or not _markers.is_empty()
-	modulate.a = move_toward(modulate.a, 1.0 if busy else 0.6, delta * 3.0)
+	modulate.a = move_toward(modulate.a, 1.0 if busy else 0.72, delta * 3.0)
 	queue_redraw()
 
 
@@ -96,14 +97,24 @@ func _offset(at: Vector3) -> float:
 
 
 func _tape_x(angle: float) -> float:
-	return size.x * 0.5 + clampf(angle / ARC, -1.0, 1.0) * (size.x * 0.5 - 10.0)
+	return size.x * 0.5 + clampf(angle / ARC, -1.0, 1.0) * (size.x * 0.5 - 12.0)
+
+
+func _arc_y(x: float, base_y := 20.0) -> float:
+	var u := (x - size.x * 0.5) / maxf(size.x * 0.5, 1.0)
+	return base_y + BroadcastUI.helmet_curve_y(u, 5.5)
 
 
 func _draw() -> void:
 	if not _live:
 		return
-	# No backing box: a faint baseline and ticks only.
-	draw_line(Vector2(0, 23), Vector2(size.x, 23), Color(BroadcastUI.MUTED, 0.25), 1.0)
+	# Curved visor baseline arc.
+	var base_pts := PackedVector2Array()
+	for i in range(17):
+		var tx := size.x * (float(i) / 16.0)
+		base_pts.append(Vector2(tx, _arc_y(tx, 21.0)))
+	draw_polyline(base_pts, Color(BroadcastUI.HELMET_CYAN, 0.28), 1.0, true)
+
 	var first := floori((_heading - ARC) / 15.0)
 	for i in range(first, first + 14):
 		var bearing := i * 15
@@ -111,27 +122,36 @@ func _draw() -> void:
 		if absf(offset) > ARC:
 			continue
 		var x := _tape_x(offset)
+		var y_base := _arc_y(x, 21.0)
 		var major := bearing % 45 == 0
 		var degrees := posmod(bearing, 360)
-		var fade := 1.0 - absf(offset) / ARC * 0.7
-		draw_line(Vector2(x, 17.0 if major else 20.0), Vector2(x, 23), Color(BroadcastUI.MUTED, 0.7 * fade), 1.0)
+		var fade := 1.0 - absf(offset) / ARC * 0.72
+		var tick_col := BroadcastUI.HELMET_AMBER if degrees % 90 == 0 else BroadcastUI.HELMET_CYAN
+		draw_line(Vector2(x, y_base - (6.0 if major else 3.0)), Vector2(x, y_base), Color(tick_col, 0.72 * fade), 1.0, true)
 		if degrees % 90 == 0:
-			_caption(CARDINALS[degrees / 90], Vector2(clampf(x, 12.0, size.x - 12.0), 14), 18, Color(BroadcastUI.PAPER, fade))
+			var cx := clampf(x, 14.0, size.x - 14.0)
+			_caption(CARDINALS[degrees / 90], Vector2(cx, y_base - 8.0), 17, Color(BroadcastUI.HELMET_AMBER, fade))
+
 	if _warning_left > 0.0:
 		_draw_warning()
 	for marker in _markers:
 		_draw_marker(marker)
 	_draw_objectives()
+
+	# Center visor heading caret + subtle notch.
 	var center := size.x * 0.5
-	draw_colored_polygon(PackedVector2Array([Vector2(center - 4, 30), Vector2(center, 25), Vector2(center + 4, 30)]), BroadcastUI.CYAN)
+	var cy := _arc_y(center, 21.0)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(center - 4.0, cy + 7.0),
+		Vector2(center, cy + 2.0),
+		Vector2(center + 4.0, cy + 7.0),
+	]), BroadcastUI.HELMET_CYAN)
 
 
 func _caption(text: String, at: Vector2, font_size: int, color: Color) -> void:
 	var font := BroadcastUI.FONT
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var origin := at - Vector2(width * 0.5, 0)
-	draw_string_outline(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, BroadcastUI.INK)
-	draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	BroadcastUI.helmet_draw_text(self, at - Vector2(width * 0.5, 0.0), text, font_size, color, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.22)
 
 
 func _draw_marker(marker: Vector4) -> void:
@@ -141,22 +161,23 @@ func _draw_marker(marker: Vector4) -> void:
 	var kind := int(marker.w)
 	var color := INFECTED
 	if kind == Marker.ELITE or kind == Marker.BOSS:
-		color = BroadcastUI.PINK
+		color = BroadcastUI.HELMET_RED
 	elif kind == Marker.TEAMMATE:
-		color = BroadcastUI.CYAN
-	color.a = lerpf(0.56, 1.0, proximity)
-	var point := Vector2(_tape_x(angle), 25.0)
+		color = BroadcastUI.HELMET_CYAN
+	color.a = lerpf(0.55, 1.0, proximity)
+	var x := _tape_x(angle)
+	var point := Vector2(x, _arc_y(x, 23.0))
 	if absf(angle) > ARC:
 		_edge_marker(point, angle, color)
 		return
-	var radius := lerpf(2.5, 4.4, proximity)
+	var radius := lerpf(2.3, 4.2, proximity)
 	match kind:
 		Marker.TEAMMATE: draw_circle(point, radius * 0.68, color, true, -1.0, true)
 		Marker.INFECTED: draw_circle(point, radius, color, true, -1.0, true)
 		Marker.ELITE: _diamond(point, radius + 1.5, color)
 		Marker.BOSS:
-			_diamond(point, radius + 4, color)
-			draw_circle(point, 2.0, BroadcastUI.PAPER)
+			_diamond(point, radius + 3.8, BroadcastUI.HELMET_ACID)
+			draw_circle(point, 1.8, BroadcastUI.HELMET_PAPER)
 
 
 func _draw_objectives() -> void:
@@ -167,20 +188,20 @@ func _draw_objectives() -> void:
 			continue
 		var objective := node as Node3D
 		var angle := _offset(objective.global_position)
-		var point := Vector2(_tape_x(angle), 24.0)
+		var x := _tape_x(angle)
+		var point := Vector2(x, _arc_y(x, 22.0))
 		var color := _objective_color(objective)
 		if absf(angle) > ARC:
 			_edge_marker(point, angle, color)
 		else:
 			_objective_icon(point, str(objective.get_meta("compass_icon", "")), color)
-		# Reserve the label slot for the marker closest to the caret.
 		if absf(angle) <= best_angle:
 			best_angle = absf(angle)
 			nearest = objective
 	if nearest:
 		var distance := roundi(_camera_at.distance_to(nearest.global_position))
-		var x := clampf(_tape_x(_offset(nearest.global_position)), 16.0, size.x - 16.0)
-		_caption("%dm" % distance, Vector2(x, 42), 16, _objective_color(nearest))
+		var x := clampf(_tape_x(_offset(nearest.global_position)), 18.0, size.x - 18.0)
+		_caption("%dm" % distance, Vector2(x, _arc_y(x, 38.0)), 15, _objective_color(nearest))
 
 
 func _objective_color(node: Node3D) -> Color:
@@ -191,21 +212,17 @@ func _objective_color(node: Node3D) -> Color:
 func _objective_icon(point: Vector2, icon: String, color: Color) -> void:
 	match icon:
 		"drop":
-			draw_arc(point + Vector2(0, -1), 6.0, PI, TAU, 12, color, 1.5, true)
-			draw_polyline(PackedVector2Array([point + Vector2(-6, -1), point + Vector2(-2, 3),
-				point + Vector2(2, 3), point + Vector2(6, -1)]), color, 1.0, true)
-			draw_rect(Rect2(point + Vector2(-2, 3), Vector2(4, 4)), color)
+			GameIcon.helmet_draw_glyph(self, point, "drop", color, 12.0)
 		"station":
-			draw_rect(Rect2(point - Vector2(5, 5), Vector2(10, 10)), color, false, 1.5)
-			draw_line(point + Vector2(-4, -1), point + Vector2(4, -1), color)
+			GameIcon.helmet_draw_glyph(self, point, "supply", color, 11.0)
 		_:
-			_diamond(point, 5.0, color)
+			_diamond(point, 4.5, color)
 
 
 func _edge_marker(at: Vector2, angle: float, color: Color) -> void:
 	var inward := -signf(angle)
-	draw_polyline(PackedVector2Array([at + Vector2(inward * 4, -3), at,
-		at + Vector2(inward * 4, 3)]), color, 1.8, true)
+	draw_polyline(PackedVector2Array([at + Vector2(inward * 4.0, -3.0), at,
+		at + Vector2(inward * 4.0, 3.0)]), color, 1.5, true)
 
 
 func _diamond(at: Vector2, radius: float, color: Color) -> void:
@@ -215,7 +232,11 @@ func _diamond(at: Vector2, radius: float, color: Color) -> void:
 
 func _draw_warning() -> void:
 	var x := _tape_x(_offset(_warning_at))
-	var pulse := 0.76 if Settings.reduced_flash else 0.58 + 0.30 * sin(_warning_left * TAU * 2.0)
+	var y := _arc_y(x, 19.0)
+	var pulse := 0.78 if Settings.reduced_flash else 0.56 + 0.34 * sin(_warning_left * TAU * 2.5)
 	var color := Color(INFECTED, pulse * minf(1.0, _warning_left * 3.0))
-	draw_colored_polygon(PackedVector2Array([Vector2(maxf(0.0, x - 12), 0), Vector2(minf(size.x, x + 12), 0),
-		Vector2(x, 18)]), color)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(maxf(2.0, x - 10.0), y - 14.0),
+		Vector2(minf(size.x - 2.0, x + 10.0), y - 14.0),
+		Vector2(x, y - 2.0),
+	]), color)

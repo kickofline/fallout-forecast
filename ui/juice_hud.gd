@@ -1,54 +1,167 @@
 extends CanvasLayer
-## Screen-level juice for the local player (main.gd adds it next to the HUD):
-## - trailing white chunk on the health and suit bars after damage
-## - SUIT BREACH warning: vignette and beep while suit < 25% and exposed
-## - downed view: desaturated, heartbeat
-## - rain drips running down the screen while exposed in rain
-## - wave intro card ("WAVE 3", plus the modifier) as each storm starts
-## - small popups beside the reticle (Juice.popup: scrap, "x3" multikills)
+## Visor-integrated screen juice for the local player:
+## - Suit breach alarm beep + subtle elliptical visor gasket pulse (rain beads &
+##   glass condensation now live on HelmetVisorShell)
+## - Downed view: desaturated vignette (zero screen-copy on WebGL2) + heartbeat
+## - Compact visor wave-transition stencil flash (W-03 + icon)
+## - Reticle-side diegetic micro-chips (icon + compact value/code for Juice.popup)
 
-const TRAIL_DELAY := 0.35
-
-var _trail := {}  # bar -> {chunk, value, hold}
 var _vignette: ColorRect
 var _breach_beep := 0.0
-var _drips: ColorRect
 var _desat: ColorRect
-var _heart := AudioStreamPlayer.new()
-var _overlay := CanvasLayer.new()
-var _card_panel := PanelContainer.new()
-var _card_tween: Tween
-var _card := Label.new()
-var _card_sub := Label.new()
-var _ticker := VBoxContainer.new()
+var _heart: AudioStreamPlayer
+var _overlay: CanvasLayer
+var _wave_flash: Control
+var _micro_feed: Control
 var _clock := 0.0
 var _warming := false
-var _seen_drips := false
 var _seen_breach := false
 var _seen_downed := false
+var _kill_times: Array = []
 static var _cached_shaders := {}
+
+
+class WaveStencilFlash extends Control:
+	var code := ""
+	var sub := ""
+	var acid := false
+	var left := 0.0
+	var total := 1.75
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hide()
+
+	func trigger(new_code: String, new_sub: String, is_acid: bool) -> void:
+		code = new_code
+		sub = new_sub
+		acid = is_acid
+		left = total
+		show()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if left <= 0.0:
+			if visible:
+				hide()
+			return
+		left = maxf(0.0, left - delta)
+		if left <= 0.0:
+			hide()
+		queue_redraw()
+
+	func _draw() -> void:
+		if left <= 0.0:
+			return
+		var elapsed := total - left
+		var alpha := minf(clampf(elapsed / 0.16, 0.0, 1.0), clampf(left / 0.38, 0.0, 1.0))
+		var accent := BroadcastUI.HELMET_ACID if acid else BroadcastUI.HELMET_AMBER
+		var col := Color(accent, alpha)
+		var cx := size.x * 0.5
+		var w := 220.0
+		# Thin horizontal visor stencil ticks.
+		draw_line(Vector2(cx - w * 0.5, 4.0), Vector2(cx + w * 0.5, 4.0), Color(col, alpha * 0.5), 1.0)
+		draw_line(Vector2(cx - w * 0.5, size.y - 4.0), Vector2(cx + w * 0.5, size.y - 4.0), Color(col, alpha * 0.5), 1.0)
+		BroadcastUI.helmet_draw_text(self, Vector2(cx - 120.0, 34.0), code, 34, col, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 0.35)
+		if not sub.is_empty():
+			var sub_col := Color(BroadcastUI.HELMET_ACID if acid else BroadcastUI.HELMET_CYAN, alpha * 0.9)
+			BroadcastUI.helmet_draw_text(self, Vector2(cx - 140.0, 52.0), sub, 16, sub_col, HORIZONTAL_ALIGNMENT_CENTER, 280.0, 0.2)
+
+
+class ReticleMicroFeed extends Control:
+	# Each item: {glyph, label, color, age, life}
+	var items: Array[Dictionary] = []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func push(raw_text: String, color: Color) -> void:
+		var parsed := _compact(raw_text, color)
+		items.append({"glyph": parsed[0], "label": parsed[1], "color": parsed[2], "age": 0.0, "life": 1.15})
+		while items.size() > 2:
+			items.pop_front()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if items.is_empty():
+			return
+		for i in range(items.size() - 1, -1, -1):
+			items[i].age += delta
+			if items[i].age >= items[i].life:
+				items.remove_at(i)
+		queue_redraw()
+
+	func _draw() -> void:
+		if items.is_empty():
+			return
+		var hud_s := Settings.hud_scale
+		for i in items.size():
+			var it: Dictionary = items[i]
+			var remain := float(it.life) - float(it.age)
+			var alpha := minf(clampf(float(it.age) * 10.0, 0.0, 1.0), clampf(remain / 0.32, 0.0, 1.0))
+			var drift := float(it.age) * 8.0
+			var y := size.y - float(items.size() - i) * 20.0 * hud_s - drift
+			var col := Color(it.color, alpha)
+			var x := 0.0
+			if not str(it.glyph).is_empty():
+				GameIcon.helmet_draw_glyph(self, Vector2(x + 7.0, y + 8.0), str(it.glyph), col, 13.0 * hud_s)
+				x += 18.0 * hud_s
+			if not str(it.label).is_empty():
+				BroadcastUI.helmet_draw_text(self, Vector2(x, y + 14.0), str(it.label), roundi(17.0 * hud_s), col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.24)
+
+	static func _compact(raw: String, color: Color) -> Array:
+		var up := raw.strip_edges().to_upper()
+		if up.ends_with(" SCRAP"):
+			return ["scrap", up.replace(" SCRAP", "").strip_edges(), BroadcastUI.HELMET_AMBER]
+		if up.begins_with("X") and up.substr(1).is_valid_int():
+			return ["", up, BroadcastUI.HELMET_AMBER]
+		if up.contains("JAMMED"):
+			return ["jam", "JAM", BroadcastUI.HELMET_RED]
+		if up.contains("POUCH FULL") or up.contains("FULL"):
+			return ["jam", "FULL", BroadcastUI.HELMET_AMBER]
+		if up.begins_with("NO "):
+			return ["jam", "0", BroadcastUI.HELMET_AMBER]
+		if up.contains("ALLY SUIT"):
+			var pct := up.replace("ALLY SUIT", "").strip_edges()
+			return ["filter", pct, BroadcastUI.HELMET_CYAN]
+		if up.contains("ACID CLEARED") or up.contains("CLOUD CLEARED"):
+			return ["shelter", "CLR", BroadcastUI.HELMET_CYAN]
+		if up.contains("EMP"):
+			return ["static", "EMP", BroadcastUI.HELMET_CYAN]
+		if up.contains("LUCKY"):
+			return ["skull", "x1", BroadcastUI.HELMET_AMBER]
+		if up.contains("SUIT UNLOCKED"):
+			return ["award", "SUIT", BroadcastUI.HELMET_ACID]
+		# Keep short tactical combat feedback compact (max 10 chars).
+		return ["", up.replace("!", "").left(10), color]
 
 
 func _ready() -> void:
 	layer = 2
+	if DisplayServer.get_name() == "headless" or Net.dedicated:
+		hide()
+		set_process(false)
+		return
+	_heart = AudioStreamPlayer.new()
+	_overlay = CanvasLayer.new()
 	_build_screen_layers()
 	_overlay.layer = 7
 	add_child(_overlay)
-	_build_card()
+	_build_wave_flash()
 	add_child(preload("res://ui/tape_choice.gd").new())
-	# Just right of the reticle, small, so it reads without leaving the crosshair.
-	_ticker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_ticker.offset_left = 26
-	_ticker.offset_right = 226
-	_ticker.offset_top = -40
-	_ticker.offset_bottom = -6
-	_ticker.alignment = BoxContainer.ALIGNMENT_END
-	_ticker.add_theme_constant_override("separation", 2)
-	_ticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_overlay.add_child(_ticker)
+
+	_micro_feed = ReticleMicroFeed.new()
+	_micro_feed.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_micro_feed.offset_left = 28.0
+	_micro_feed.offset_right = 188.0
+	_micro_feed.offset_top = -46.0
+	_micro_feed.offset_bottom = -4.0
+	_overlay.add_child(_micro_feed)
+
 	Juice.popup_requested.connect(_on_popup)
 	WeatherManager.phase_changed.connect(_on_phase)
 	GameManager.combat_hit.connect(_on_combat_hit)
+
 	_heart.stream = load("res://assets/audio/sfx/heartbeat.wav")
 	if _heart.stream is AudioStreamWAV:
 		var wav := (_heart.stream as AudioStreamWAV).duplicate() as AudioStreamWAV
@@ -88,34 +201,26 @@ func _shader_rect(key: String, code: String) -> ColorRect:
 ## ANGLE/WebGL2 compiles their shaders during warm-up rather than mid-combat.
 func warm_shaders(active: bool) -> void:
 	_warming = active
-	for rect in [_drips, _desat, _vignette]:
+	for rect in [_desat, _vignette]:
 		if rect == null:
 			continue
 		(rect.material as ShaderMaterial).set_shader_parameter("amount", 0.0)
 		rect.visible = active
+	var hud := get_parent().get_node_or_null("HUD") if get_parent() else null
+	if hud and hud.has_method("visor_shell"):
+		var shell = hud.visor_shell()
+		if shell and shell.has_method("warm_shaders"):
+			shell.warm_shaders(active)
 
 
 func _build_screen_layers() -> void:
-	_drips = _shader_rect("drips", """shader_type canvas_item;
-uniform float amount = 0.0;
-float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
-void fragment(){
-	float col = floor(UV.x * 34.0);
-	float speed = 0.15 + h(col) * 0.35;
-	float y = fract(UV.y * 0.6 - TIME * speed + h(col + 3.0));
-	float streak = smoothstep(0.0, 0.02, y) * (1.0 - smoothstep(0.02, 0.22, y));
-	float lane = 1.0 - smoothstep(0.0, 0.08, abs(fract(UV.x * 34.0) - 0.5) - 0.02);
-	// Fallout rain: the same eerie green as the drops in the world.
-	COLOR = vec4(0.5, 1.0, 0.38, streak * lane * amount * step(0.55, h(col + 7.0)) * 0.38);
-}""")
 	if OS.has_feature("web"):
-		# Zero screen-copy downed vignette on WebGL2 (matches RetroScreen).
 		_desat = _shader_rect("desat_web", """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment(){
-	float r = length(UV - 0.5);
-	float vig = smoothstep(0.18, 0.72, r);
-	COLOR = vec4(0.08, 0.03, 0.04, (0.28 + 0.52 * vig) * amount);
+	vec2 p = (UV - 0.5) * vec2(0.92, 1.05);
+	float vig = smoothstep(0.18, 0.72, length(p));
+	COLOR = vec4(0.06, 0.025, 0.035, (0.26 + 0.52 * vig) * amount);
 }""")
 	else:
 		_desat = _shader_rect("desat", """shader_type canvas_item;
@@ -124,59 +229,40 @@ uniform float amount = 0.0;
 void fragment(){
 	vec3 c = texture(screen, SCREEN_UV).rgb;
 	float g = dot(c, vec3(0.3, 0.59, 0.11));
-	vec2 d = UV - 0.5;
+	vec2 d = (UV - 0.5) * vec2(0.92, 1.05);
 	float vig = 1.0 - smoothstep(0.25, 0.75, length(d));
-	COLOR = vec4(mix(c, vec3(g) * vec3(1.0, 0.85, 0.85), amount) * mix(1.0, vig, amount * 0.7), 1.0);
+	COLOR = vec4(mix(c, vec3(g) * vec3(1.0, 0.84, 0.84), amount) * mix(1.0, vig, amount * 0.68), 1.0);
 }""")
 	_vignette = _shader_rect("vignette", """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment(){
-	float r = length(UV - 0.5);
-	COLOR = vec4(1.0, 0.15, 0.1, smoothstep(0.35, 0.75, r) * amount);
+	vec2 p = (UV - 0.5) * vec2(0.90, 1.06);
+	float r = length(p);
+	COLOR = vec4(0.95, 0.14, 0.16, smoothstep(0.38, 0.76, r) * amount);
 }""")
 
 
-func _build_card() -> void:
-	_card_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_card_panel.offset_left = -240
-	_card_panel.offset_right = 240
-	_card_panel.offset_top = -170
-	_card_panel.offset_bottom = -170
-	_card_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_overlay.add_child(_card_panel)
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_panel.add_child(column)
-	for label in [_card, _card_sub]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		column.add_child(label)
-	_card_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	BroadcastUI.hud_text(_card, roundi(BroadcastUI.T_HEAD * Settings.hud_scale))
-	BroadcastUI.hud_text(_card_sub, roundi(BroadcastUI.T_BODY * Settings.hud_scale), BroadcastUI.CYAN)
-	_card_panel.hide()
+func _build_wave_flash() -> void:
+	_wave_flash = WaveStencilFlash.new()
+	_wave_flash.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_wave_flash.offset_left = -150.0
+	_wave_flash.offset_right = 150.0
+	_wave_flash.offset_top = 148.0
+	_wave_flash.offset_bottom = 208.0
+	_wave_flash.pivot_offset = Vector2(150.0, 0.0)
+	_wave_flash.scale = Vector2.ONE * Settings.hud_scale
+	_overlay.add_child(_wave_flash)
 
 
 func _on_phase(phase: int, wave: int) -> void:
 	if phase != WeatherManager.Phase.DRIZZLE:
 		return
 	var subtitle := WeatherManager.wave_modifier().replace("_", " ").to_upper()
-	if wave == WeatherManager.FINAL_WAVE and not GameManager.endless:
-		subtitle = "ACID STORM" if subtitle.is_empty() else "ACID STORM / " + subtitle
-	_card.text = "ENDLESS %d" % (wave - WeatherManager.FINAL_WAVE) if GameManager.endless else "WAVE %d" % wave
-	_card_sub.text = subtitle
-	if _card_tween and _card_tween.is_valid():
-		_card_tween.kill()
-	_card_panel.modulate.a = 0.0
-	_card_panel.show()
-	_card_tween = create_tween()
-	_card_tween.tween_property(_card_panel, "modulate:a", 1.0, 0.18)
-	_card_tween.tween_interval(1.30)
-	_card_tween.tween_property(_card_panel, "modulate:a", 0.0, 0.36)
-	_card_tween.tween_callback(_card_panel.hide)
-
-
-var _kill_times: Array = []
+	var is_acid := wave == WeatherManager.FINAL_WAVE and not GameManager.endless
+	if is_acid:
+		subtitle = "ACID STORM" if subtitle.is_empty() else "ACID / " + subtitle
+	var code := "E-%02d" % (wave - WeatherManager.FINAL_WAVE) if GameManager.endless else "W-%02d" % wave
+	_wave_flash.trigger(code, subtitle, is_acid)
 
 
 func _on_combat_hit(killed: bool, critical: bool) -> void:
@@ -185,9 +271,8 @@ func _on_combat_hit(killed: bool, critical: bool) -> void:
 	var now := _clock
 	_kill_times.append(now)
 	_kill_times = _kill_times.filter(func(t): return now - float(t) < 1.5)
-	# The hitmarker and kill sound say "kill"; only streaks get a number.
 	if _kill_times.size() >= 3:
-		Juice.popup("x%d" % _kill_times.size(), BroadcastUI.AMBER)
+		Juice.popup("x%d" % _kill_times.size(), BroadcastUI.HELMET_AMBER)
 		Sound.play("multikill", -8.0)
 	else:
 		Sound.play("kill_confirm", -10.0)
@@ -195,56 +280,32 @@ func _on_combat_hit(killed: bool, critical: bool) -> void:
 
 
 func _on_popup(text: String, color: Color) -> void:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	BroadcastUI.hud_text(label, roundi((BroadcastUI.T_BODY - 2) * Settings.hud_scale), color)
-	_ticker.add_child(label)
-	while _ticker.get_child_count() > 2:
-		_ticker.get_child(0).queue_free()
-		_ticker.remove_child(_ticker.get_child(0))
-	var tween := label.create_tween()
-	tween.tween_interval(0.9)
-	tween.tween_property(label, "modulate:a", 0.0, 0.35)
-	tween.tween_callback(label.queue_free)
+	if _micro_feed:
+		_micro_feed.push(text, color)
 
 
 func _process(delta: float) -> void:
 	_clock += delta
 	var me := get_tree().get_first_node_in_group("local_player")
-	if me == null:
+	if me == null or _warming:
 		return
-	var hud := get_parent().get_node_or_null("HUD")
-	if hud:
-		for bar_name in ["SuitBar", "HealthBar"]:
-			var bar := hud.find_child(bar_name, true, false) as ProgressBar
-			if bar:
-				_update_trail(bar, delta)
 	var state := str(me.get("state"))
 	var suit := float(me.get("suit_integrity")) if me.get("suit_integrity") != null else 100.0
 	var hazard: String = me.acid_hazard()
-	if _warming:
-		return
-	# Suit breach.
+
+	# Suit breach gasket pulse + audio warning.
 	var breach := state == "ok" and suit < 25.0 and hazard in ["rain", "puddle"]
 	_vignette.visible = breach
 	if breach:
 		if not _seen_breach:
 			_seen_breach = true
 			Perf.mark("hud first suit breach")
-		(_vignette.material as ShaderMaterial).set_shader_parameter("amount", 0.12 if Settings.reduced_flash else 0.28 + 0.08 * sin(_clock * 6.0))
+		(_vignette.material as ShaderMaterial).set_shader_parameter("amount", 0.08 if Settings.reduced_flash else 0.16 + 0.06 * sin(_clock * 6.0))
 		_breach_beep -= delta
 		if _breach_beep <= 0.0:
 			_breach_beep = 0.8
 			Sound.play("suit_beep", -10.0)
-	# Rain drips while exposed.
-	var drip := WeatherManager.storm_intensity if hazard == "rain" and state == "ok" else 0.0
-	_drips.visible = drip > 0.05
-	if _drips.visible:
-		if not _seen_drips:
-			_seen_drips = true
-			Perf.mark("hud first rain drips")
-		(_drips.material as ShaderMaterial).set_shader_parameter("amount", drip * (0.5 if Settings.reduced_flash else 1.0))
+
 	# Downed view.
 	var downed := state == "downed"
 	_desat.visible = downed
@@ -252,32 +313,8 @@ func _process(delta: float) -> void:
 		if not _seen_downed:
 			_seen_downed = true
 			Perf.mark("hud first downed overlay")
-		(_desat.material as ShaderMaterial).set_shader_parameter("amount", 0.50 if Settings.reduced_flash else 0.80)
+		(_desat.material as ShaderMaterial).set_shader_parameter("amount", 0.48 if Settings.reduced_flash else 0.78)
 		if not _heart.playing:
 			_heart.play()
 	elif _heart.playing:
 		_heart.stop()
-
-
-func _update_trail(bar: ProgressBar, delta: float) -> void:
-	if not _trail.has(bar):
-		var chunk := ColorRect.new()
-		chunk.color = Color(BroadcastUI.PAPER, 0.50 if Settings.reduced_flash else 0.80)
-		chunk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(chunk)
-		_trail[bar] = {"chunk": chunk, "value": bar.value, "hold": 0.0}
-	var t: Dictionary = _trail[bar]
-	if bar.value >= t.value:
-		t.value = bar.value
-		t.hold = TRAIL_DELAY
-	else:
-		t.hold -= delta
-		if t.hold <= 0.0:
-			t.value = move_toward(t.value, bar.value, delta * 60.0)
-	var chunk: ColorRect = t.chunk
-	var w := bar.size.x
-	var from := bar.value / maxf(bar.max_value, 1.0) * w
-	var to: float = float(t.value) / maxf(bar.max_value, 1.0) * w
-	chunk.position = Vector2(from, 0)
-	chunk.size = Vector2(maxf(0.0, to - from), bar.size.y)
-	chunk.visible = to - from > 0.5

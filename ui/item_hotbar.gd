@@ -1,9 +1,9 @@
 class_name ItemHotbar
 extends Control
-## Five item slots, bottom centre. No filled boxes: an outline on the selected
-## cell, the item icon, the tier as a coloured underline, a count for
-## consumables, and scrap as an icon + number at the right end. The Frag
-## Grenade and Shield Dome belt pouches sit stacked above the scrap counter.
+## Five item slots tucked into the lower hazmat visor chin curve.
+## Etched phosphor corner brackets (no opaque boxes or floating text prompts),
+## tier underline, consumable stack count, belt pouches (Frag / Shield Dome),
+## scrap counter, and a compact [TAB]+[pack] icon cue for the loadout menu.
 
 const FONT := preload("res://assets/fonts/VT323-Regular.ttf")
 const CELL := Vector2(68, 64)
@@ -11,13 +11,14 @@ const GAP := 5
 ## Whole hotbar: 5 cells and 4 gaps (360 x 64 px in the 960x720 viewport).
 const SIZE := Vector2(CELL.x * 5 + GAP * 4, CELL.y)
 const TOUCH_SIZE := Vector2(CELL.x * 7 + GAP * 6, CELL.y)
-const INK := Color(0.047, 0.078, 0.133, 0.9)
+const INK := Color(0.03, 0.055, 0.075, 0.88)
 ## Pouch rows right of the slots: [key] icon count/cap.
 const POUCHES := ["frag", "shield_dome"]
-const POUCH_COLORS := {"frag": Color("#ff9f6b"), "shield_dome": Color("#7aeeff")}
+const POUCH_COLORS := {"frag": BroadcastUI.HELMET_AMBER, "shield_dome": BroadcastUI.HELMET_CYAN}
 const POUCH_ROW := 21.0
 const POUCH_ICON := 18.0
-const MUTED := Color("#728b92")
+const MUTED := Color("#6a848d")
+
 var _state: Array = []
 var _flash := 0.0
 var _pouch: Array = []
@@ -25,21 +26,31 @@ var _active_pouch := ""
 var _touch_layout := false
 var _pouch_flash: Dictionary = {"frag": 0.0, "shield_dome": 0.0}
 var _scrap_icon := GameIcon.new()
+var _show_loadout_cue := false
+var _loadout_key := "TAB"
 
 
 func _ready() -> void:
 	_scrap_icon.kind = "scrap"
-	_scrap_icon.color = Color("#ffc365")
+	_scrap_icon.color = BroadcastUI.HELMET_AMBER
 	_scrap_icon.size = Vector2(14, 14)
-	_scrap_icon.position = Vector2(SIZE.x + 6, CELL.y - 18)
+	_scrap_icon.position = Vector2(SIZE.x + 8, CELL.y - 17)
 	add_child(_scrap_icon)
 
 
 func set_touch_layout(enabled: bool) -> void:
 	_touch_layout = enabled
 	var width := TOUCH_SIZE.x if enabled else SIZE.x
-	_scrap_icon.position.x = width + 6
+	_scrap_icon.position.x = width + 8
 	queue_redraw()
+
+
+func set_loadout_cue(can_open: bool, key: String) -> void:
+	var short_key := key.split("/")[0].strip_edges()
+	if _show_loadout_cue != can_open or _loadout_key != short_key:
+		_show_loadout_cue = can_open
+		_loadout_key = short_key
+		queue_redraw()
 
 
 func touch_cell_at(viewport_position: Vector2) -> int:
@@ -110,48 +121,73 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _state.is_empty():
 		return
+	# Subtle curved visor hairline beneath the rack.
+	var total_w := TOUCH_SIZE.x if _touch_layout else SIZE.x
+	draw_line(Vector2(0.0, CELL.y + 4.0), Vector2(total_w, CELL.y + 4.0), Color(BroadcastUI.HELMET_CYAN, 0.24), 1.0)
+
+	# Scrap readout at right end.
 	var scrap_text := str(_state[1])
-	var scrap_at := _scrap_icon.position + Vector2(18, 13)
-	draw_string_outline(FONT, scrap_at, scrap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 3, INK)
-	draw_string(FONT, scrap_at, scrap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#ffc365"))
+	var scrap_at := _scrap_icon.position + Vector2(18.0, 12.0)
+	BroadcastUI.helmet_draw_text(self, scrap_at, scrap_text, 19, BroadcastUI.HELMET_AMBER, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.22)
+
 	if _touch_layout:
 		_draw_touch_pouches()
 	else:
 		_draw_pouches()
+
+	# Compact [TAB] + pack glyph tucked neatly at bottom-left when loadout can open (no floating sentence!).
+	if _show_loadout_cue and not _touch_layout:
+		var cap_col := Color(BroadcastUI.HELMET_CYAN, 0.72)
+		var kw := BroadcastUI.helmet_draw_key_cap(self, Vector2(0.0, CELL.y + 8.0), _loadout_key, 12, cap_col)
+		GameIcon.helmet_draw_glyph(self, Vector2(kw + 10.0, CELL.y + 15.0), "pack", cap_col, 13.0)
+
 	for i in WeaponHolder.SLOT_COUNT:
 		var selected: bool = _active_pouch.is_empty() and _state[0] == i
-		var at := Vector2(i * (CELL.x + GAP), -4.0 if selected else 0.0)
+		# Gentle parabolic visor curvature along the 5 slots (outer slots sit 2px higher).
+		var u := (float(i) - 2.0) / 2.0
+		var curve_y := -2.5 * u * u
+		var at := Vector2(float(i) * (CELL.x + GAP), (-4.0 if selected else 0.0) + curve_y)
+		var rect := Rect2(at, CELL)
 		var item: Array = _state[i + 3]
-		var color := Color("#728b92") if item.is_empty() else ItemCatalog.tier_color(item[0], item[1])
+		var color := MUTED if item.is_empty() else ItemCatalog.tier_color(item[0], item[1])
+
 		if selected:
-			draw_rect(Rect2(at, CELL), Color(color, 0.14))
-			var outline := Color("#ffc365").lerp(Color("#c7faff"), 1.0 - _flash / 1.2) if _flash > 0.0 else Color("#c7faff")
-			draw_rect(Rect2(at, CELL), outline, false, 2.0)
+			draw_rect(rect, Color(color, 0.12))
+			var outline := BroadcastUI.HELMET_AMBER.lerp(BroadcastUI.HELMET_CYAN, 1.0 - _flash / 1.2) if _flash > 0.0 else BroadcastUI.HELMET_AMBER
+			draw_rect(rect, Color(outline, 0.45), false, 1.0)
+			BroadcastUI.helmet_draw_brackets(self, rect, outline, 10.0, 1.8)
+			# Small active visor lock pip centered on top edge.
+			var mid_x := at.x + CELL.x * 0.5
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(mid_x - 3.5, at.y - 4.0),
+				Vector2(mid_x + 3.5, at.y - 4.0),
+				Vector2(mid_x, at.y - 0.5),
+			]), outline)
 		else:
-			draw_rect(Rect2(at, CELL), Color(0.43, 0.54, 0.56, 0.28), false, 1.0)
-		draw_string_outline(FONT, at + Vector2(5, 15), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, INK)
-		draw_string(FONT, at + Vector2(5, 15), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.91, 0.91, 0.84, 0.75 if selected else 0.4))
+			draw_rect(rect, Color(BroadcastUI.HELMET_RIM, 0.16))
+			BroadcastUI.helmet_draw_brackets(self, rect, Color(BroadcastUI.HELMET_CYAN_DIM, 0.58), 6.0, 1.0)
+
+		# Tiny etched slot numeral in upper-left.
+		var num_col := BroadcastUI.HELMET_AMBER if selected else Color(BroadcastUI.HELMET_CYAN, 0.52)
+		BroadcastUI.helmet_draw_text(self, at + Vector2(5.0, 14.0), str(i + 1), 13, num_col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.12)
+
 		if item.is_empty():
-			draw_rect(Rect2(at + Vector2(28, 30), Vector2(12, 2)), Color(color, 0.5))
+			draw_line(at + Vector2(26.0, 32.0), at + Vector2(42.0, 32.0), Color(BroadcastUI.HELMET_CYAN_DIM, 0.4), 1.0)
 			continue
-		draw_rect(Rect2(at + Vector2(6, CELL.y - 5), Vector2(CELL.x - 12, 2)), color)
+
+		# Crisp tier bar at bottom of cell.
+		draw_rect(Rect2(at + Vector2(6.0, CELL.y - 5.0), Vector2(CELL.x - 12.0, 2.0)), color)
 		var definition := ItemCatalog.definition(item[0])
-		var alpha := 1.0 if selected else 0.7
-		if selected and not _touch_layout:
-			var hint := "%s DROP" % BroadcastUI.input_hint("drop_item")
-			var hint_at := at + Vector2(0, -5)
-			draw_string_outline(FONT, hint_at, hint, HORIZONTAL_ALIGNMENT_CENTER, CELL.x, 15, 3, INK)
-			draw_string(FONT, hint_at, hint, HORIZONTAL_ALIGNMENT_CENTER, CELL.x, 15, Color("#c7faff"))
+		var alpha := 1.0 if selected else 0.72
 		if definition.icon:
-			draw_texture_rect(definition.icon, Rect2(at + Vector2(14, 8), Vector2(40, 40)), false, Color(1, 1, 1, alpha))
+			draw_texture_rect(definition.icon, Rect2(at + Vector2(14.0, 8.0), Vector2(40.0, 40.0)), false, Color(1, 1, 1, alpha))
 		else:
 			var initials := ""
 			for word in definition.display_name.split(" "):
 				initials += word.left(1)
-			draw_string(FONT, at + Vector2(15, 36), initials.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 38, 22, Color(color, alpha))
+			BroadcastUI.helmet_draw_text(self, at + Vector2(15.0, 36.0), initials.to_upper(), 22, Color(color, alpha), HORIZONTAL_ALIGNMENT_CENTER, 38.0, 0.15)
 		if definition.ammo_type.is_empty():
-			draw_string_outline(FONT, at + Vector2(CELL.x - 28, CELL.y - 10), str(item[2]), HORIZONTAL_ALIGNMENT_RIGHT, 22, 18, 3, INK)
-			draw_string(FONT, at + Vector2(CELL.x - 28, CELL.y - 10), str(item[2]), HORIZONTAL_ALIGNMENT_RIGHT, 22, 18, color)
+			BroadcastUI.helmet_draw_text(self, at + Vector2(CELL.x - 28.0, CELL.y - 10.0), str(item[2]), 18, color, HORIZONTAL_ALIGNMENT_RIGHT, 22.0, 0.18)
 
 
 func _draw_touch_pouches() -> void:
@@ -159,14 +195,17 @@ func _draw_touch_pouches() -> void:
 		return
 	for i in POUCHES.size():
 		var id: String = POUCHES[i]
-		var at := Vector2((WeaponHolder.SLOT_COUNT + i) * (CELL.x + GAP), 0)
+		var at := Vector2(float(WeaponHolder.SLOT_COUNT + i) * (CELL.x + GAP), 0.0)
+		var rect := Rect2(at, CELL)
 		var held := id == _active_pouch
 		var color: Color = POUCH_COLORS[id] if _pouch[i] > 0 else MUTED
-		draw_rect(Rect2(at, CELL), Color(INK, 0.75))
-		draw_rect(Rect2(at, CELL), Color(color, 0.95 if held else 0.52), false, 2.0 if held else 1.0)
+		draw_rect(rect, Color(BroadcastUI.HELMET_RIM, 0.55))
+		draw_rect(rect, Color(color, 0.65 if held else 0.35), false, 1.0)
+		BroadcastUI.helmet_draw_brackets(self, rect, Color(color, 0.95 if held else 0.65), 8.0, 1.8 if held else 1.0)
 		var icon := ItemCatalog.definition(id).icon
-		draw_texture_rect(icon, Rect2(at + Vector2(13, 7), Vector2(42, 42)), false, Color(1, 1, 1, 1.0 if _pouch[i] > 0 else 0.45))
-		draw_string(FONT, at + Vector2(0, 58), str(_pouch[i]), HORIZONTAL_ALIGNMENT_CENTER, CELL.x, 19, color)
+		if icon:
+			draw_texture_rect(icon, Rect2(at + Vector2(13.0, 7.0), Vector2(42.0, 42.0)), false, Color(1, 1, 1, 1.0 if _pouch[i] > 0 else 0.45))
+		BroadcastUI.helmet_draw_text(self, at + Vector2(0.0, 58.0), str(_pouch[i]), 19, color, HORIZONTAL_ALIGNMENT_CENTER, CELL.x, 0.15)
 
 
 func _draw_pouches() -> void:
@@ -180,32 +219,29 @@ func _draw_pouches() -> void:
 		var held := _active_pouch == id
 		var pulse: float = _pouch_flash[id]
 		var accent: Color = POUCH_COLORS[id]
-		var color := accent.lerp(Color.WHITE, clampf(pulse, 0.0, 1.0) * 0.6) if stocked else MUTED
-		var alpha := 1.0 if stocked else 0.45
-		var x := SIZE.x + 6.0
-		var y := i * POUCH_ROW
+		var color := accent.lerp(BroadcastUI.HELMET_PAPER, clampf(pulse, 0.0, 1.0) * 0.6) if stocked else MUTED
+		var alpha := 1.0 if stocked else 0.42
+		var x := SIZE.x + 8.0
+		var y := float(i) * POUCH_ROW
 		if held:
-			var row_rect := Rect2(Vector2(x - 3.0, y), Vector2(78.0, POUCH_ROW - 1.0))
-			draw_rect(row_rect, Color(accent, 0.18))
-			draw_rect(row_rect, Color("#c7faff"), false, 1.5)
+			var row_rect := Rect2(Vector2(x - 3.0, y), Vector2(82.0, POUCH_ROW - 1.0))
+			draw_rect(row_rect, Color(accent, 0.16))
+			BroadcastUI.helmet_draw_brackets(self, row_rect, BroadcastUI.HELMET_AMBER, 5.0, 1.2)
 		var key := BroadcastUI.input_hint(ItemCatalog.POUCH_ACTIONS[id])
-		var key_w := FONT.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		draw_string_outline(FONT, Vector2(x, y + 15), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, INK)
-		draw_string(FONT, Vector2(x, y + 15), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c7faff") if held else Color(0.91, 0.91, 0.84, 0.85 if stocked else 0.4))
-		x += key_w + 3.0
+		var key_col := BroadcastUI.HELMET_AMBER if held else Color(BroadcastUI.HELMET_CYAN, 0.85 if stocked else 0.4)
+		var kw := BroadcastUI.helmet_draw_key_cap(self, Vector2(x, y + 1.0), key, 12, key_col)
+		x += kw + 4.0
 		var icon_rect := Rect2(Vector2(x, y + (POUCH_ROW - POUCH_ICON) * 0.5 - 1.0), Vector2.ONE * POUCH_ICON)
 		if pulse > 0.0:
-			draw_rect(icon_rect.grow(2.0), Color(accent, 0.35 * clampf(pulse, 0.0, 1.0)), false, 1.5)
+			draw_rect(icon_rect.grow(2.0), Color(accent, 0.4 * clampf(pulse, 0.0, 1.0)), false, 1.0)
 		var definition := ItemCatalog.definition(id)
 		if definition and definition.icon:
 			draw_texture_rect(definition.icon, icon_rect, false, Color(1, 1, 1, alpha) if stocked else Color(0.6, 0.66, 0.68, alpha))
 		else:
 			draw_rect(icon_rect.grow(-4.0), Color(color, alpha))
-		x += POUCH_ICON + 3.0
+		x += POUCH_ICON + 4.0
 		var count_text := str(count)
-		draw_string_outline(FONT, Vector2(x, y + 16), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 3, INK)
-		draw_string(FONT, Vector2(x, y + 16), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, color)
-		x += FONT.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		BroadcastUI.helmet_draw_text(self, Vector2(x, y + 15.0), count_text, 17, color, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.18)
+		x += FONT.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var cap_text := "/%d" % cap
-		draw_string_outline(FONT, Vector2(x, y + 16), cap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, INK)
-		draw_string(FONT, Vector2(x, y + 16), cap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MUTED, 0.9 if stocked else 0.5))
+		BroadcastUI.helmet_draw_text(self, Vector2(x, y + 15.0), cap_text, 13, Color(MUTED, 0.85 if stocked else 0.45), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.0)

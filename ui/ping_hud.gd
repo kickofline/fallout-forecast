@@ -21,8 +21,8 @@ const FEED_TIME := 3.5
 const FEED_MAX := 3
 ## Clockwise from the top. REVIVE ME sits at the bottom.
 const SLICES := ["enemy", "crate", "go", "revive", "shelter", "danger"]
-const SLICE_LABELS := {"enemy": "ENEMY", "crate": "CRATE", "go": "GO HERE",
-	"revive": "REVIVE ME", "shelter": "SHELTER", "danger": "LOOK OUT"}
+const SLICE_LABELS := {"enemy": "HOSTILE", "crate": "DROP", "go": "MOVE",
+	"revive": "REVIVE", "shelter": "COVER", "danger": "ALERT"}
 
 var system: PingSystem
 var _pinger: Player
@@ -224,9 +224,9 @@ func _draw_marker(ping: Dictionary, icon: GameIcon, camera: Camera3D) -> void:
 	var pop := 1.0 + 0.6 * (1.0 - minf(ping.age / 0.2, 1.0))
 	var color: Color = ping.color
 	color.a = alpha
-	var ink := Color(BroadcastUI.INK, 0.85 * alpha)
-	var paper := Color(BroadcastUI.PAPER, alpha)
-	var meters := "%d M" % roundi(camera.global_position.distance_to(ping.pos))
+	var ink := Color(BroadcastUI.HELMET_RIM, 0.72 * alpha)
+	var paper := Color(BroadcastUI.HELMET_PAPER, alpha)
+	var meters := "%dm" % roundi(camera.global_position.distance_to(ping.pos))
 	var center := size * 0.5
 	var bounds := Rect2(Vector2.ONE * EDGE, size - Vector2.ONE * EDGE * 2.0)
 	var screen := camera.unproject_position(world)
@@ -236,19 +236,22 @@ func _draw_marker(ping: Dictionary, icon: GameIcon, camera: Camera3D) -> void:
 	icon.modulate.a = alpha
 	icon.color = ping.color
 	if on_screen:
-		var radius := 17.0 * pop
+		var radius := 16.0 * pop
 		var below := screen.y < 108.0
-		var at := screen + Vector2(0, 30 if below else -30)
-		# Stem down to the exact spot, then the icon disc and the caption.
-		draw_line(at, screen, color, 2.0, true)
-		draw_circle(screen, 3.0, color)
-		draw_circle(at, radius + 2.0, ink)
-		draw_arc(at, radius + 2.0, 0, TAU, 28, color, 2.5, true)
-		icon.size = Vector2.ONE * radius * 1.4
+		var at := screen + Vector2(0, 28 if below else -28)
+		# Thin etched stem + diamond/ring visor marker.
+		draw_line(at, screen, Color(color, alpha * 0.8), 1.4, true)
+		draw_circle(screen, 2.5, color)
+		var dia := PackedVector2Array([at + Vector2(0, -radius - 2), at + Vector2(radius + 2, 0),
+			at + Vector2(0, radius + 2), at + Vector2(-radius - 2, 0)])
+		draw_colored_polygon(dia, ink)
+		dia.append(dia[0])
+		draw_polyline(dia, color, 1.6, true)
+		icon.size = Vector2.ONE * radius * 1.25
 		icon.position = at - icon.size * 0.5
-		_text(font, at + Vector2(-40, radius + 18.0 if below else -radius - 8.0), meters, 80, 15, paper)
+		_text(font, at + Vector2(-40, radius + 16.0 if below else -radius - 8.0), meters, 80, 15, paper)
 		return
-	# Off-screen: an arrow on the edge, pointing the way to turn.
+	# Off-screen: tactical chevron on the edge, pointing the way to turn.
 	var local := camera.global_transform.affine_inverse() * world
 	var direction := Vector2(local.x, -local.y)
 	if direction.length() < 0.01:
@@ -258,13 +261,13 @@ func _draw_marker(ping: Dictionary, icon: GameIcon, camera: Camera3D) -> void:
 	var reach := minf(half.x / maxf(absf(direction.x), 0.001), half.y / maxf(absf(direction.y), 0.001))
 	var tip := center + direction * reach
 	var side := direction.orthogonal()
-	draw_colored_polygon(PackedVector2Array([tip + direction * 14.0, tip + side * 10.0, tip - side * 10.0]), color)
-	var body := tip - direction * 26.0
-	draw_circle(body, 16.0, ink)
-	draw_arc(body, 16.0, 0, TAU, 24, color, 2.5, true)
-	icon.size = Vector2(22, 22)
+	draw_colored_polygon(PackedVector2Array([tip + direction * 12.0, tip + side * 8.0, tip - side * 8.0]), color)
+	var body := tip - direction * 24.0
+	draw_circle(body, 15.0, ink)
+	draw_arc(body, 15.0, 0, TAU, 24, color, 1.6, true)
+	icon.size = Vector2(20, 20)
 	icon.position = body - icon.size * 0.5
-	var caption := body + Vector2(-40, 34) if direction.y < 0.6 else body + Vector2(-40, -22)
+	var caption := body + Vector2(-40, 32) if direction.y < 0.6 else body + Vector2(-40, -20)
 	_text(font, caption, meters, 80, 15, paper)
 
 
@@ -276,52 +279,52 @@ func _draw_wheel() -> void:
 	var step := TAU / count
 	var selected := _slice_index()
 	var font := BroadcastUI.FONT
-	draw_circle(center, WHEEL_RADIUS + 6.0, Color(BroadcastUI.INK, 0.78))
+	# Subtle translucent visor ring + outer registration circle.
+	draw_circle(center, WHEEL_RADIUS + 4.0, Color(BroadcastUI.HELMET_RIM, 0.58))
+	draw_arc(center, WHEEL_RADIUS + 4.0, 0.0, TAU, 48, Color(BroadcastUI.HELMET_CYAN, 0.45), 1.0, true)
 	for i in count:
 		var kind: String = SLICES[i]
 		var mid := -PI * 0.5 + i * step
 		var enabled := kind != "revive" or (player != null and player.state == "downed")
 		var points := PackedVector2Array()
-		var gap := 0.03
+		var gap := 0.035
 		for j in 9:
 			points.append(center + Vector2.from_angle(mid - step * 0.5 + gap + (step - gap * 2.0) * j / 8.0) * WHEEL_RADIUS)
 		for j in 9:
 			points.append(center + Vector2.from_angle(mid + step * 0.5 - gap - (step - gap * 2.0) * j / 8.0) * WHEEL_INNER)
-		var fill := Color("#182837")
+		var fill := Color(BroadcastUI.HELMET_GLASS, 0.42)
 		if i == selected and enabled:
-			fill = Color(color, 0.55)
+			fill = Color(color, 0.34)
 		elif not enabled:
-			fill = Color("#101a24")
+			fill = Color(BroadcastUI.HELMET_RIM, 0.35)
 		draw_colored_polygon(points, fill)
 		var outline := points.duplicate()
 		outline.append(points[0])
-		draw_polyline(outline, color if i == selected and enabled else Color("#314655"), 2.0, true)
+		draw_polyline(outline, color if i == selected and enabled else Color(BroadcastUI.HELMET_CYAN_DIM, 0.6), 1.6 if i == selected and enabled else 1.0, true)
 		var label_at := center + Vector2.from_angle(mid) * (WHEEL_INNER + WHEEL_RADIUS) * 0.5
 		var icon := _wheel_icons[i]
-		icon.color = color if enabled else Color(0.5, 0.55, 0.6, 0.4)
+		icon.color = color if enabled else Color(0.5, 0.55, 0.6, 0.35)
 		icon.position = label_at - Vector2(15, 15)
-	draw_circle(center, WHEEL_INNER - 4.0, Color(BroadcastUI.INK, 0.95))
-	draw_arc(center, WHEEL_INNER - 4.0, 0, TAU, 32, BroadcastUI.CYAN, 2.0, true)
+	draw_circle(center, WHEEL_INNER - 4.0, Color(BroadcastUI.HELMET_RIM, 0.85))
+	draw_arc(center, WHEEL_INNER - 4.0, 0, TAU, 32, BroadcastUI.HELMET_AMBER, 1.4, true)
 	var picked := _selected_kind(player)
-	var hub: String = SLICE_LABELS.get(picked, "") if picked != "" else "X"
-	_text(font, center + Vector2(-44, 6), hub, 88, 15 if hub.length() > 6 else 17, BroadcastUI.CYAN if picked != "" else Color(BroadcastUI.MUTED, 0.8))
-	draw_circle(center + _select, 4.0, color)
+	var hub: String = SLICE_LABELS.get(picked, "") if picked != "" else "×"
+	_text(font, center + Vector2(-44, 6), hub, 88, 15 if hub.length() > 6 else 17, BroadcastUI.HELMET_AMBER if picked != "" else Color(BroadcastUI.HELMET_CYAN, 0.65))
+	draw_circle(center + _select, 3.5, color)
 
 
 func _draw_feed() -> void:
 	var font := BroadcastUI.FONT
-	var right := size.x - 20.0
+	var right := size.x - 24.0
 	for i in _feed.size():
 		var line: Dictionary = _feed[i]
 		var alpha := clampf((FEED_TIME - line.age) / 0.6, 0.0, 1.0)
-		var y := 152.0 + i * 24.0
-		var width := 240.0
+		var y := 152.0 + i * 22.0
+		var width := 220.0
 		var color: Color = line.color
-		draw_rect(Rect2(right - 4, y - 17, 4, 22), Color(color, alpha))
-		draw_string_outline(font, Vector2(right - width - 10, y), line.text, HORIZONTAL_ALIGNMENT_RIGHT, width, 17, 4, Color(BroadcastUI.INK, alpha))
-		draw_string(font, Vector2(right - width - 10, y), line.text, HORIZONTAL_ALIGNMENT_RIGHT, width, 17, Color(BroadcastUI.PAPER, alpha))
+		draw_line(Vector2(right - 2.0, y - 14.0), Vector2(right - 2.0, y + 3.0), Color(color, alpha), 2.0, true)
+		BroadcastUI.helmet_draw_text(self, Vector2(right - width - 8.0, y), line.text, 16, Color(BroadcastUI.HELMET_PAPER, alpha), HORIZONTAL_ALIGNMENT_RIGHT, width, 0.18)
 
 
 func _text(font: Font, at: Vector2, text: String, width: float, font_size: int, color: Color) -> void:
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 5, Color(BroadcastUI.INK, color.a))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+	BroadcastUI.helmet_draw_text(self, at, text, font_size, color, HORIZONTAL_ALIGNMENT_CENTER, width, 0.22)

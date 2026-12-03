@@ -271,3 +271,78 @@ static func reveal(control: Control) -> void:
 	control.modulate.a = 0.0
 	var tween := control.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(control, "modulate:a", 1.0, .2)
+
+
+# ------------------------------------------------------------------ helmet visor HUD helpers
+const HELMET_GLASS := Color(0.025, 0.055, 0.068, 0.34)
+const HELMET_RIM := Color("#070b0f")
+const HELMET_BEZEL := Color("#1c2b33")
+const HELMET_AMBER := Color("#ffb347")
+const HELMET_AMBER_DIM := Color("#8a5c22")
+const HELMET_CYAN := Color("#5ce1e6")
+const HELMET_CYAN_DIM := Color("#235e66")
+const HELMET_ACID := Color("#9cf048")
+const HELMET_RED := Color("#ff424e")
+const HELMET_PAPER := Color("#f2e8cf")
+
+
+static func helmet_draw_text(canvas: CanvasItem, at: Vector2, text_str: String, font_size := T_BODY,
+		color := HELMET_AMBER, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, glow := 0.28) -> void:
+	if text_str.is_empty():
+		return
+	var a := color.a
+	if glow > 0.0:
+		var bloom := Color(color.r, color.g, color.b, a * glow)
+		canvas.draw_string(FONT, at + Vector2(1.0, 0.0), text_str, align, width, font_size, bloom)
+		canvas.draw_string(FONT, at + Vector2(-1.0, 0.0), text_str, align, width, font_size, bloom)
+	canvas.draw_string_outline(FONT, at, text_str, align, width, font_size, 2, Color(HELMET_RIM, 0.88 * a))
+	canvas.draw_string(FONT, at, text_str, align, width, font_size, color)
+
+
+static func helmet_draw_key_cap(canvas: CanvasItem, at: Vector2, glyph: String, font_size := T_META,
+		color := HELMET_AMBER) -> float:
+	var pad := 9.0
+	var h := float(font_size) + 3.0
+	var w := maxf(FONT.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + pad, h)
+	var rect := Rect2(at, Vector2(w, h))
+	var cut := 3.0
+	var pts := PackedVector2Array([
+		Vector2(rect.position.x + cut, rect.position.y),
+		Vector2(rect.end.x - cut, rect.position.y),
+		Vector2(rect.end.x, rect.position.y + cut),
+		Vector2(rect.end.x, rect.end.y - cut),
+		Vector2(rect.end.x - cut, rect.end.y),
+		Vector2(rect.position.x + cut, rect.end.y),
+		Vector2(rect.position.x, rect.end.y - cut),
+		Vector2(rect.position.x, rect.position.y + cut),
+	])
+	canvas.draw_colored_polygon(pts, Color(HELMET_RIM, 0.56 * color.a))
+	var loop := pts.duplicate()
+	loop.append(pts[0])
+	canvas.draw_polyline(loop, Color(color, 0.9 * color.a), 1.0, true)
+	canvas.draw_string(FONT, at + Vector2(0.0, float(font_size) - 1.0), glyph, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
+	return w
+
+
+static func helmet_draw_brackets(canvas: CanvasItem, rect: Rect2, color: Color, arm := 7.0, thickness := 1.0) -> void:
+	var x0 := rect.position.x
+	var y0 := rect.position.y
+	var x1 := rect.end.x
+	var y1 := rect.end.y
+	canvas.draw_polyline(PackedVector2Array([Vector2(x0, y0 + arm), Vector2(x0, y0), Vector2(x0 + arm, y0)]), color, thickness, true)
+	canvas.draw_polyline(PackedVector2Array([Vector2(x1 - arm, y0), Vector2(x1, y0), Vector2(x1, y0 + arm)]), color, thickness, true)
+	canvas.draw_polyline(PackedVector2Array([Vector2(x0, y1 - arm), Vector2(x0, y1), Vector2(x0 + arm, y1)]), color, thickness, true)
+	canvas.draw_polyline(PackedVector2Array([Vector2(x1 - arm, y1), Vector2(x1, y1), Vector2(x1, y1 - arm)]), color, thickness, true)
+
+
+static func helmet_draw_screw(canvas: CanvasItem, center: Vector2, radius := 4.0, color := HELMET_BEZEL, angle := 0.55) -> void:
+	canvas.draw_circle(center, radius + 1.0, Color(HELMET_RIM, 0.85))
+	canvas.draw_circle(center, radius, color)
+	canvas.draw_arc(center, radius, 0.0, TAU, 14, Color(color.lightened(0.28), 0.75), 1.0, true)
+	var dir := Vector2.from_angle(angle) * (radius * 0.72)
+	canvas.draw_line(center - dir, center + dir, Color(HELMET_RIM, 0.95), 1.4, true)
+
+
+static func helmet_curve_y(x_norm: float, strength := 10.0) -> float:
+	return strength * x_norm * x_norm
+
