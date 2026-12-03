@@ -1,38 +1,72 @@
 class_name SpectatorView
 extends Node3D
-## Spectator camera: while the local player is OUT (bled out in a session,
-## waiting for Clearing), follow a teammate over the shoulder instead of
-## staring at the floor. Left click / fire cycles teammates. Hands the view
-## back to the player's own camera as soon as they are back in.
+## Spectator helmet-cam link: while the local player is OUT, follow a teammate
+## over the shoulder and display a minimal visor cam-link strip (icon + callsign
+## + cycle key-cap).
 
 const DISTANCE := 3.6
 const HEIGHT := 2.3
 
-var _camera := Camera3D.new()
-var _label := Label.new()
-var _layer := CanvasLayer.new()
+
+class CamLinkStrip extends Control:
+	var callsign := ""
+	var suit_color := BroadcastUI.HELMET_CYAN
+	var can_cycle := false
+	var cycle_key := "LMB"
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hide()
+
+	func _draw() -> void:
+		if callsign.is_empty():
+			return
+		var font := BroadcastUI.FONT
+		var fsize := roundi(22.0 * Settings.hud_scale)
+		var cap_size := roundi(14.0 * Settings.hud_scale)
+		var name_w := font.get_string_size(callsign, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+		var cycle_w := (font.get_string_size(cycle_key, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_size).x + 26.0) if can_cycle else 0.0
+		var total_w := 26.0 + name_w + (16.0 + cycle_w if can_cycle else 0.0)
+		var cx := size.x * 0.5
+		var x := cx - total_w * 0.5
+		var cy := size.y * 0.5
+		var line_w := maxf(total_w + 28.0, 140.0)
+		draw_line(Vector2(cx - line_w * 0.5, 2.0), Vector2(cx + line_w * 0.5, 2.0), Color(suit_color, 0.5), 1.0)
+		draw_line(Vector2(cx - line_w * 0.5, size.y - 2.0), Vector2(cx + line_w * 0.5, size.y - 2.0), Color(suit_color, 0.5), 1.0)
+		GameIcon.helmet_draw_glyph(self, Vector2(x + 10.0, cy), "cam", BroadcastUI.HELMET_AMBER, 16.0)
+		x += 26.0
+		BroadcastUI.helmet_draw_text(self, Vector2(x, cy + float(fsize) * 0.32), callsign, fsize, suit_color, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.25)
+		if can_cycle:
+			x += name_w + 14.0
+			var kw := BroadcastUI.helmet_draw_key_cap(self, Vector2(x, cy - float(cap_size) * 0.5 - 1.5), cycle_key, cap_size, BroadcastUI.HELMET_CYAN)
+			GameIcon.helmet_draw_glyph(self, Vector2(x + kw + 10.0, cy), "ready", BroadcastUI.HELMET_CYAN, 11.0)
+
+
+var _camera: Camera3D
+var _strip: CamLinkStrip
+var _layer: CanvasLayer
 var _index := 0
 var _active := false
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless" or Net.dedicated:
+		set_process(false)
+		return
+	_camera = Camera3D.new()
+	_strip = CamLinkStrip.new()
+	_layer = CanvasLayer.new()
 	_camera.fov = 70.0
 	_camera.cull_mask = 0xFFFFF
 	add_child(_camera)
 	_layer.layer = 7
 	add_child(_layer)
-	BroadcastUI.hud_text(_label, roundi(BroadcastUI.T_BODY * Settings.hud_scale), BroadcastUI.CYAN)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_label.offset_left = -220
-	_label.offset_right = 220
-	# Above the vitals/armory panels (even at Large HUD) and the bottom-center hotbar.
-	_label.offset_top = -176
-	_label.offset_bottom = -176
-	_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.visible = false
-	_layer.add_child(_label)
+	_strip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_strip.offset_left = -200.0
+	_strip.offset_right = 200.0
+	_strip.offset_top = -178.0
+	_strip.offset_bottom = -144.0
+	_layer.add_child(_strip)
 
 
 static func targets(tree: SceneTree, me: Node) -> Array[Node]:
@@ -53,7 +87,7 @@ func _process(delta: float) -> void:
 	if not spectating or available.is_empty():
 		if _active:
 			_active = false
-			_label.visible = false
+			_strip.visible = false
 			var own := me.get_node_or_null("Head/Camera3D") as Camera3D if me else null
 			if own:
 				own.current = true
@@ -71,17 +105,17 @@ func _process(delta: float) -> void:
 	behind.y = 0.0
 	behind = behind.normalized() if behind.length_squared() > 0.01 else Vector3.BACK
 	var want := target.global_position + behind * DISTANCE + Vector3.UP * HEIGHT
-	# Keep the camera out of walls: pull it in front of whatever is behind them.
 	var head := target.global_position + Vector3.UP * 1.6
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, want, 1))
 	if not hit.is_empty():
 		want = hit.position + (head - want).normalized() * 0.3
 	_camera.global_position = _camera.global_position.lerp(want, 1.0 - exp(-8.0 * delta))
 	_camera.look_at(head, Vector3.UP)
-	var callsign := str(target.get("display_name")) if target.get("display_name") != null else "TEAMMATE"
-	_label.text = callsign.to_upper()
+	var callsign := str(target.get("display_name")) if target.get("display_name") != null else "ALLY"
 	var suit: Variant = target.get("suit_color")
-	_label.add_theme_color_override("font_color", suit if suit is Color else BroadcastUI.CYAN)
-	if available.size() > 1:
-		_label.text += "   %s >" % BroadcastUI.input_hint("fire")
-	_label.visible = true
+	_strip.callsign = callsign.to_upper()
+	_strip.suit_color = suit if suit is Color else BroadcastUI.HELMET_CYAN
+	_strip.can_cycle = available.size() > 1
+	_strip.cycle_key = BroadcastUI.input_hint("fire")
+	_strip.visible = true
+	_strip.queue_redraw()

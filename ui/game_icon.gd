@@ -237,3 +237,156 @@ func _draw() -> void:
 
 func _line(points: Array, width: float) -> void:
 	draw_polyline(PackedVector2Array(points), color, width, true)
+
+
+# ------------------------------------------------------------------ helmet visor glyph helper
+static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String, tint: Color,
+		side := 16.0, val := 1.0) -> void:
+	var u := side / 32.0
+	var ink := Color(BroadcastUI.HELMET_RIM, 0.8 * tint.a)
+	var p := func(x: float, y: float) -> Vector2: return center + Vector2(x * u, y * u)
+	match kind:
+		"filter":
+			# Respirator filter cartridge silhouette with intake slots.
+			var r := Rect2(p.call(-10, -11), Vector2(20, 22) * u)
+			canvas.draw_rect(r, Color(tint, 0.14 * tint.a))
+			canvas.draw_rect(r, tint, false, maxf(1.2, 2.0 * u))
+			canvas.draw_rect(Rect2(p.call(-5, -15), Vector2(10, 4) * u), tint)
+			for y in [-5.0, 0.0, 5.0]:
+				canvas.draw_line(p.call(-6, y), p.call(6, y), tint, maxf(1.0, 1.8 * u), true)
+		"ecg":
+			var pts := PackedVector2Array([
+				p.call(-14, 1), p.call(-7, 1), p.call(-4, -9), p.call(0, 10),
+				p.call(4, -5), p.call(7, 1), p.call(14, 1)
+			])
+			canvas.draw_polyline(pts, ink, maxf(2.4, 3.6 * u), true)
+			canvas.draw_polyline(pts, tint, maxf(1.2, 2.0 * u), true)
+		"geiger":
+			canvas.draw_circle(center, 3.0 * u, tint)
+			for i in 3:
+				var a0 := -PI * 0.5 + i * TAU / 3.0 - 0.38
+				var a1 := a0 + 0.76
+				canvas.draw_arc(center, 9.5 * u, a0, a1, 8, tint, maxf(2.0, 4.5 * u), true)
+		"shelter":
+			var roof := PackedVector2Array([p.call(-13, 1), p.call(0, -11), p.call(13, 1)])
+			canvas.draw_polyline(roof, ink, maxf(3.0, 4.5 * u), true)
+			canvas.draw_polyline(roof, tint, maxf(1.5, 2.4 * u), true)
+			canvas.draw_line(p.call(-9, 1), p.call(-9, 12), tint, maxf(1.2, 2.0 * u), true)
+			canvas.draw_line(p.call(9, 1), p.call(9, 12), tint, maxf(1.2, 2.0 * u), true)
+			canvas.draw_line(p.call(-9, 12), p.call(9, 12), Color(tint, 0.5 * tint.a), maxf(1.0, 1.5 * u), true)
+		"rain":
+			var drop := PackedVector2Array([p.call(0, -13), p.call(8, 2), p.call(5, 10), p.call(0, 12), p.call(-5, 10), p.call(-8, 2)])
+			canvas.draw_colored_polygon(drop, Color(tint, 0.28 * tint.a))
+			var loop := drop.duplicate()
+			loop.append(drop[0])
+			canvas.draw_polyline(loop, tint, maxf(1.2, 2.0 * u), true)
+		"puddle":
+			var drop2 := PackedVector2Array([p.call(0, -13), p.call(5, -3), p.call(0, 1), p.call(-5, -3)])
+			canvas.draw_colored_polygon(drop2, tint)
+			canvas.draw_arc(p.call(0, 7), 11.0 * u, PI * 0.12, PI * 0.88, 12, tint, maxf(1.3, 2.0 * u), true)
+			canvas.draw_line(p.call(-12, 6), p.call(12, 6), tint, maxf(1.2, 2.0 * u), true)
+		"leak":
+			var cr := PackedVector2Array([p.call(-5, -12), p.call(2, -3), p.call(-3, 2), p.call(5, 12)])
+			canvas.draw_polyline(cr, ink, maxf(3.0, 4.5 * u), true)
+			canvas.draw_polyline(cr, tint, maxf(1.5, 2.4 * u), true)
+			canvas.draw_circle(p.call(9, 5), 2.5 * u, tint)
+		"repair":
+			canvas.draw_rect(Rect2(p.call(-3, -10), Vector2(6, 20) * u), tint)
+			canvas.draw_rect(Rect2(p.call(-10, -3), Vector2(20, 6) * u), tint)
+			canvas.draw_arc(center, 13.0 * u, -PI * 0.75, PI * 0.25, 12, Color(tint, 0.65 * tint.a), maxf(1.0, 1.6 * u), true)
+		"flare":
+			var flame := PackedVector2Array([p.call(0, -13), p.call(7, -1), p.call(4, 9), p.call(-4, 9), p.call(-7, -1)])
+			canvas.draw_colored_polygon(flame, Color(tint, 0.35 * tint.a))
+			var fl := flame.duplicate()
+			fl.append(flame[0])
+			canvas.draw_polyline(fl, tint, maxf(1.2, 2.0 * u), true)
+			canvas.draw_line(p.call(-7, 12), p.call(7, 12), tint, maxf(1.4, 2.2 * u), true)
+		"shower":
+			canvas.draw_polyline(PackedVector2Array([p.call(-10, 12), p.call(-10, -10), p.call(3, -10), p.call(8, -4)]), tint, maxf(1.2, 2.0 * u), true)
+			canvas.draw_line(p.call(2, -3), p.call(12, -3), tint, maxf(1.5, 2.4 * u), true)
+			for x in [3.0, 7.0, 11.0]:
+				canvas.draw_line(p.call(x, 1), p.call(x - 2, 10), tint, maxf(1.0, 1.5 * u), true)
+		"tarp":
+			var spread := lerpf(4.0, 13.0, clampf(val, 0.0, 1.0))
+			var tri := PackedVector2Array([p.call(-spread, 9), p.call(0, -11), p.call(spread, 9), p.call(-spread, 9)])
+			if val > 0.5:
+				canvas.draw_colored_polygon(PackedVector2Array([p.call(-spread, 9), p.call(0, -11), p.call(spread, 9)]), Color(tint, 0.22 * tint.a))
+			canvas.draw_polyline(tri, tint, maxf(1.2, 2.0 * u), true)
+		"static":
+			var bolt := PackedVector2Array([p.call(3, -13), p.call(-6, 0), p.call(1, 0), p.call(-3, 13), p.call(7, -2), p.call(0, -2)])
+			canvas.draw_colored_polygon(bolt, tint)
+		"jam":
+			canvas.draw_line(p.call(-9, -9), p.call(9, 9), tint, maxf(1.8, 2.8 * u), true)
+			canvas.draw_line(p.call(9, -9), p.call(-9, 9), tint, maxf(1.8, 2.8 * u), true)
+			canvas.draw_rect(Rect2(p.call(-11, -11), Vector2(22, 22) * u), Color(tint, 0.7 * tint.a), false, maxf(1.0, 1.5 * u))
+		"ammo":
+			for x in [-7.0, 0.0, 7.0]:
+				canvas.draw_rect(Rect2(p.call(x - 2, -5), Vector2(4, 15) * u), tint)
+				canvas.draw_colored_polygon(PackedVector2Array([p.call(x - 2, -5), p.call(x, -11), p.call(x + 2, -5)]), tint)
+		"reload":
+			canvas.draw_arc(center, 9.5 * u, 0.4, TAU - 0.5, 16, tint, maxf(1.4, 2.2 * u), true)
+			canvas.draw_colored_polygon(PackedVector2Array([p.call(10, -5), p.call(5, -11), p.call(12, -10)]), tint)
+		"pack":
+			var r := Rect2(p.call(-11, -9), Vector2(22, 18) * u)
+			canvas.draw_rect(r, tint, false, maxf(1.2, 1.8 * u))
+			canvas.draw_line(p.call(-11, -2), p.call(11, -2), tint, maxf(1.0, 1.5 * u), true)
+			canvas.draw_line(p.call(-3, -9), p.call(-3, 9), Color(tint, 0.55 * tint.a), maxf(1.0, 1.3 * u), true)
+			canvas.draw_line(p.call(3, -9), p.call(3, 9), Color(tint, 0.55 * tint.a), maxf(1.0, 1.3 * u), true)
+		"drop_arrow":
+			canvas.draw_line(p.call(0, -10), p.call(0, 7), tint, maxf(1.3, 2.0 * u), true)
+			canvas.draw_polyline(PackedVector2Array([p.call(-6, 2), p.call(0, 8), p.call(6, 2)]), tint, maxf(1.3, 2.0 * u), true)
+			canvas.draw_line(p.call(-8, 11), p.call(8, 11), tint, maxf(1.2, 1.8 * u), true)
+		"ready":
+			canvas.draw_colored_polygon(PackedVector2Array([p.call(-7, -9), p.call(10, 0), p.call(-7, 9)]), tint)
+		"drop":
+			canvas.draw_arc(p.call(0, -3), 10.5 * u, PI, TAU, 14, tint, maxf(1.4, 2.2 * u), true)
+			canvas.draw_line(p.call(-9, -3), p.call(-4, 4), tint, maxf(1.0, 1.5 * u), true)
+			canvas.draw_line(p.call(9, -3), p.call(4, 4), tint, maxf(1.0, 1.5 * u), true)
+			canvas.draw_rect(Rect2(p.call(-5, 4), Vector2(10, 8) * u), tint)
+		"supply":
+			canvas.draw_rect(Rect2(p.call(-10, -10), Vector2(20, 20) * u), tint, false, maxf(1.3, 2.0 * u))
+			canvas.draw_line(p.call(-10, -2), p.call(10, -2), tint, maxf(1.2, 1.8 * u), true)
+			canvas.draw_rect(Rect2(p.call(-3, -5), Vector2(6, 5) * u), tint)
+		"revive":
+			canvas.draw_rect(Rect2(p.call(-3, -11), Vector2(6, 22) * u), tint)
+			canvas.draw_rect(Rect2(p.call(-11, -3), Vector2(22, 6) * u), tint)
+		"skull":
+			canvas.draw_circle(p.call(0, -2), 9.5 * u, tint)
+			canvas.draw_rect(Rect2(p.call(-5.5, 4), Vector2(11, 7) * u), tint)
+			canvas.draw_circle(p.call(-3.5, -2), 2.5 * u, ink)
+			canvas.draw_circle(p.call(3.5, -2), 2.5 * u, ink)
+		"bite":
+			canvas.draw_polyline(PackedVector2Array([p.call(-11, -6), p.call(-6, 5), p.call(-1, -4), p.call(4, 5), p.call(11, -6)]), tint, maxf(1.6, 2.4 * u), true)
+		"cam":
+			canvas.draw_rect(Rect2(p.call(-12, -8), Vector2(17, 16) * u), tint, false, maxf(1.2, 2.0 * u))
+			canvas.draw_colored_polygon(PackedVector2Array([p.call(5, -4), p.call(13, -8), p.call(13, 8), p.call(5, 4)]), tint)
+			canvas.draw_circle(p.call(-4, 0), 3.0 * u, tint)
+		"scrap":
+			canvas.draw_arc(center, 7.0 * u, 0.0, TAU, 12, tint, maxf(1.5, 2.4 * u), true)
+			for i in 6:
+				var d := Vector2.from_angle(i * TAU / 6.0)
+				canvas.draw_line(center + d * (7.0 * u), center + d * (11.5 * u), tint, maxf(1.5, 2.6 * u), true)
+		"boss":
+			canvas.draw_circle(p.call(-6, -5), 6.0 * u, tint)
+			canvas.draw_circle(p.call(1, -7), 7.0 * u, tint)
+			canvas.draw_circle(p.call(7, -4), 5.5 * u, tint)
+			canvas.draw_polyline(PackedVector2Array([p.call(1, 0), p.call(-4, 6), p.call(2, 6), p.call(-2, 13)]), BroadcastUI.HELMET_AMBER, maxf(1.5, 2.2 * u), true)
+		"weather":
+			for i in 3:
+				canvas.draw_circle(p.call(-7 + i * 7, -5), 5.0 * u, tint)
+			var drops := clampi(ceili(val * 4.0), 0, 4)
+			for i in drops:
+				var x := -8.5 + i * 5.5
+				canvas.draw_line(p.call(x, 2), p.call(x - 3, 11), tint, maxf(1.2, 1.8 * u), true)
+		"award":
+			var star := PackedVector2Array()
+			for i in 10:
+				var rad := (12.0 if i % 2 == 0 else 5.2) * u
+				star.append(center + Vector2.from_angle(-PI * 0.5 + i * PI / 5.0) * rad)
+			canvas.draw_colored_polygon(star, Color(tint, 0.35 * tint.a))
+			var sl := star.duplicate()
+			sl.append(star[0])
+			canvas.draw_polyline(sl, tint, maxf(1.2, 1.8 * u), true)
+		_:
+			canvas.draw_circle(center, 7.0 * u, tint, false, maxf(1.2, 1.8 * u), true)
+

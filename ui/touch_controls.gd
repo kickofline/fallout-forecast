@@ -272,24 +272,32 @@ func _move_stick(at: Vector2) -> void:
 func _draw() -> void:
 	if not _active:
 		return
-	var ink := Color(BroadcastUI.INK, 0.67)
-	var edge := Color(BroadcastUI.CYAN, 0.65)
+	var glass := Color(BroadcastUI.HELMET_RIM, 0.42)
+	var edge := Color(BroadcastUI.HELMET_CYAN, 0.72)
 	if _player_state != "out":
-		draw_circle(_stick_center, STICK_RADIUS * _unit, ink, true, -1.0, true)
-		draw_arc(_stick_center, STICK_RADIUS * _unit, 0, TAU, 40, edge, _unit, true)
-		draw_circle(_stick_tip, 15.0 * _unit, Color(BroadcastUI.CYAN, 0.46), true, -1.0, true)
+		var r := STICK_RADIUS * _unit
+		draw_circle(_stick_center, r, glass, true, -1.0, true)
+		draw_arc(_stick_center, r, 0.0, TAU, 40, edge, maxf(1.0, _unit), true)
+		# Subtle civil-defense compass ticks around virtual stick ring.
+		for i in 4:
+			var d := Vector2.from_angle(float(i) * PI * 0.5)
+			draw_line(_stick_center + d * (r - 5.0 * _unit), _stick_center + d * r, Color(BroadcastUI.HELMET_AMBER, 0.55), maxf(1.0, _unit), true)
+		draw_circle(_stick_tip, 14.0 * _unit, Color(BroadcastUI.HELMET_AMBER, 0.45), true, -1.0, true)
+		draw_arc(_stick_tip, 14.0 * _unit, 0.0, TAU, 24, BroadcastUI.HELMET_AMBER, maxf(1.0, _unit), true)
 	for action: StringName in _buttons:
 		if not _button_visible(action):
 			continue
 		var box: Rect2 = _buttons[action]
 		box = Rect2(box.position * _unit, box.size * _unit)
-		var accent := BroadcastUI.PINK if action == &"fire" else BroadcastUI.CYAN
-		draw_rect(box, Color(accent, 0.52) if action in _contacts.values() else ink)
-		draw_rect(box, Color(accent, 0.76), false, _unit)
+		var pressed := action in _contacts.values()
+		var accent := BroadcastUI.HELMET_RED if action == &"fire" else (BroadcastUI.HELMET_AMBER if action == &"interact" else BroadcastUI.HELMET_CYAN)
+		draw_rect(box, Color(accent, 0.34) if pressed else glass)
+		draw_rect(box, Color(accent, 0.45), false, maxf(1.0, _unit))
+		BroadcastUI.helmet_draw_brackets(self, box, Color(accent, 0.95 if pressed else 0.78), 7.0 * _unit, maxf(1.2, 1.4 * _unit))
 		var caption: String = ACTION_CAPTIONS[action]
 		if action == &"ready_up":
-			caption = "READY %d/%d" % [GameManager.ready_count, GameManager.player_count()] if Net.is_online() else "SKIP"
+			caption = "%d/%d" % [GameManager.ready_count, GameManager.player_count()] if Net.is_online() else "SKIP"
 		elif action == &"fire" and _player_state == "turned":
 			caption = "BITE"
-		draw_string(BroadcastUI.FONT, box.position + Vector2(0, box.size.y * 0.5 + 5.0 * _unit),
-			caption, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, roundi(16.0 * _unit), BroadcastUI.PAPER)
+		BroadcastUI.helmet_draw_text(self, box.position + Vector2(0.0, box.size.y * 0.5 + 5.0 * _unit),
+			caption, roundi(15.0 * _unit), BroadcastUI.HELMET_PAPER if pressed else accent, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 0.18)

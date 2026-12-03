@@ -1,20 +1,23 @@
 extends CanvasLayer
-## Hit-direction indicators: a red arc around the crosshair pointing at
-## whatever just hurt you (Player.hurt_from), fading out over LIFE seconds.
-## Recomputed every frame from the source position, so the arc swings as you
-## turn toward the threat.
+## Visor directional threat-impact indicators: sharp crimson radar wedges around
+## the collimator pointing at whatever just hurt you (Player.hurt_from).
 
-const LIFE := 1.3
-const RADIUS := 120.0
+const LIFE := 1.25
+const RADIUS := 118.0
 const MAX_HITS := 6
 
 var _hits: Array = []  # [world position, time left]
-var _canvas := Control.new()
+var _canvas: Control
 var _player: Node
 
 
 func _ready() -> void:
 	layer = 7
+	if DisplayServer.get_name() == "headless" or Net.dedicated:
+		hide()
+		set_process(false)
+		return
+	_canvas = Control.new()
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_hits)
@@ -58,10 +61,17 @@ func _draw_hits() -> void:
 		if to.length_squared() < 0.01:
 			continue
 		to = to.normalized()
-		# 0 = straight ahead (top of the ring), clockwise positive.
 		var angle := atan2(to.dot(right), to.dot(forward)) - PI * 0.5
 		var alpha := clampf(float(h[1]) / LIFE, 0.0, 1.0)
-		var color := Color(BroadcastUI.PINK, (0.52 if Settings.reduced_flash else 0.85) * alpha)
-		_canvas.draw_arc(center, RADIUS, angle - 0.42, angle + 0.42, 18, Color(BroadcastUI.INK, alpha), 12.0, true)
-		_canvas.draw_arc(center, RADIUS, angle - 0.42, angle + 0.42, 18, color, 9.0, true)
-		_canvas.draw_arc(center, RADIUS + 9.0, angle - 0.2, angle + 0.2, 10, Color(color, color.a * 0.6), 5.0, true)
+		var color := Color(BroadcastUI.HELMET_RED, (0.55 if Settings.reduced_flash else 0.90) * alpha)
+		var ink := Color(BroadcastUI.HELMET_RIM, 0.85 * alpha)
+		var dir := Vector2.from_angle(angle)
+		var side := dir.orthogonal()
+
+		# Crisp etched radar arc + outer directional chevron tip.
+		_canvas.draw_arc(center, RADIUS, angle - 0.34, angle + 0.34, 16, ink, 7.0, true)
+		_canvas.draw_arc(center, RADIUS, angle - 0.34, angle + 0.34, 16, color, 3.6, true)
+		_canvas.draw_arc(center, RADIUS + 6.0, angle - 0.16, angle + 0.16, 10, Color(BroadcastUI.HELMET_AMBER, color.a * 0.65), 1.4, true)
+		var tip := center + dir * (RADIUS + 15.0)
+		var base := center + dir * (RADIUS + 6.0)
+		_canvas.draw_colored_polygon(PackedVector2Array([tip, base + side * 5.0, base - side * 5.0]), color)
