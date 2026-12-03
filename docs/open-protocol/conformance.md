@@ -81,7 +81,7 @@ python tools/open_protocol/full_client.py --transport tcp --enc json --host <ser
 | F3 | `lobby_ready_and_start_run` sends vote, chat and ready, and requires `_start_run`. It does not assert vote or chat echoes. Optional `lobby_coexists_with_peers` checks the roster size. | [Full §4](spec-full.md#4-lobby), [§5](spec-full.md#5-run-lifecycle) |
 | F4 | `run_report_and_confirm` requires `_confirm_run_ready` after reporting loaded. `run_loot_snapshot` requires a run id from the loot snapshot. | [Full §5](spec-full.md#5-run-lifecycle) |
 | F5 | `starter_kit_accepted` requires explicit acceptance of starter choice 0. | [Responsibilities §6](client-responsibilities.md#6-starter-kit-inventory-and-weapons) |
-| F6 | `sent_player_transforms` counts at least 20 synthetic 20 Hz pushes. `decoded_weather_phases` and `decoded_player_vitals` require incoming gameplay RPCs. With `--require-enemies`, `decoded_enemy_stream` requires enemy batches and spawn ids. | [Responsibilities §§2–5](client-responsibilities.md#2-movement-and-the-20-hz-transform-push), [§§9–10](client-responsibilities.md#9-enemies-and-the-boss) |
+| F6 | `sent_player_transforms` counts at least 20 synthetic 20 Hz pushes. `decoded_crouch_transitions` checks that transform relays echo standing, crouching and standing again for your own player. `decoded_weather_phases` and `decoded_player_vitals` require incoming gameplay RPCs. With `--require-enemies`, `decoded_enemy_stream` requires enemy batches and spawn ids. | [Responsibilities §§2–5](client-responsibilities.md#2-movement-and-the-20-hz-transform-push), [§§9–10](client-responsibilities.md#9-enemies-and-the-boss) |
 | F7 | `no_protocol_errors` checks for application error messages while receiving the stream. | [Full §11](spec-full.md#11-errors) |
 | F8 | `--mode reject` sends a deliberately wrong game version and requires a `Net._reject` containing `UPDATE REQUIRED`. | [Common §5](spec-common.md#5-version-negotiation), [Full §3](spec-full.md#3-game-handshake-net_hello) |
 
@@ -124,3 +124,7 @@ path. For a Full gameplay port also check these outcomes:
 
 The Thin checker plays through a short run with a shot and optionally observes
 results. Exercise draft and tape choices separately in a run that reaches them.
+In a mixed run, hold Thin input bit 8 and verify `snap.you.crouch`. Crouch on
+a Full or native peer and check `snap.players[].crouch` on the Thin connection,
+then release crouch in open space and verify both fields clear for their
+respective players.

@@ -35,7 +35,7 @@ static func snapshot(frame: Dictionary) -> PackedByteArray:
 		pos(out, row.pos)
 		angles(out, row.yaw, row.pitch)
 		out.put_8(STATES.find(row.state))
-		out.put_u8(2 if row.crouch == null else int(row.crouch))
+		out.put_u8(int(row.crouch))
 		str_field(out, row.name)
 		str_field(out, row.item)
 		out.put_u32(Color(row.suit_color).to_rgba32())

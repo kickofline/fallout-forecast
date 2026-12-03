@@ -119,6 +119,9 @@ func _sync_run_to_peer(peer_id: int) -> void:
 	# Late joiners must learn about a squad pause, or they cannot resume it.
 	if global_paused:
 		_sync_pause.rpc_id(peer_id, true, paused_by)
+	for player: Player in players():
+		if player.peer_id() != peer_id:
+			player.sync_transform_to_peer(peer_id)
 	if mutations:
 		mutations.sync_to_peer(peer_id)
 	if crates:

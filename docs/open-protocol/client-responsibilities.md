@@ -51,11 +51,14 @@ constants ([game-data.json](game-data.json) → `player`):
 | Adrenaline Glands mutation | × 1.18 speed, × 1.2 jump |
 
 **Push:** every **50 ms (20 Hz)** while in a run and not `out`, send
-`ME._push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3)`
+`ME._push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool)`
 **unreliable-ordered** (`rel:false` / binary flags `01`). `pos` = feet,
-`yaw` = body yaw, `pitch` = head pitch, `vel` = current velocity. The server
-relays it to the other players and uses it as your authoritative position for
-enemy targeting, pickups, interaction reach and shot validation.
+`yaw` = body yaw, `pitch` = head pitch, `vel` = current velocity, and
+`crouch` = current stance, which must be `false` outside `ok`. Hold crouch
+under low ceilings until the standing capsule fits. Ease the first-person eye
+height as the capsule changes height. The server relays the transform and uses
+its position for enemy targeting, pickups, interaction reach and shot validation.
+The crouch flag drives remote presentation and does not change combat hitboxes.
 
 **Apply server movement overrides immediately.**
 
@@ -64,12 +67,14 @@ enemy targeting, pickups, interaction reach and shot validation.
 - `ME._receive_enemy_pull(impulse: Vector3)`: add `impulse` to your velocity
   as a decaying pull (it decays toward zero at 22 m/s²; Undertow drags players).
 
-**Other players:** `Main/Players/P_<id>._relay_transform(pos, yaw, pitch, vel)`
+**Other players:** `Main/Players/P_<id>._relay_transform(pos, yaw, pitch, vel, crouch)`
 arrives at ~20 Hz for every player in the run — **including you; ignore your
 own**. For smooth remote players, keep the latest target, extrapolate
 `target + vel × min(age, 0.1 s)` and blend each frame with factor
 `1 − exp(−14 × dt)`; snap if the error exceeds 4 m. Thin-tier players are
-simulated by the server and arrive through the same RPC.
+simulated by the server and arrive through the same RPC. Use `crouch` to blend
+their stance and use horizontal `vel` to blend crouch-idle and crouch-walk.
+The server sends the latest transform for each other player during run catch-up.
 
 **Turned players** (`state == "turned"`, co-op only) are enemies of the living:
 move them with `turned_speed`; pressing fire sends `ME._request_melee()`

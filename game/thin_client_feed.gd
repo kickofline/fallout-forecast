@@ -95,7 +95,7 @@ func _other_player(p: Player) -> Dictionary:
 	var holder := RunLoot.holder(p)
 	return {"id": p.peer_id(), "name": p.display_name, "pos": vec(p.global_position),
 		"yaw": angle(p.rotation.y), "pitch": angle(p.head.rotation.x), "state": p.state,
-		"item": holder.equipped_id, "crouch": p.is_crouching if p.thin_input else null, "suit_color": "#" + p.suit_color.to_html(false),
+		"item": holder.equipped_id, "crouch": p.is_crouching, "suit_color": "#" + p.suit_color.to_html(false),
 		"skin": Cosmetics.skin_name(p.skin)}
 
 

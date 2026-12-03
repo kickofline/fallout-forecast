@@ -24,6 +24,20 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Replicated player crouch
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21`
+- **Tiers affected:** Common, Thin, Full, Native.
+- **Breaking:** Yes for Full and native clients. Thin v1 clients can read the same snapshot fields and binary layout.
+- **Changes:**
+  - `Main/Players/P_<peer_id>._push_transform` (owner → host) and `_relay_transform` (host → run peers) now take `(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool)`. The fifth argument is required. Both RPCs stay `any_peer`, `call_remote`, unreliable ordered on channel 0, with the existing 20 Hz updates. The host accepts pushes from the owning peer, clears crouch outside `ok`, and sends the current transform and crouch of each other player when a peer completes run loading.
+  - Thin `snap.players[].crouch` is now a JSON boolean and binary u8 (`0` or `1`) for players of all tiers. `null` / `2` was the unknown sentinel for Full and native players on older servers. The field stays at the same offset. Held input mask `8` and `you.crouch` (binary `you.flags` bit 3) retain their format.
+  - `welcome.game_protocol` is `21`. The old-version rejection is `"UPDATE REQUIRED (v21, YOU HAVE v20)"` for a client that sends `20`.
+- **Client action:**
+  - **Thin:** Keep sending held bit `8` for crouch. Use the boolean / u8 to animate any teammate. Keep accepting `null` / `2` when supporting older servers. Players outside `ok` have crouch cleared.
+  - **Full:** Send `21` in `Net._hello` and append your current crouch boolean to every transform push, including `false` while standing or outside `ok`. Read argument five of each remote transform relay, including during initial run sync. Use it for stance and velocity for idle vs. crouch-walk. The server still owns vitals and combat hit detection. Load the regenerated schema and game data.
+- **Docs updated:** `spec-common.md`, `spec-thin.md`, `spec-full.md`, `client-responsibilities.md`, `game-reference.md`, `KNOWN_ISSUES.md`, `conformance.md`, and the generated schema, RPC catalog, and game data.
+
 ## 2026-12-03 — Shot pacing: jitter-tolerant host check; `_private_state.cooldown` is now the weapon-switch delay
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `20` (not bumped: no signature or layout changed, and old clients keep working)

@@ -1,6 +1,11 @@
 # Known issues and wire quirks
 
-Applies to Open Protocol `v:1`, game protocol `19`.
+Applies to Open Protocol `v:1`, game protocol `21`.
+
+The annotated transcripts were captured at game protocol 19. Use the current
+specifications and schema for protocol 21. In particular, the current Full
+transform RPCs take a fifth argument and current Thin snapshots carry a
+boolean crouch state for players of every tier.
 
 ## 1. Thin ping number format
 
