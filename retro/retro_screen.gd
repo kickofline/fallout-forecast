@@ -1,30 +1,63 @@
 extends CanvasLayer
 ## RetroScreen (design doc "Art and audio direction"). Local to each client,
 ## never networked.
-## - Post effect on the 3D view (retro_screen.gdshader): 240-line pixelation,
-##   colour bleed, ordered dither, scanlines, vignette.
+## - Desktop post on the 3D view (retro_screen.gdshader): a camcorder signal
+##   model at 240 lines: band-limited, delayed chroma, luma peaking halo,
+##   in-signal bloom, tape noise and dropouts, head switching, ordered dither
+##   into 15-bit colour, beam scanlines, halation and vignette.
+## - Interface pass (retro_interface.gdshader, layer 5): a zero-copy overlay of
+##   faint scanlines and vignette over interface layers below it. Title screen
+##   uses it alone (interface_only).
 ## - PS1 materials: every opaque StandardMaterial3D in the scene, including
 ##   ones spawned later, is swapped for ps1.gdshader (vertex snapping).
 ## - VHS overlay: blinking REC, and a timestamp counting from OCT 31 1987 11:47 PM.
-## - Tracking glitch on lightning strikes and while the local player is downed.
+## - Signal events: tape noise grows with storm_intensity; lightning blows the
+##   exposure out (AGC dip after) with a tracking glitch and, up close, a
+##   vertical hold slip; heavy damage tears lines; downed keeps a glitch.
+##   Reduced flash scales all of it down.
+## - Subtle per-storm grade (lift/gain/saturation) on top of the environment.
 ## F8 toggles the whole effect.
 
 const PS1 := preload("res://retro/ps1.gdshader")
 const SurfaceWeather := preload("res://retro/surface_weather.gd")
 const WeatherFX := preload("res://weather/weather_fx.gd")
 const WEB_VHS := preload("res://retro/retro_web.gdshader")
+const INTERFACE := preload("res://retro/retro_interface.gdshader")
 const MONTH := "OCT"
 const START_SECONDS := 23 * 3600 + 47 * 60  # 11:47 PM
+
+## Grades per storm mood: [lift, gain, saturation]. Kept signal-level subtle.
+const GRADE_CALM := [Vector3(0.008, 0.0, 0.022), Vector3(1.02, 0.995, 0.96), 1.04]
+const GRADE_STORM := [Vector3(0.0, 0.016, 0.016), Vector3(0.97, 1.02, 1.0), 0.94]
+const GRADE_ACID := [Vector3(0.006, 0.028, 0.0), Vector3(0.97, 1.05, 0.92), 0.97]
 
 @export var enabled := true
 @export var interface_only := false
 var _interface_layer: CanvasLayer
+var _interface_mat: ShaderMaterial
 var _web := WebMaterials.emulate_web_look()
 @export var vertex_snap := 120.0
 @export var lightning_glitch := 1.0
 @export var downed_glitch := 0.45
+## Desktop: 3D internal height while the effect is on. The post resolves to
+## 240 lines, so 720 still gives every virtual pixel a 3x3 supersample and
+## frees a large share of 3D shading cost at 1440p. 0 keeps native.
+@export var desktop_internal_lines := 720.0
 
 var _glitch := 0.0
+var _flash := 0.0
+var _agc := 0.0
+var _agc_delay := -1.0
+var _agc_peak := 0.0
+var _roll_t := -1.0
+var _roll_amp := 0.0
+var _tear := 0.0
+var _storm := 0.0
+var _acid := 0.0
+var _lift := Vector3.ZERO
+var _gain := Vector3.ONE
+var _sat := 1.0
+var _hurt_player: Node
 var _clock := 0.0
 var _converted := {}  # original material -> ShaderMaterial
 var _ps1_materials: Array[ShaderMaterial] = []
@@ -40,6 +73,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		hide()
 		set_process(false)
+		set_process_unhandled_input(false)
 		return
 	enabled = Settings.retro_enabled
 	Settings.video_changed.connect(_on_video_changed)
@@ -50,6 +84,8 @@ func _ready() -> void:
 	rec.add_theme_font_override("font", BroadcastUI.FONT)
 	stamp.add_theme_font_override("font", BroadcastUI.FONT)
 	WeatherManager.lightning_struck.connect(_on_lightning_struck)
+	WeatherManager.ambient_lightning_struck.connect(_on_ambient_lightning_struck)
+	_snap_grade()
 	# Web uses a zero-screen-copy VHS overlay + lowered 3D render scale for
 	# crisp retro pixels and high WebGL2 framerates.
 	if _web:
@@ -60,40 +96,97 @@ func _ready() -> void:
 		screen.material = mat
 		_apply_enabled()
 		return
-	screen.material = screen.material.duplicate()
-	(screen.material as ShaderMaterial).set_shader_parameter("interface_pass", false)
+	# Interface pass: no screen copy, just a faint scanline/vignette overlay.
+	_interface_mat = ShaderMaterial.new()
+	_interface_mat.shader = INTERFACE
 	if interface_only:
 		layer = 5
-		(screen.material as ShaderMaterial).set_shader_parameter("interface_pass", true)
+		_interface_mat.set_shader_parameter("scanline_strength", 0.11)
+		_interface_mat.set_shader_parameter("vignette_strength", 0.16)
+		_interface_mat.set_shader_parameter("grain", 0.03)
+		_interface_mat.set_shader_parameter("hum", 0.0 if Settings.reduced_flash else 0.025)
+		screen.material = _interface_mat
 	else:
+		screen.material = screen.material.duplicate()
 		_interface_layer = CanvasLayer.new()
 		_interface_layer.layer = 5
 		add_child(_interface_layer)
 		var overlay := ColorRect.new()
 		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		overlay.material = screen.material.duplicate()
-		(overlay.material as ShaderMaterial).set_shader_parameter("interface_pass", true)
+		overlay.material = _interface_mat
 		_interface_layer.add_child(overlay)
 
 	get_tree().node_added.connect(_on_node_added)
 	_convert_tree.call_deferred(get_tree().root)
+	get_viewport().size_changed.connect(_apply_enabled)
 	_apply_enabled()
 
 
 func _exit_tree() -> void:
-	if _web and get_viewport():
+	if not interface_only and get_viewport():
 		get_viewport().scaling_3d_scale = 1.0
+		if get_viewport().size_changed.is_connected(_apply_enabled):
+			get_viewport().size_changed.disconnect(_apply_enabled)
 	if Settings.video_changed.is_connected(_on_video_changed):
 		Settings.video_changed.disconnect(_on_video_changed)
 	if WeatherManager.lightning_struck.is_connected(_on_lightning_struck):
 		WeatherManager.lightning_struck.disconnect(_on_lightning_struck)
+	if WeatherManager.ambient_lightning_struck.is_connected(_on_ambient_lightning_struck):
+		WeatherManager.ambient_lightning_struck.disconnect(_on_ambient_lightning_struck)
+	_track_player(null)
 	if get_tree() and get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 
 
-func _on_lightning_struck(_p: Vector3, _s: float) -> void:
-	_glitch = maxf(_glitch, lightning_glitch * Settings.flash_scale())
+func _on_lightning_struck(at: Vector3, _seed: int) -> void:
+	var fs := Settings.flash_scale()
+	# Closer strikes hit the tape harder.
+	var k := 1.0
+	var camera := get_viewport().get_camera_3d() if get_viewport() else null
+	if camera:
+		k = clampf(1.25 - camera.global_position.distance_to(at) / 70.0, 0.45, 1.0)
+	_glitch = maxf(_glitch, lightning_glitch * k * fs)
+	_flash = maxf(_flash, 0.6 * k * fs)
+	_queue_agc(0.75 * k * fs)
+	if k > 0.7 and not Settings.reduced_flash and _roll_t < 0.0:
+		_roll_t = 0.0
+		_roll_amp = 0.11 * k
+
+
+func _on_ambient_lightning_struck(_at: Vector3, _seed: int) -> void:
+	var fs := Settings.flash_scale()
+	_glitch = maxf(_glitch, 0.14 * fs)
+	_flash = maxf(_flash, 0.22 * fs)
+	_queue_agc(0.3 * fs)
+
+
+func _queue_agc(peak: float) -> void:
+	_agc_peak = maxf(_agc_peak, peak)
+	if _agc_delay < 0.0:
+		_agc_delay = 0.16
+
+
+func _on_player_damaged(amount: float) -> void:
+	if not is_instance_valid(_hurt_player):
+		return
+	var frac := amount / maxf(float(_hurt_player.get("max_health")), 1.0)
+	if frac < 0.12:
+		return
+	var fs := Settings.flash_scale()
+	_tear = maxf(_tear, clampf(frac * 2.5, 0.35, 1.0) * fs)
+	_glitch = maxf(_glitch, clampf(frac * 1.2, 0.15, 0.5) * fs)
+
+
+## Hook the local player's damage signal (players respawn / late-spawn).
+func _track_player(player: Node) -> void:
+	if player == _hurt_player:
+		return
+	if is_instance_valid(_hurt_player) and _hurt_player.is_connected("damaged", _on_player_damaged):
+		_hurt_player.disconnect("damaged", _on_player_damaged)
+	_hurt_player = player
+	if player and player.has_signal("damaged"):
+		player.connect("damaged", _on_player_damaged)
 
 
 func _on_video_changed() -> void:
@@ -115,11 +208,48 @@ func _process(delta: float) -> void:
 		_prune_cache()
 	var target := 0.0
 	var player := get_tree().get_first_node_in_group("local_player")
+	if not interface_only:
+		_track_player(player)
 	if player and player.get("state") == "downed":
 		target = downed_glitch * Settings.flash_scale()
 	_glitch = maxf(move_toward(_glitch, 0.0, delta * 1.6), target)
-	if screen.material is ShaderMaterial:
-		(screen.material as ShaderMaterial).set_shader_parameter("glitch", _glitch)
+	_flash *= exp(-delta * 7.0)
+	_tear = move_toward(_tear, 0.0, delta * 3.5)
+	if _agc_delay >= 0.0:
+		_agc_delay -= delta
+		if _agc_delay < 0.0:
+			_agc = maxf(_agc, _agc_peak)
+			_agc_peak = 0.0
+	_agc = move_toward(_agc, 0.0, delta * 0.9)
+	var roll := 0.0
+	if _roll_t >= 0.0:
+		_roll_t += delta
+		# Slip down, catch, snap back to lock.
+		var p := _roll_t / 0.42
+		if p >= 1.0:
+			_roll_t = -1.0
+		else:
+			roll = _roll_amp * sin(PI * pow(p, 0.6)) * (1.0 - p * 0.3)
+	_update_grade(delta)
+
+	if _web:
+		var web := screen.material as ShaderMaterial
+		if web:
+			web.set_shader_parameter("glitch", _glitch)
+			web.set_shader_parameter("storm", _storm)
+			web.set_shader_parameter("flash", _flash)
+	elif not interface_only and screen.material is ShaderMaterial:
+		var m := screen.material as ShaderMaterial
+		m.set_shader_parameter("glitch", _glitch)
+		m.set_shader_parameter("storm", _storm)
+		m.set_shader_parameter("flash", _flash)
+		m.set_shader_parameter("agc", _agc)
+		m.set_shader_parameter("roll", roll)
+		m.set_shader_parameter("tear", _tear)
+		m.set_shader_parameter("noise_scale", 0.5 if Settings.reduced_flash else 1.0)
+		m.set_shader_parameter("grade_lift", _lift)
+		m.set_shader_parameter("grade_gain", _gain)
+		m.set_shader_parameter("grade_saturation", _sat)
 
 	var recording := Settings.reduced_flash or fmod(_clock, 1.0) < 0.6
 	if _web:
@@ -146,6 +276,34 @@ func _process(delta: float) -> void:
 var _prune_left := 5.0
 
 
+func _grade_target() -> Array:
+	var storm_mix := smoothstep(0.1, 0.75, _storm)
+	var lift: Vector3 = GRADE_CALM[0].lerp(GRADE_STORM[0], storm_mix).lerp(GRADE_ACID[0], _acid)
+	var gain: Vector3 = GRADE_CALM[1].lerp(GRADE_STORM[1], storm_mix).lerp(GRADE_ACID[1], _acid)
+	var sat := lerpf(lerpf(GRADE_CALM[2], GRADE_STORM[2], storm_mix), GRADE_ACID[2], _acid)
+	return [lift, gain, sat]
+
+
+func _snap_grade() -> void:
+	_storm = WeatherManager.storm_intensity
+	_acid = 1.0 if WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM else 0.0
+	var g := _grade_target()
+	_lift = g[0]
+	_gain = g[1]
+	_sat = g[2]
+
+
+func _update_grade(delta: float) -> void:
+	_storm = move_toward(_storm, WeatherManager.storm_intensity, delta * 0.5)
+	var acid_goal := 1.0 if WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM else 0.0
+	_acid = move_toward(_acid, acid_goal, delta * 0.25)
+	var g := _grade_target()
+	var k := 1.0 - exp(-delta * 1.5)
+	_lift = _lift.lerp(g[0], k)
+	_gain = _gain.lerp(g[1], k)
+	_sat = lerpf(_sat, g[2], k)
+
+
 ## Drop converted materials nothing renders with any more (freed enemies,
 ## debris), so the cache doesn't grow for the whole run.
 func _prune_cache() -> void:
@@ -161,6 +319,14 @@ func _apply_enabled() -> void:
 	screen.visible = enabled
 	if _web and not interface_only and get_viewport():
 		get_viewport().scaling_3d_scale = 0.50 if enabled else 0.65
+	elif not interface_only and get_viewport():
+		var scale := 1.0
+		var height := float(get_viewport().get_visible_rect().size.y)
+		if get_viewport() is Window:
+			height = float((get_viewport() as Window).size.y)
+		if enabled and desktop_internal_lines > 0.0 and height > 0.0:
+			scale = clampf(desktop_internal_lines / height, 0.5, 1.0)
+		get_viewport().scaling_3d_scale = scale
 	if _interface_layer:
 		_interface_layer.visible = enabled
 	rec.visible = enabled
