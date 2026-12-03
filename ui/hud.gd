@@ -193,7 +193,8 @@ func _build_instruments() -> void:
 
 
 func _layout_hotbar() -> void:
-	var touch := TouchInput.enabled and TouchInput.landscape
+	# Side-bar touch keeps the desktop hotbar: its touch cells live in the shell.
+	var touch := TouchInput.enabled and TouchInput.landscape and not TouchInput.bars
 	_slots.set_touch_layout(touch)
 	var bar_size := ItemHotbar.TOUCH_SIZE if touch else ItemHotbar.SIZE
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

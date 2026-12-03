@@ -1,10 +1,19 @@
 extends Control
 ## Each index keeps its role until lift/cancel, even if it crosses another pad.
+##
+## Two layouts. Overlay: the stick and buttons are drawn over the 4:3 game
+## (near-4:3 screens). Bars (`TouchInput.bars`): the web shell draws them in
+## the black side bars as HTML, outside Godot's clipped content rect; this
+## node polls that input each frame and mirrors the button set and hotbar
+## back to the shell, while touches on the game view itself only look.
 
 const STICK_RADIUS := 36.0
 const LOOK_DEADZONE := 6.0
 const MAX_LOOK_STEP := 80.0
 const HELD_ACTIONS := [&"fire", &"reload", &"interact", &"jump", &"crouch"]
+## The side bars add an ADS button the overlay has no room for.
+const BAR_HELD_ACTIONS := [&"fire", &"aim", &"reload", &"interact", &"jump", &"crouch"]
+const BAR_BUTTONS := [&"pause", &"loadout", &"ready_up", &"fire", &"aim", &"reload", &"interact", &"jump", &"crouch"]
 const ACTION_CAPTIONS := {
 	&"fire": "FIRE", &"reload": "RELOAD", &"interact": "USE", &"jump": "JUMP",
 	&"crouch": "CROUCH",
@@ -30,9 +39,13 @@ var _stick_home := Vector2.ZERO
 var _stick_center := Vector2.ZERO
 var _stick_tip := Vector2.ZERO
 var _unit := 1.0
+var _bar_hud: Dictionary = {}
 
 
 func _ready() -> void:
+	# Read side-bar input before the player moves or the weapon samples fire.
+	process_priority = -100
+	process_physics_priority = -100
 	TouchInput.interrupted.connect(_cancel_contacts)
 	TouchInput.layout_changed.connect(_layout)
 	resized.connect(_layout)
@@ -95,9 +108,25 @@ func _refresh() -> bool:
 	return active
 
 
+func _bars() -> bool:
+	return TouchInput.bars and TouchInput.landscape
+
+
+func _physics_process(_delta: float) -> void:
+	if _active and _bars():
+		_poll_bars()
+
+
 func _process(_delta: float) -> void:
-	if not _refresh():
+	var active := _refresh()
+	if _bars():
+		_push_bar_hud(active)
+	else:
+		_bar_hud = {}
+	if not active:
 		return
+	if _bars():
+		_poll_bars()
 	for action in _pending_releases.duplicate():
 		if _action_sampled(action):
 			_release_action(action)
@@ -126,6 +155,8 @@ func _input(event: InputEvent) -> void:
 
 func _button_visible(action: StringName) -> bool:
 	match action:
+		&"aim":
+			return _player_state == "ok"
 		&"pause":
 			return true
 		&"loadout":
@@ -141,6 +172,8 @@ func _button_visible(action: StringName) -> bool:
 
 
 func _target(at: Vector2, pad := 4.0) -> Variant:
+	if _bars():
+		return -1
 	var at_css := at / maxf(_unit, 0.001)
 	for action: StringName in _buttons:
 		var box: Rect2 = _buttons[action]
@@ -170,7 +203,9 @@ func _begin_contact(index: int, at: Vector2) -> void:
 	var view_size := _view_size()
 	var role: Variant = _target(at)
 	if role is int and role == -1 and _player_state != "out":
-		if at.x < view_size.x * 0.36 and at.y >= view_size.y * 0.28:
+		if _bars():
+			role = &"look"
+		elif at.x < view_size.x * 0.36 and at.y >= view_size.y * 0.28:
 			role = &"move"
 		elif at.x >= view_size.x * 0.36:
 			role = &"look"
@@ -221,15 +256,110 @@ func _end_contact(index: int, at: Vector2) -> void:
 		var release_target: Variant = _target(at, 16.0)
 		var same_target: bool = release_target is StringName and release_target == role
 		if same_target or (at.distance_to(start_at) <= 32.0 * _unit and box.grow(16.0).has_point(at / maxf(_unit, 0.001))):
-			match role:
-				&"pause":
-					if pause_menu:
-						pause_menu.toggle_pause()
-				&"loadout":
-					if inventory:
-						inventory.toggle()
-				&"ready_up":
-					GameManager.ready_up()
+			_tap(role)
+
+
+func _tap(role: StringName) -> void:
+	match role:
+		&"pause":
+			if pause_menu:
+				pause_menu.toggle_pause()
+		&"loadout":
+			if inventory:
+				inventory.toggle()
+		&"ready_up":
+			GameManager.ready_up()
+
+
+## Apply what the shell's side bars collected since the last poll:
+## {"m": stick [x, y], "l": look CSS delta, "h": {action: [down, presses]},
+## "t": taps ("pause", "loadout", "ready_up", "slot:N")}.
+func _poll_bars() -> void:
+	var raw := TouchInput.poll_bars()
+	if raw.is_empty():
+		return
+	var data: Variant = JSON.parse_string(raw)
+	if not data is Dictionary:
+		return
+	Settings.using_gamepad = false
+	if data.has("m"):
+		var m: Array = data["m"]
+		var stick := Vector2(float(m[0]), float(m[1])).limit_length()
+		TouchInput.movement = stick if _player_state != "out" else Vector2.ZERO
+	if data.has("l") and is_instance_valid(_player):
+		var l: Array = data["l"]
+		var css_delta := Vector2(float(l[0]), float(l[1]))
+		if css_delta != Vector2.ZERO:
+			_player.touch_look(css_delta)
+	if data.has("h"):
+		var held: Dictionary = data["h"]
+		for key: String in held:
+			var action := StringName(key)
+			if not action in BAR_HELD_ACTIONS:
+				continue
+			var entry: Array = held[key]
+			var down := bool(entry[0])
+			if int(entry[1]) > 0 and _button_visible(action):
+				if _actions.has(action):
+					_pending_releases.erase(action)
+				else:
+					_actions[action] = Vector2i(Engine.get_process_frames(), Engine.get_physics_frames())
+					Input.action_press(action)
+			if not down and _actions.has(action):
+				if _action_sampled(action):
+					_release_action(action)
+				elif not action in _pending_releases:
+					_pending_releases.append(action)
+	if data.has("t"):
+		for tap: Variant in data["t"]:
+			var name := str(tap)
+			if name.begins_with("slot:"):
+				if hotbar != null and _player_state == "ok":
+					hotbar.select_touch_cell(int(name.trim_prefix("slot:")), _holder())
+			elif StringName(name) in BAR_BUTTONS and _button_visible(StringName(name)):
+				_tap(StringName(name))
+
+
+func _push_bar_hud(active: bool) -> void:
+	var state := {"a": active}
+	if active:
+		var buttons: Array = []
+		for action: StringName in BAR_BUTTONS:
+			if _button_visible(action):
+				buttons.append(String(action))
+		state["s"] = _player_state
+		state["b"] = buttons
+		state["r"] = "%d/%d" % [GameManager.ready_count, GameManager.player_count()] if Net.is_online() else "SKIP"
+		state["f"] = "BITE" if _player_state == "turned" else "FIRE"
+		state["k"] = _bar_slots() if _player_state == "ok" else []
+	if state != _bar_hud:
+		_bar_hud = state
+		TouchInput.push_bar_hud(state)
+
+
+## Hotbar cells for the shell: [label, tier color, selected, count] for the
+## five slots, then the two belt pouches.
+func _bar_slots() -> Array:
+	var holder := _holder()
+	if holder == null:
+		return []
+	var cells: Array = []
+	for i in WeaponHolder.SLOT_COUNT:
+		var item: ItemInstance = holder.slots[i]
+		var selected := holder.active_pouch.is_empty() and holder.current == i
+		if item == null:
+			cells.append(["", "", selected, ""])
+			continue
+		var definition := ItemCatalog.definition(item.id)
+		var label := definition.display_name if definition else item.id
+		if label.length() > 8:
+			label = label.get_slice(" ", label.get_slice_count(" ") - 1)
+		var count := str(item.count) if definition and definition.ammo_type.is_empty() else ""
+		cells.append([label.to_upper().left(8), "#" + ItemCatalog.tier_color(item.id, item.tier).to_html(false), selected, count])
+	for id: String in ItemHotbar.POUCHES:
+		var label := "FRAG" if id == "frag" else "DOME"
+		cells.append([label, "#ffb347" if id == "frag" else "#5ce1e6", holder.active_pouch == id, str(holder.pouch_count(id))])
+	return cells
 
 
 func _action_sampled(action: StringName) -> bool:
@@ -256,6 +386,7 @@ func _cancel_contacts() -> void:
 	_start_pos.clear()
 	_last_pos.clear()
 	_look_dragging.clear()
+	TouchInput.reset_bars()
 	_stick_center = _stick_home
 	_stick_tip = _stick_home
 	TouchInput.movement = Vector2.ZERO
@@ -272,7 +403,7 @@ func _move_stick(at: Vector2) -> void:
 
 
 func _draw() -> void:
-	if not _active:
+	if not _active or _bars():
 		return
 	var glass := Color(BroadcastUI.HELMET_RIM, 0.42)
 	var edge := Color(BroadcastUI.HELMET_CYAN, 0.72)

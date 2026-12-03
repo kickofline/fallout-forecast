@@ -80,7 +80,6 @@
       pointer-events: none;
       z-index: 2;
     }
-    .touch-mode #bezel { width: 100%; height: 100%; }
     #bezel[hidden], :fullscreen #bezel { display: none; }
     #backdrop {
       position: absolute;
@@ -337,6 +336,157 @@
       color: var(--muted);
       text-transform: uppercase;
     }
+    /* Wide landscape touch screens: the game stays 4:3 and the controls sit
+       on the black side bars, outside Godot's content rect. */
+    #touch-bars {
+      --bar-w: 150px;
+      --gap: 5px;
+      --pad: 8px;
+      --cell: calc((var(--bar-w) - 2 * var(--pad) - 2 * var(--gap)) / 3);
+      --stick-r: clamp(34px, calc(var(--bar-w) * .32), 60px);
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      font-family: "VT323", ui-monospace, monospace;
+    }
+    .tc-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: var(--bar-w);
+      box-sizing: border-box;
+      padding: var(--pad);
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+      pointer-events: auto;
+      touch-action: none;
+      background:
+        repeating-linear-gradient(to bottom, rgba(92, 225, 230, .025) 0 1px, transparent 1px 3px),
+        #020305;
+    }
+    #tc-left { left: 0; border-right: 1px solid rgba(92, 225, 230, .12); }
+    #tc-right { right: 0; border-left: 1px solid rgba(92, 225, 230, .12); }
+    .tc-row { display: flex; gap: var(--gap); }
+    .tc-row > * { flex: 1 1 0; }
+    .tc-btn, .tc-cell, #tc-look {
+      --ac: var(--cyan);
+      position: relative;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      color: var(--ac);
+      background: rgba(7, 11, 15, .72);
+      border: 1px solid color-mix(in srgb, var(--ac) 38%, transparent);
+      font-size: clamp(15px, calc(var(--bar-w) * .125), 21px);
+      letter-spacing: .08em;
+      line-height: 1;
+      text-shadow: 0 0 6px color-mix(in srgb, var(--ac) 55%, transparent);
+      touch-action: none;
+    }
+    /* Etched visor corner brackets, as on the in-game HUD. */
+    .tc-btn::before, .tc-cell::before, #tc-look::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      pointer-events: none;
+      --b: color-mix(in srgb, var(--ac) 85%, transparent);
+      background:
+        linear-gradient(var(--b), var(--b)) left top / 7px 2px no-repeat,
+        linear-gradient(var(--b), var(--b)) left top / 2px 7px no-repeat,
+        linear-gradient(var(--b), var(--b)) right top / 7px 2px no-repeat,
+        linear-gradient(var(--b), var(--b)) right top / 2px 7px no-repeat,
+        linear-gradient(var(--b), var(--b)) left bottom / 7px 2px no-repeat,
+        linear-gradient(var(--b), var(--b)) left bottom / 2px 7px no-repeat,
+        linear-gradient(var(--b), var(--b)) right bottom / 7px 2px no-repeat,
+        linear-gradient(var(--b), var(--b)) right bottom / 2px 7px no-repeat;
+    }
+    .tc-btn.on, .tc-cell.on {
+      color: var(--paper);
+      background: color-mix(in srgb, var(--ac) 34%, rgba(7, 11, 15, .72));
+    }
+    .tc-btn.off, .tc-cell.off { visibility: hidden; }
+    .tc-btn { min-height: 34px; }
+    .tc-fire { --ac: #ff424e; font-size: clamp(19px, calc(var(--bar-w) * .17), 28px); }
+    .tc-use { --ac: var(--amber); }
+    .tc-ready { --ac: var(--acid); flex: 0 0 32px; }
+    #tc-stick-zone { position: relative; flex: 1 1 auto; }
+    #tc-ring, #tc-knob {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 50%;
+      pointer-events: none;
+      will-change: transform;
+    }
+    #tc-ring {
+      width: calc(var(--stick-r) * 2);
+      height: calc(var(--stick-r) * 2);
+      margin: calc(var(--stick-r) * -1) 0 0 calc(var(--stick-r) * -1);
+      background:
+        linear-gradient(rgba(255, 179, 71, .55), rgba(255, 179, 71, .55)) center top / 2px 6px no-repeat,
+        linear-gradient(rgba(255, 179, 71, .55), rgba(255, 179, 71, .55)) center bottom / 2px 6px no-repeat,
+        linear-gradient(rgba(255, 179, 71, .55), rgba(255, 179, 71, .55)) left center / 6px 2px no-repeat,
+        linear-gradient(rgba(255, 179, 71, .55), rgba(255, 179, 71, .55)) right center / 6px 2px no-repeat,
+        rgba(7, 11, 15, .6);
+      border: 1px solid rgba(92, 225, 230, .72);
+      box-shadow: 0 0 10px rgba(92, 225, 230, .18) inset;
+    }
+    #tc-knob {
+      width: 30px;
+      height: 30px;
+      margin: -15px 0 0 -15px;
+      background: rgba(255, 179, 71, .45);
+      border: 1px solid var(--amber);
+      box-shadow: 0 0 8px rgba(255, 179, 71, .45);
+    }
+    #tc-stick-zone.off #tc-ring, #tc-stick-zone.off #tc-knob { display: none; }
+    #tc-hotbar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    #tc-hotbar.off { visibility: hidden; }
+    .tc-cell {
+      height: clamp(28px, calc(var(--bar-w) * .21), 40px);
+      font-size: clamp(11px, calc(var(--bar-w) * .085), 15px);
+      letter-spacing: .02em;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .tc-cell i {
+      position: absolute;
+      left: 3px;
+      top: 2px;
+      font-style: normal;
+      font-size: 11px;
+      color: color-mix(in srgb, var(--cyan) 60%, transparent);
+    }
+    .tc-cell.sel i { color: var(--amber); }
+    .tc-cell b { font-weight: 400; max-width: 100%; overflow: hidden; }
+    .tc-cell em { font-style: normal; font-size: 11px; color: var(--amber); }
+    .tc-cell.sel { border-color: var(--amber); box-shadow: 0 0 8px rgba(255, 179, 71, .35) inset; }
+    .tc-cell.empty b { opacity: .35; }
+    #tc-look {
+      --ac: var(--cyan-dim, #235e66);
+      flex: 1 1 auto;
+      min-height: 40px;
+      color: rgba(92, 225, 230, .32);
+      background: rgba(7, 11, 15, .35);
+      border-style: dashed;
+    }
+    #tc-look.on { --ac: var(--cyan); color: rgba(92, 225, 230, .7); }
+    #tc-actions {
+      display: grid;
+      grid-template-columns: repeat(3, var(--cell));
+      grid-template-rows: repeat(3, minmax(34px, var(--cell)));
+      grid-template-areas: "reload use aim" "crouch fire fire" "jump fire fire";
+      gap: var(--gap);
+    }
   </style>
 </head>
 <body>
@@ -374,6 +524,28 @@
         <p id="rotate-title">ROTATE PHONE TO LANDSCAPE</p>
         <p id="rotate-sub">TURN YOUR DEVICE SIDEWAYS TO PLAY</p>
         <button id="rotate-controls" type="button">CONTROLS: AUTO</button>
+      </div>
+    </div>
+    <div id="touch-bars" hidden>
+      <div id="tc-left" class="tc-bar">
+        <div class="tc-row">
+          <div class="tc-btn" role="button" data-tap="pause">PAUSE</div>
+          <div class="tc-btn" role="button" data-tap="loadout">BAG</div>
+        </div>
+        <div class="tc-btn tc-ready" role="button" data-tap="ready_up">READY</div>
+        <div id="tc-stick-zone" data-stick><div id="tc-ring"></div><div id="tc-knob"></div></div>
+      </div>
+      <div id="tc-right" class="tc-bar">
+        <div id="tc-hotbar"></div>
+        <div id="tc-look" data-look>LOOK</div>
+        <div id="tc-actions">
+          <div class="tc-btn" role="button" data-held="reload" style="grid-area: reload">RLD</div>
+          <div class="tc-btn tc-use" role="button" data-held="interact" style="grid-area: use">USE</div>
+          <div class="tc-btn" role="button" data-held="aim" style="grid-area: aim">AIM</div>
+          <div class="tc-btn" role="button" data-held="crouch" style="grid-area: crouch">DUCK</div>
+          <div class="tc-btn" role="button" data-held="jump" style="grid-area: jump">JUMP</div>
+          <div class="tc-btn tc-fire" role="button" data-held="fire" style="grid-area: fire">FIRE</div>
+        </div>
       </div>
     </div>
     <button id="fullscreen" type="button" hidden>FULLSCREEN</button>
@@ -468,12 +640,226 @@
     const touchMode = () => preference === "touch" ||
       (preference === "auto" && (coarse.matches || (anyCoarse.matches && navigator.maxTouchPoints > 0)));
 
+    // Side-bar touch controls. The game renders 4:3 (stretch aspect KEEP) in
+    // the middle of the canvas; on wide landscape screens these HTML pads sit
+    // on the black bars and Godot polls their input once per frame/tick.
+    const BAR_MIN = 112;  // CSS px; narrower bars fall back to Godot's overlay.
+    const LOOK_DEADZONE = 6;
+    const MAX_LOOK_STEP = 80;
+    const touchBars = document.getElementById("touch-bars");
+    const stickZone = document.getElementById("tc-stick-zone");
+    const ring = document.getElementById("tc-ring");
+    const knob = document.getElementById("tc-knob");
+    const lookPad = document.getElementById("tc-look");
+    const hotbarEl = document.getElementById("tc-hotbar");
+    const bars = {
+      wide: false,      // the bars are wide enough for controls
+      hud: { a: false },
+      move: [0, 0], moveDirty: false,
+      look: [0, 0],
+      held: {},         // action -> { down, presses, changed }
+      taps: [],
+      pointers: new Map(),
+      home: [0, 0], center: [0, 0],
+    };
+    const barsLive = () => bars.wide && inRun && bars.hud.a;
+
+    function placeStick(cx, cy, kx, ky) {
+      ring.style.transform = `translate(${cx}px, ${cy}px)`;
+      knob.style.transform = `translate(${kx}px, ${ky}px)`;
+    }
+    function stickRadius() {
+      return parseFloat(getComputedStyle(ring).width) / 2 || 48;
+    }
+    function stickHome() {
+      const r = stickRadius();
+      const w = stickZone.clientWidth, h = stickZone.clientHeight;
+      bars.home = [w / 2, Math.max(r, h - r - 14)];
+      if (![...bars.pointers.values()].some(p => p.role === "stick")) {
+        bars.center = bars.home.slice();
+        placeStick(...bars.home, ...bars.home);
+      }
+    }
+    function setMove(x, y) {
+      bars.move = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000];
+      bars.moveDirty = true;
+    }
+    function heldState(action) {
+      return bars.held[action] || (bars.held[action] = { down: false, presses: 0, changed: false });
+    }
+    function clearBars() {
+      for (const p of bars.pointers.values()) p.el?.classList.remove("on");
+      lookPad.classList.remove("on");
+      bars.pointers.clear();
+      bars.move = [0, 0];
+      bars.moveDirty = false;
+      bars.look = [0, 0];
+      bars.taps = [];
+      for (const h of Object.values(bars.held)) { h.down = false; h.presses = 0; h.changed = false; }
+      bars.center = bars.home.slice();
+      placeStick(...bars.home, ...bars.home);
+    }
+    function roleTaken(role, action) {
+      for (const p of bars.pointers.values()) {
+        if (p.role === role && p.action === action) return true;
+      }
+      return false;
+    }
+    function lookPointerActive() {
+      for (const p of bars.pointers.values()) if (p.role === "look") return true;
+      return false;
+    }
+    function dragLook(p, e) {
+      if (!p.dragging) {
+        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < LOOK_DEADZONE) return;
+        p.dragging = true;
+        p.lx = e.clientX;
+        p.ly = e.clientY;
+        return;
+      }
+      let dx = e.clientX - p.lx, dy = e.clientY - p.ly;
+      p.lx = e.clientX;
+      p.ly = e.clientY;
+      const len = Math.hypot(dx, dy);
+      if (len > MAX_LOOK_STEP) { dx *= MAX_LOOK_STEP / len; dy *= MAX_LOOK_STEP / len; }
+      bars.look[0] += dx;
+      bars.look[1] += dy;
+    }
+    function moveStick(e) {
+      const rect = stickZone.getBoundingClientRect();
+      const r = stickRadius();
+      let sx = (e.clientX - rect.left - bars.center[0]) / r;
+      let sy = (e.clientY - rect.top - bars.center[1]) / r;
+      const len = Math.hypot(sx, sy);
+      if (len > 1) { sx /= len; sy /= len; }
+      const l = Math.min(len, 1);
+      placeStick(...bars.center, bars.center[0] + sx * r, bars.center[1] + sy * r);
+      const mag = l <= 0.12 ? 0 : (l - 0.12) / 0.88;
+      setMove(l > 0 ? sx / l * mag : 0, l > 0 ? sy / l * mag : 0);
+    }
+
+    function barDown(e) {
+      if (!barsLive()) return;
+      e.preventDefault();
+      const el = e.target.closest("[data-held], [data-tap], [data-look], [data-stick]");
+      if (!el || el.classList.contains("off")) return;
+      const p = { el, x0: e.clientX, y0: e.clientY, dragging: false };
+      if (el.dataset.held) {
+        p.role = "held";
+        p.action = el.dataset.held;
+        if (roleTaken("held", p.action)) return;
+        const h = heldState(p.action);
+        h.down = true;
+        h.presses += 1;
+        h.changed = true;
+      } else if (el.dataset.tap) {
+        p.role = "tap";
+        p.action = el.dataset.tap;
+      } else if (el.dataset.look !== undefined) {
+        p.role = "look";
+        if (roleTaken("look")) return;
+      } else {
+        p.role = "stick";
+        if (roleTaken("stick") || bars.hud.s === "out") return;
+        const rect = stickZone.getBoundingClientRect();
+        const r = stickRadius();
+        const m = r * 0.6;
+        bars.center = [
+          Math.min(Math.max(e.clientX - rect.left, m), Math.max(m, rect.width - m)),
+          Math.min(Math.max(e.clientY - rect.top, m), Math.max(m, rect.height - m)),
+        ];
+        placeStick(...bars.center, ...bars.center);
+        setMove(0, 0);
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      bars.pointers.set(e.pointerId, p);
+      el.classList.add("on");
+    }
+    function barMove(e) {
+      const p = bars.pointers.get(e.pointerId);
+      if (!p) return;
+      e.preventDefault();
+      if (p.role === "stick") moveStick(e);
+      else if (p.role === "look" || (p.role === "held" && p.action === "fire" && !lookPointerActive())) dragLook(p, e);
+    }
+    function barUp(e) {
+      const p = bars.pointers.get(e.pointerId);
+      if (!p) return;
+      bars.pointers.delete(e.pointerId);
+      p.el.classList.remove("on");
+      if (p.role === "stick") {
+        bars.center = bars.home.slice();
+        placeStick(...bars.home, ...bars.home);
+        setMove(0, 0);
+      } else if (p.role === "held") {
+        const h = heldState(p.action);
+        h.down = false;
+        h.changed = true;
+      } else if (p.role === "tap" && e.type === "pointerup") {
+        const box = p.el.getBoundingClientRect();
+        if (e.clientX >= box.left - 16 && e.clientX <= box.right + 16 &&
+            e.clientY >= box.top - 16 && e.clientY <= box.bottom + 16) bars.taps.push(p.action);
+      }
+    }
+    for (const bar of document.querySelectorAll(".tc-bar")) {
+      bar.addEventListener("pointerdown", barDown);
+      bar.addEventListener("pointermove", barMove);
+      bar.addEventListener("pointerup", barUp);
+      bar.addEventListener("pointercancel", barUp);
+      bar.addEventListener("lostpointercapture", barUp);
+      bar.addEventListener("contextmenu", e => e.preventDefault());
+    }
+
+    function renderHotbar(cells) {
+      const n = cells?.length || 0;
+      while (hotbarEl.children.length < n) {
+        const cell = document.createElement("div");
+        cell.className = "tc-cell";
+        cell.setAttribute("role", "button");
+        cell.dataset.tap = "slot:" + hotbarEl.children.length;
+        cell.innerHTML = "<i></i><b></b><em></em>";
+        hotbarEl.append(cell);
+      }
+      while (hotbarEl.children.length > n) hotbarEl.lastChild.remove();
+      cells?.forEach(([label, color, selected, count], i) => {
+        const cell = hotbarEl.children[i];
+        cell.querySelector("i").textContent = i < 5 ? String(i + 1) : "";
+        cell.querySelector("b").textContent = label || "--";
+        cell.querySelector("em").textContent = count || "";
+        cell.classList.toggle("sel", Boolean(selected));
+        cell.classList.toggle("empty", !label);
+        if (color) cell.style.setProperty("--ac", color); else cell.style.removeProperty("--ac");
+      });
+      hotbarEl.classList.toggle("off", n === 0);
+    }
+    function renderBars() {
+      const live = barsLive();
+      if (touchBars.hidden === live) {
+        touchBars.hidden = !live;
+        if (!live) clearBars();
+      }
+      if (!live) return;
+      const shown = new Set(bars.hud.b || []);
+      for (const el of touchBars.querySelectorAll("[data-held], .tc-btn[data-tap]")) {
+        el.classList.toggle("off", !shown.has(el.dataset.held || el.dataset.tap));
+      }
+      touchBars.querySelector('[data-tap="ready_up"]').textContent = bars.hud.r || "READY";
+      touchBars.querySelector('[data-held="fire"]').textContent = bars.hud.f || "FIRE";
+      stickZone.classList.toggle("off", bars.hud.s === "out");
+      renderHotbar(bars.hud.k);
+      stickHome();
+    }
+
     function updateLayout() {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
       const landscape = width >= height;
       const touch = touchMode();
+      const stageH = Math.min(height, width * 3 / 4);
+      const barW = (width - stageH * 4 / 3) / 2;
+      bars.wide = touch && landscape && barW >= BAR_MIN;
+      touchBars.style.setProperty("--bar-w", `${Math.floor(barW)}px`);
       download.hidden = isMobile();
       document.body.classList.toggle("touch-mode", touch);
       document.body.classList.toggle("in-run", inRun);
@@ -482,8 +868,9 @@
       const controlsLabel = "CONTROLS: " + preference.toUpperCase();
       controls.textContent = controlsLabel;
       rotateControls.textContent = controlsLabel;
+      renderBars();
       if (browserCallback) browserCallback(touch, landscape,
-        document.visibilityState === "visible", height, canvas.height / height);
+        document.visibilityState === "visible", stageH, canvas.height / height, bars.wide);
     }
 
     function resizeCanvas() {
@@ -505,6 +892,31 @@
       setRunVisible(value) {
         inRun = value;
         updateLayout();
+      },
+      // Side bars: Godot drains pending input each frame, mirrors the HUD
+      // (button set, captions, hotbar) and drops held contacts on interrupts.
+      poll() {
+        if (!barsLive()) return "";
+        const out = {};
+        let any = false;
+        if (bars.moveDirty) { out.m = bars.move; bars.moveDirty = false; any = true; }
+        if (bars.look[0] || bars.look[1]) { out.l = bars.look; bars.look = [0, 0]; any = true; }
+        for (const [action, h] of Object.entries(bars.held)) {
+          if (!h.changed) continue;
+          (out.h ||= {})[action] = [h.down ? 1 : 0, h.presses];
+          h.changed = false;
+          h.presses = 0;
+          any = true;
+        }
+        if (bars.taps.length) { out.t = bars.taps; bars.taps = []; any = true; }
+        return any ? JSON.stringify(out) : "";
+      },
+      setHud(json) {
+        try { bars.hud = JSON.parse(json); } catch (_) { bars.hud = { a: false }; }
+        renderBars();
+      },
+      reset() {
+        clearBars();
       },
     };
     const cycleControls = () => {
