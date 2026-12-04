@@ -251,6 +251,21 @@ static func helmet_draw_glyph(canvas: CanvasItem, center: Vector2, kind: String,
 			canvas.draw_rect(Rect2(p.call(-5, -15), Vector2(10, 4) * u), tint)
 			for y in [-5.0, 0.0, 5.0]:
 				canvas.draw_line(p.call(-6, y), p.call(6, y), tint, maxf(1.0, 1.8 * u), true)
+		"hazmat_suit":
+			var width := maxf(1.4, 2.2 * u)
+			# The hood arc meets the shoulders of the one-piece suit.
+			canvas.draw_arc(p.call(0, -7.5), 7.0 * u, PI, TAU, 12, tint, width, true)
+			canvas.draw_polyline(PackedVector2Array([
+				p.call(7, -7.5), p.call(10, -5), p.call(13.5, 1), p.call(10.5, 3.5), p.call(7, 0),
+				p.call(7, 5), p.call(8, 11), p.call(8.5, 14.5), p.call(2.5, 14.5), p.call(1.5, 7.5),
+				p.call(-1.5, 7.5), p.call(-2.5, 14.5), p.call(-8.5, 14.5), p.call(-8, 11), p.call(-7, 5),
+				p.call(-7, 0), p.call(-10.5, 3.5), p.call(-13.5, 1), p.call(-10, -5), p.call(-7, -7.5),
+			]), tint, width, true)
+			canvas.draw_line(p.call(-4.2, -9.2), p.call(4.2, -9.2), tint.lightened(0.24), maxf(1.0, 1.8 * u), true)
+			var seam := Color(tint, 0.65 * tint.a)
+			canvas.draw_line(p.call(-6.5, 4.5), p.call(6.5, 4.5), seam, width * 0.8, true)
+			canvas.draw_line(p.call(-12.2, -0.8), p.call(-9.1, 1.9), seam, width * 0.8, true)
+			canvas.draw_line(p.call(12.2, -0.8), p.call(9.1, 1.9), seam, width * 0.8, true)
 		"ecg":
 			var pts := PackedVector2Array([
 				p.call(-14, 1), p.call(-7, 1), p.call(-4, -9), p.call(0, 10),

@@ -2,7 +2,7 @@ class_name HelmetVitalsCluster
 extends Control
 ## Bottom-left 1987 hazmat helmet biomonitor cluster:
 ## - Live scrolling ECG vital-sign oscilloscope + segmented health meter
-## - Respirator filter-cartridge suit-integrity gauge with etched ticks
+## - Suit-integrity gauge with etched ticks and a hazmat suit glyph
 ## - Analog Geiger / acid dosimeter semicircular dial with jittering needle
 ## - Pure icon utility strip (decon, static charge)
 ## - Active enemy/squad mutation glyph pills (no text)
@@ -10,6 +10,7 @@ extends Control
 const SIZE := Vector2(224.0, 116.0)
 const ECG_SAMPLES := 44
 const TRAIL_DELAY := 0.35
+const REPAIR_TINT_TIME := 1.4
 
 var _clock := 0.0
 var _ecg_phase := 0.0
@@ -25,8 +26,10 @@ var _invuln := false
 var _state := "ok"
 
 var _suit := 100.0
+var _suit_color := Color.WHITE
 var _suit_trail := 100.0
 var _suit_hold := 0.0
+var _repair_tint_left := 0.0
 
 var _dosimeter := 0.0
 var _dosimeter_needle := 0.0
@@ -67,6 +70,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = SIZE
 	size = SIZE
+	_suit_color = readable_suit_color(Cosmetics.color(Settings.suit_color))
 	_ecg_points.resize(ECG_SAMPLES)
 	for i in ECG_SAMPLES:
 		_ecg_points[i] = 0.0
@@ -133,6 +137,16 @@ func _make_icon(kind: String, col: Color) -> GameIcon:
 	return ic
 
 
+static func readable_suit_color(color: Color) -> Color:
+	# Lift dark hues against the visor glass. Keep brighter palette entries exact.
+	const MIN_LUMINANCE := 0.25
+	var linear := color.srgb_to_linear()
+	var luminance := linear.get_luminance()
+	if luminance >= MIN_LUMINANCE:
+		return color
+	return linear.lightened((MIN_LUMINANCE - luminance) / (1.0 - luminance)).linear_to_srgb()
+
+
 func update_vitals(player: Player, delta: float) -> bool:
 	_clock += delta
 	_state = player.state
@@ -150,7 +164,11 @@ func update_vitals(player: Player, delta: float) -> bool:
 		if _hp_hold <= 0.0:
 			_hp_trail = move_toward(_hp_trail, _hp, delta * 58.0)
 
-	_suit = clampf(player.suit_integrity, 0.0, 100.0)
+	var suit_color := player.suit_color if player.suit_color.a > 0.0 else Cosmetics.color(Settings.suit_color)
+	_suit_color = readable_suit_color(suit_color)
+	var suit := clampf(player.suit_integrity, 0.0, 100.0)
+	var restored := suit > _suit
+	_suit = suit
 	if _suit >= _suit_trail:
 		_suit_trail = _suit
 		_suit_hold = TRAIL_DELAY
@@ -165,9 +183,10 @@ func update_vitals(player: Player, delta: float) -> bool:
 	var repairing_zone: bool = _state == "ok" and _suit < 100.0 and WeaponProjectile.repairing(player.global_position + Vector3.UP, get_tree())
 	var flare_dry: bool = _state == "ok" and hazard == "rain" and WeaponProjectile.dries(player.global_position + Vector3.UP, get_tree())
 	var protected := hazard == "shelter"
-	_breach = (hazard in ["rain", "puddle"] or _leaky) and _suit < 25.0
+	_breach = _suit < 25.0
 	_draining = (hazard in ["rain", "puddle"] or _leaky) and not repairing_zone
-	_repairing = repairing_zone
+	_repair_tint_left = REPAIR_TINT_TIME if repairing_zone or restored else maxf(0.0, _repair_tint_left - delta)
+	_repairing = _repair_tint_left > 0.0
 	_drain_rate = player.suit_drain_rate(hazard) if _state == "ok" and _draining else 0.0
 	# Sheltered in a live storm: the gauge settles into a steady sealed state.
 	var sealed_now := protected and _state == "ok" and not _leaky
@@ -182,9 +201,9 @@ func update_vitals(player: Player, delta: float) -> bool:
 	elif flare_dry:
 		_hazard_kind = "flare"
 		_hazard_color = BroadcastUI.HELMET_AMBER
-	elif repairing_zone:
+	elif _repairing:
 		_hazard_kind = "repair"
-		_hazard_color = BroadcastUI.HELMET_CYAN
+		_hazard_color = BroadcastUI.HELMET_ACID
 	elif hazard == "puddle":
 		_hazard_kind = "puddle"
 		_hazard_color = BroadcastUI.HELMET_RED if _breach else BroadcastUI.HELMET_ACID
@@ -280,7 +299,7 @@ func _sample_ecg(t: float, hp_frac: float) -> float:
 func _draw() -> void:
 	var hp_frac := clampf(_hp_smooth / _max_hp, 0.0, 1.0)
 	var suit_frac := clampf(_suit / 100.0, 0.0, 1.0)
-	var low_hp := hp_frac <= 0.30 and _state == "ok"
+	var low_hp := (_hp / _max_hp <= 0.30 and _state == "ok") or _state == "downed"
 	var pulse := 1.0 if Settings.reduced_flash else 0.58 + 0.42 * sin(_clock * 7.5)
 
 	# Subtle etched left-side visor instrument frame line (no solid opaque box!).
@@ -293,9 +312,9 @@ func _draw() -> void:
 	# 1. TOP LEFT: ECG VITAL-SIGN OSCILLOSCOPE + SEGMENTED HEALTH BAR
 	# =========================================================================
 	var ecg_rect := Rect2(8.0, 6.0, 148.0, 32.0)
-	var hp_col := BroadcastUI.HELMET_RED if (low_hp or _state == "downed") else BroadcastUI.HELMET_AMBER
-	if _invuln:
-		hp_col = BroadcastUI.HELMET_CYAN.lightened(0.25)
+	var hp_col := BroadcastUI.HELMET_RED
+	if low_hp:
+		hp_col = Color(hp_col.lightened(0.26 * pulse), lerpf(0.78, 1.0, pulse))
 
 	# Faint etched oscilloscope gridlines (no box fill — just faint visor tint).
 	draw_rect(ecg_rect, Color(BroadcastUI.HELMET_RIM, 0.22))
@@ -313,10 +332,12 @@ func _draw() -> void:
 		var y := clampf(base_y - _ecg_points[i] * 14.0, ecg_rect.position.y + 2.0, ecg_rect.end.y - 2.0)
 		trace.append(Vector2(x, y))
 	if trace.size() >= 2:
-		draw_polyline(trace, Color(hp_col, 0.26), 3.4, true)
-		draw_polyline(trace, Color(hp_col, 0.92), 1.4, true)
+		draw_polyline(trace, Color(hp_col, 0.26 * hp_col.a), 3.4, true)
+		draw_polyline(trace, Color(hp_col, 0.92 * hp_col.a), 1.4, true)
 		var tip := trace[trace.size() - 1]
-		draw_circle(tip, 2.2, BroadcastUI.HELMET_PAPER)
+		draw_circle(tip, 2.2, hp_col.lightened(0.38), true, -1.0, true)
+		if _invuln:
+			draw_circle(tip, 3.5, BroadcastUI.HELMET_CYAN, false, 1.0, true)
 
 	# Segmented phosphor health bar directly below ECG.
 	var hbar := Rect2(8.0, 41.0, 114.0, 7.0)
@@ -339,25 +360,22 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(sx, hbar.position.y + 2.0, seg_w, hbar.size.y - 4.0), Color(hp_col, 0.16))
 
-	# Clean HP digits right of health bar (amber normal, flashing red when critical).
+	# HP digits share the health trace's critical pulse.
 	var hp_num := str(roundi(_hp))
-	var hp_num_col := Color(BroadcastUI.HELMET_RED, pulse) if low_hp else Color(hp_col, 0.92)
-	BroadcastUI.helmet_draw_text(self, Vector2(126.0, 50.0), hp_num, 20, hp_num_col, HORIZONTAL_ALIGNMENT_RIGHT, 30.0)
+	BroadcastUI.helmet_draw_text(self, Vector2(126.0, 50.0), hp_num, 20, Color(hp_col, 0.92 * hp_col.a), HORIZONTAL_ALIGNMENT_RIGHT, 30.0)
 
 	# =========================================================================
-	# 2. MIDDLE LEFT: RESPIRATOR FILTER-CARTRIDGE SUIT INTEGRITY METER
+	# 2. MIDDLE LEFT: SUIT INTEGRITY METER
 	# =========================================================================
 	var filter_y := 58.0
-	var suit_col := BroadcastUI.HELMET_CYAN
-	if _breach or _leaky:
-		suit_col = BroadcastUI.HELMET_RED.lerp(BroadcastUI.HELMET_AMBER, 1.0 - pulse)
-	elif suit_frac < 0.5:
-		suit_col = BroadcastUI.HELMET_AMBER
-	elif _draining:
-		suit_col = BroadcastUI.HELMET_ACID
+	var suit_col := _suit_color
+	if _repairing:
+		var repair := minf(1.0, _repair_tint_left / 0.45)
+		suit_col = suit_col.lerp(BroadcastUI.HELMET_ACID, 0.35 * repair)
+	if _breach:
+		suit_col = suit_col.lerp(BroadcastUI.HELMET_RED, lerpf(0.35, 1.0, pulse))
 
-	# Filter canister glyph on left.
-	GameIcon.helmet_draw_glyph(self, Vector2(16.0, filter_y + 10.0), "filter", suit_col, 17.0)
+	GameIcon.helmet_draw_glyph(self, Vector2(15.5, filter_y + 10.0), "hazmat_suit", suit_col, 22.0)
 
 	# Slotted filter-cartridge housing (10 angled canister cells + scale ticks).
 	var sbar := Rect2(29.0, filter_y + 3.0, 102.0, 12.0)
@@ -380,9 +398,8 @@ func _draw() -> void:
 		var lo := float(i) / float(cells)
 		var hi := float(i + 1) / float(cells)
 		var ratio := clampf((suit_frac - lo) / (hi - lo), 0.0, 1.0)
-		var cell_col := BroadcastUI.HELMET_RED if i < 2 and suit_frac < 0.25 else suit_col
 		if ratio > 0.0:
-			draw_rect(Rect2(cx, sbar.position.y + 2.0, cw * ratio, sbar.size.y - 4.0), cell_col)
+			draw_rect(Rect2(cx, sbar.position.y + 2.0, cw * ratio, sbar.size.y - 4.0), suit_col)
 		else:
 			draw_rect(Rect2(cx, sbar.position.y + 4.0, cw, sbar.size.y - 8.0), Color(suit_col, 0.14))
 
@@ -393,9 +410,9 @@ func _draw() -> void:
 
 	# Animated drain / repair chevron motion inside the gauge edge (pure motion cue!).
 	if (_draining or _repairing) and not Settings.reduced_flash:
-		var dir := -1.0 if _draining else 1.0
+		var dir := 1.0 if _repairing else -1.0
 		var phase := fmod(_clock * 2.8, 1.0)
-		var chev_x := sbar.position.x + 8.0 + (1.0 - phase if _draining else phase) * (sbar.size.x - 16.0)
+		var chev_x := sbar.position.x + 8.0 + (phase if _repairing else 1.0 - phase) * (sbar.size.x - 16.0)
 		var cy := sbar.position.y + sbar.size.y * 0.5
 		var ccol := Color(BroadcastUI.HELMET_PAPER, 0.75 * sin(phase * PI))
 		draw_polyline(PackedVector2Array([
@@ -407,7 +424,7 @@ func _draw() -> void:
 	# Diegetic hazard/shelter status lamp right of the filter cartridge (icon + color only!).
 	if not _hazard_kind.is_empty():
 		var lamp_center := Vector2(146.0, filter_y + 9.0)
-		var lamp_col := Color(_hazard_color, pulse if (_breach or _leaky) else 0.95)
+		var lamp_col := Color(_hazard_color, pulse if (_breach and _draining) or _leaky else 0.95)
 		var lamp_rect := Rect2(lamp_center - Vector2(9.0, 9.0), Vector2(18.0, 18.0))
 		draw_rect(lamp_rect, Color(lamp_col, 0.15))
 		draw_rect(lamp_rect, Color(lamp_col, 0.7), false, 1.0)
@@ -424,8 +441,8 @@ func _draw() -> void:
 
 	# Faint curved gauge backing arc.
 	draw_arc(dial_center, dial_r, a_start, a_end, 24, Color(BroadcastUI.HELMET_RIM, 0.45), 6.0, true)
-	# Safe / nominal arc (cyan), hazard arc (acid), critical arc (red).
-	draw_arc(dial_center, dial_r, a_start, a_start + a_span * 0.48, 12, Color(BroadcastUI.HELMET_CYAN, 0.45), 2.0, true)
+	# Suit-colored nominal arc and fixed exposure warning zones.
+	draw_arc(dial_center, dial_r, a_start, a_start + a_span * 0.48, 12, Color(suit_col, 0.75), 2.0, true)
 	draw_arc(dial_center, dial_r, a_start + a_span * 0.48, a_start + a_span * 0.78, 10, Color(BroadcastUI.HELMET_ACID, 0.72), 2.5, true)
 	draw_arc(dial_center, dial_r, a_start + a_span * 0.78, a_end, 8, Color(BroadcastUI.HELMET_RED, 0.88), 3.0, true)
 
@@ -435,7 +452,7 @@ func _draw() -> void:
 		var ang := a_start + a_span * f
 		var d := Vector2.from_angle(ang)
 		var inner_r := dial_r - (7.0 if i % 2 == 0 else 4.5)
-		var tcol := BroadcastUI.HELMET_RED if f >= 0.75 else (BroadcastUI.HELMET_ACID if f >= 0.5 else BroadcastUI.HELMET_AMBER_DIM)
+		var tcol := BroadcastUI.HELMET_RED if f >= 0.75 else (BroadcastUI.HELMET_ACID if f >= 0.5 else suit_col)
 		draw_line(dial_center + d * inner_r, dial_center + d * (dial_r + 1.0), Color(tcol, 0.85), 1.0, true)
 
 	# Center civil-defense trefoil glyph inside dial (lights up acid/red under exposure).
@@ -445,16 +462,15 @@ func _draw() -> void:
 	# Physical dosimeter needle!
 	var needle_ang := a_start + a_span * clampf(_dosimeter_needle, 0.0, 1.0)
 	var ndir := Vector2.from_angle(needle_ang)
-	var needle_col := BroadcastUI.HELMET_RED if _dosimeter_needle > 0.78 else (BroadcastUI.HELMET_ACID if _dosimeter_needle > 0.4 else BroadcastUI.HELMET_AMBER)
+	var needle_col := BroadcastUI.HELMET_RED if _dosimeter_needle > 0.78 else (BroadcastUI.HELMET_ACID if _dosimeter_needle > 0.4 else suit_col)
 	draw_line(dial_center - ndir * 5.0, dial_center + ndir * (dial_r - 3.0), Color(BroadcastUI.HELMET_RIM, 0.85), 3.2, true)
 	draw_line(dial_center - ndir * 4.0, dial_center + ndir * (dial_r - 3.0), needle_col, 1.6, true)
 	draw_circle(dial_center, 3.2, BroadcastUI.HELMET_BEZEL)
 	draw_circle(dial_center, 1.8, BroadcastUI.HELMET_PAPER)
 
-	# Sealed: the safe arc lights steady green around a green pivot ring.
+	# A steady green pivot ring marks the sealed state.
 	if _sealed > 0.01:
 		var seal_col := Color(SEALED_GREEN, 0.9 * _sealed)
-		draw_arc(dial_center, dial_r, a_start, a_start + a_span * 0.48, 12, seal_col, 3.0, true)
 		draw_arc(dial_center, 5.5, 0.0, TAU, 16, seal_col, 1.4, true)
 	# Draining: red chevrons pour out under the dial's red end, faster as the
 	# suit drains faster (steady with Reduced Flash).
@@ -472,9 +488,8 @@ func _draw() -> void:
 			draw_polyline(chevron, Color(BroadcastUI.HELMET_RED, a), 2.0, true)
 
 	# Compact numeric suit % tucked directly under the dial pivot.
-	var pct_col := suit_col.lerp(SEALED_GREEN, _sealed) if not _breach else suit_col
 	BroadcastUI.helmet_draw_text(self, dial_center + Vector2(-24.0, 18.0), "%d%%" % roundi(_suit), 16,
-		Color(pct_col, 0.88), HORIZONTAL_ALIGNMENT_CENTER, 48.0)
+		Color(suit_col, 0.92), HORIZONTAL_ALIGNMENT_CENTER, 48.0)
 
 	# =========================================================================
 	# 4. BOTTOM STRIP: DECON CHARGES + STATIC CHARGE
