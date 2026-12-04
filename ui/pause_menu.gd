@@ -205,7 +205,7 @@ func _button(box: Control, text: String, action: Callable, accent: Color, primar
 func _input(event: InputEvent) -> void:
 	if Net.dedicated or DisplayServer.get_name() == "headless":
 		return
-	if event is InputEventJoypadButton and event.is_action("pause"):
+	if event is InputEventJoypadButton and event.is_action("pause") and not GameManager.awaiting_tape_choice:
 		if _start_held and event.device == _start_device and event.is_released():
 			get_viewport().set_input_as_handled()
 			_start_held = false
@@ -221,7 +221,8 @@ func _input(event: InputEvent) -> void:
 			return
 	var pause_pressed := event.is_action_pressed("pause")
 	var cancel_open_menu := visible and event.is_action_pressed("ui_cancel")
-	if not GameManager.awaiting_tape_choice and (pause_pressed or cancel_open_menu) and not event.is_echo():
+	var can_toggle := not GameManager.awaiting_tape_choice or visible or GameManager.global_paused
+	if can_toggle and (pause_pressed or cancel_open_menu) and not event.is_echo():
 		if InventoryMenu.blocks_gameplay_actions():
 			return
 		if not MenuState.stack.is_empty() and MenuState.stack.back() != self:

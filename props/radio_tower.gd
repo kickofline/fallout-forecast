@@ -66,7 +66,7 @@ func _build() -> void:
 	structure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(structure)
 
-	var sign := NeonLettering.build("STATION 03", 1.65, Color("#ff648d"))
+	var sign := NeonLettering.build("WX-03", 2.0, Color("#ff648d"))
 	sign.position = Vector3(0, SIGN_Y, 2.3)
 	add_child(sign)
 	var lens := SphereMesh.new()

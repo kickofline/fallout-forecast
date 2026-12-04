@@ -563,7 +563,9 @@ Measured on the Radeon 780M iGPU at 960 × 720 with retro on and a 26-infected D
 
 ### Playtest fixes - December 4, 2026
 
-- Station 03 transmitters light the skyline in all three districts. Marge resumes after pause and reacts to empty guns, kill streaks, and nearby Hailstones. District chatter rotates without repeating during a run.
+- Station 03 transmitters carry the WX-03 call sign and light the skyline in all three districts. Marge resumes after pause and reacts to empty guns, kill streaks, and nearby Hailstones. District chatter rotates without repeating during a run.
 - Civil Defense cabinets stock a standard firearm, special firearm, gear, and healing supplies. Ammo has its own outlet. Med Tins and Suit Patches take half a second to apply. Opening a supply drop plays a spatial sound at the pallet.
 - The district picker uses the three named districts and refreshed preview photos. Portraits, starter weapon turntables, and compact suit rewards keep their content inside the cards.
 - Maple Hollow has solid verges and a fallback perimeter. Players who fall below the district return to their original spawn pad. Harbor's Market Exit and Maple Hollow's cemetery, water tower, and culvert routes have updated navigation.
+
+After Cumulus falls, Marge finishes the line already on air before offering to sign off or keep the channel open. The Leave and Endless buttons appear when her offer ends. Leave records the victory. Endless starts the next wave. In co-op the first remaining roster peer makes the decision.

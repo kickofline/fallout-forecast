@@ -138,3 +138,4 @@ district_flavor,10,chatter,district=pinecrest,"The pay phone by the arcade's sti
 district_flavor,11,chatter,district=harbor,"The fish auction bell's swinging in the wind. Used to hear it from two streets over.",,"Dry."
 district_flavor,12,chatter,district=maple_hollow,"Rangers left a lantern burning at the trailhead. I hope they meant to come back for it.",,"Quiet."
 armor_flank,2,teaching,,"See the light on its back? Circle around and put your shots there.",,"Clear."
+tape_offer,1,critical,,"WX-03 to the field. The storm's broken. You can head home, or stay out there and see how long you can hold. Either way, good work tonight.","Double-you ex oh-three to the field. The storm's broken. ... You can head home, or stay out there and see how long you can hold. Either way, good work tonight.","Relief, then give them room to decide. [pause 0.38]"

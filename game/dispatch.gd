@@ -3,6 +3,7 @@ extends Node
 ## Radio timing and lesson progress belong to this client.
 
 signal cue_requested(id: StringName, context: Dictionary)
+signal tape_prompt_finished
 
 const BANK := "res://assets/audio/dispatch/"
 const CRITICAL := 3
@@ -63,6 +64,7 @@ var _player: Player
 var _phase := Vector2i(-1, -1)
 var _first_run := false
 var _ending := false
+var tape_prompt_ready := false
 var _rain := false
 var _cover_window := 0.0
 var _puddle := false
@@ -177,7 +179,19 @@ func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.001)
 	_clock += real
 	_update_run()
-	if is_instance_valid(_player) and not _ending:
+	if is_instance_valid(_player) and not _ending and GameManager.victory_locked:
+		# Finish the transmission already on air before offering the decision.
+		_queue.clear()
+		_signal_out = false
+		_signal_due = INF
+		_boss_defeated = true
+		if GameManager.awaiting_tape_choice and not tape_prompt_ready:
+			if Settings.voice_volume <= 0.0 and not Settings.dispatch_subtitles:
+				_stop_line(false)
+				_finish_tape_prompt()
+			elif _current.is_empty():
+				_offer_tape_choice()
+	elif is_instance_valid(_player) and not _ending:
 		_cover_window = maxf(0.0, _cover_window - delta)
 		_puddle_window = maxf(0.0, _puddle_window - delta)
 		_poll_left -= delta
@@ -210,11 +224,7 @@ func _play_next() -> void:
 		if _current.is_empty():
 			if request.priority < CRITICAL and _clock < _gap_until:
 				return
-		elif (
-			request.priority < CRITICAL
-			or request.rank <= _current.rank
-			or (_ending and request.id == "run_won" and _current.id == "signal_restored")
-		):
+		elif request.priority < CRITICAL or request.rank <= _current.rank:
 			return
 		var take := _choose_take(request)
 		var stream := _stream(take.get("file", ""))
@@ -313,7 +323,28 @@ func _start_line(request: Dictionary, take: Dictionary, stream: AudioStreamOggVo
 func _on_voice_finished() -> void:
 	if not _current.is_empty():
 		_log("finish %s" % _current.id)
+		var offered_choice: bool = _current.id == "tape_offer"
 		_stop_line(false)
+		if offered_choice:
+			_finish_tape_prompt()
+
+
+func _offer_tape_choice() -> void:
+	if not _catalog.has("tape_offer"):
+		_finish_tape_prompt()
+		return
+	var request := {"id": "tape_offer", "priority": CRITICAL, "rank": CRITICAL * 10, "context": {}}
+	var take := _choose_take(request)
+	var stream := _stream(take.get("file", ""))
+	if stream == null:
+		_finish_tape_prompt()
+		return
+	_start_line(request, take, stream)
+
+
+func _finish_tape_prompt() -> void:
+	tape_prompt_ready = true
+	tape_prompt_finished.emit()
 
 
 func _stop_line(interrupted: bool) -> void:
@@ -424,6 +455,7 @@ func _reset_run() -> void:
 	_streak_until = 0.0
 	_empty_gun_serial = 0
 	_ending = false
+	tape_prompt_ready = false
 	_player = null
 	_phase = Vector2i(-1, -1)
 	_gap_until = _clock
@@ -491,10 +523,6 @@ func _poll_world() -> void:
 		cue(&"cumulus_spawn")
 		_signal_due = _clock + 10.0
 	_boss = boss
-	if GameManager.victory_locked and not _boss_defeated:
-		_boss_defeated = true
-		_signal_out = false
-		cue(&"signal_restored")
 	var miniboss := get_tree().get_first_node_in_group("miniboss") != null
 	if miniboss != _miniboss:
 		cue(&"cloudburst_warning" if miniboss else &"cloudburst_down")
@@ -686,7 +714,9 @@ func _on_finished(won: bool, _results: Dictionary) -> void:
 		return
 	_ending = true
 	_queue.clear()
-	cue(&"run_won" if won else &"run_lost")
+	# Leaving after Cumulus already has a complete broadcast and choice.
+	if not won or not GameManager.victory_locked:
+		cue(&"run_won" if won else &"run_lost")
 
 
 func _dry() -> bool:
