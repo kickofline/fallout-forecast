@@ -371,7 +371,10 @@ func _apply_phase(new_phase: Phase, new_wave: int, time_left: float) -> void:
 	running = true
 	target_intensity = _target_for(new_phase, new_wave)
 	if changed:
-		if new_phase == Phase.DRIZZLE or new_phase == Phase.DOWNPOUR:
+		if new_phase == Phase.DOWNPOUR:
+			# The downpour arrives with a strike, so every wave has thunder players hear.
+			_lightning_timer = randf_range(2.0, 4.5)
+		elif new_phase == Phase.DRIZZLE:
 			_lightning_timer = mean_lightning_interval(new_wave, maxf(target_intensity, 0.3)) * randf_range(0.55, 0.95)
 		Perf.mark("phase %s wave %d" % [PHASE_NAMES[new_phase], new_wave])
 		phase_changed.emit(phase, wave)

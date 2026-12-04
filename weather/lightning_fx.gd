@@ -136,7 +136,7 @@ func _schedule_thunder(position: Vector3, rng: RandomNumberGenerator, volume_off
 	# Sound travels ~343 m/s: close strikes crack right away, far ones lag a touch.
 	var delay := clampf(0.05 + distance / 343.0, 0.05, 0.35)
 	# Thunder carries across the whole district: distance softens it a little, never buries it.
-	var level := thunder_volume_db + volume_offset_db - clampf(distance / 25.0, 0.0, 4.0)
+	var level := thunder_volume_db + volume_offset_db - clampf(distance / 30.0, 0.0, 2.5)
 	var pitch := rng.randf_range(0.93, 1.06)
 	# Bound to the Sound autoload so the cue survives this node being freed.
 	get_tree().create_timer(delay, false).timeout.connect(Sound.play_thunder.bind(level, pitch))

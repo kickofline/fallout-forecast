@@ -12,6 +12,8 @@ var _trauma := 0.0
 var _stop_left := 0.0
 var _duck_left := 0.0
 var _duck_db := 0.0
+## Current soundtrack dip in dB (<= 0), applied to the Music bus by Sound.
+var music_duck_db := 0.0
 var _clock := 0.0
 
 
@@ -60,11 +62,10 @@ func _process(delta: float) -> void:
 		var s := 0.0 if Settings.reduced_flash else _trauma * _trauma
 		cam.h_offset = 0.18 * s * sin(_clock * 47.0)
 		cam.v_offset = 0.14 * s * sin(_clock * 53.0 + 1.3)
-	var music := AudioServer.get_bus_index(&"Music")
-	if music >= 0:
-		if _duck_left > 0.0:
-			_duck_left -= real
-			AudioServer.set_bus_volume_db(music, lerpf(AudioServer.get_bus_volume_db(music), _duck_db, 1.0 - exp(-18.0 * real)))
-		else:
-			_duck_db = 0.0
-			AudioServer.set_bus_volume_db(music, lerpf(AudioServer.get_bus_volume_db(music), 0.0, 1.0 - exp(-5.0 * real)))
+	# Sound folds this into the Music bus alongside the dispatcher duck.
+	if _duck_left > 0.0:
+		_duck_left -= real
+		music_duck_db = lerpf(music_duck_db, _duck_db, 1.0 - exp(-18.0 * real))
+	else:
+		_duck_db = 0.0
+		music_duck_db = lerpf(music_duck_db, 0.0, 1.0 - exp(-5.0 * real))

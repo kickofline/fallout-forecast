@@ -114,6 +114,14 @@ def master(x: np.ndarray, sr: int, web: bool) -> np.ndarray:
     # a few dB, while a gate keeps the pre-strike hiss and far tail quiet.
     squashed = compress(x, sr, threshold_db=20 * np.log10(peak) - 14.0, ratio=4.0, attack=0.005, release=0.4)
     x = x + 0.6 * squashed
+    # Upward compression of the roll: in game the raw decay fell ~20 dB in 2.5 s
+    # and sank under rain and score, so strikes read as a short pop. Halve the
+    # decay (in dB) after the strike so the roll rumbles on for several seconds.
+    env = envelope(x, sr, 0.02, 0.6)
+    rel = np.clip(env / env.max(), 10 ** (-48 / 20.0), 1.0)
+    lift = np.minimum(rel ** -0.5, 10 ** (12.0 / 20.0))
+    lift[: max(0, onset)] = 1.0
+    x *= lift[:, None]
     env = envelope(x, sr, 0.003, 0.25)
     floor = 10 ** (-40.0 / 20.0) * env.max()
     gate = np.clip((env - floor) / (3.0 * floor), 0.0, 1.0) ** 0.5
@@ -123,9 +131,9 @@ def master(x: np.ndarray, sr: int, web: bool) -> np.ndarray:
     start = max(0, onset - int(0.02 * sr))
     end = min(len(x), start + len(c))
     x[start:end] += (c[: end - start] * 0.5 * np.abs(x[start:end]).max())[:, None]
-    # Loudness: the 2.5 s from the strike (crack + main roll) lands near -14 dB weighted.
+    # Loudness: the 3 s from the strike (crack + main roll) lands near -13 dB weighted.
     seg = x[start:]
-    x *= 10 ** ((-14.0 - loudness_db(seg, sr, 2.5)) / 20.0)
+    x *= 10 ** ((-13.0 - loudness_db(seg, sr, 3.0)) / 20.0)
     # True-ish peak ceiling at -1 dBFS with a soft limiter.
     ceiling = 10 ** (-1.0 / 20.0)
     x = np.tanh(x / ceiling) * ceiling

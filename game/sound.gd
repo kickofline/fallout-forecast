@@ -5,7 +5,8 @@ const SCORE := ["forecast_theme", "forecast_pulse", "forecast_storm", "forecast_
 const RAIN_GAIN := 0.50
 const RAIN_BUS := &"Rain"
 ## Rain sits under Ambience; Weapons feeds the desktop Music sidechain.
-const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley", &"Voice"]
+## Thunder has its own bus so the dispatcher's Ambience duck never buries a strike.
+const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley", &"Voice", &"Thunder"]
 const DISPATCH_DUCK_DB := {&"Music": -8.0, &"Weapons": -4.5, &"Threats": -6.0, &"Ambience": -7.0, &"Foley": -4.0}
 const UI_CUES := ["pickup", "lever", "reel_land", "crate_open", "decon", "revive", "storm_countdown",
 	"storm_arrival", "storm_clear", "incoming_group", "suit_beep", "kill_confirm", "multikill",
@@ -318,19 +319,25 @@ func _process(delta: float) -> void:
 		_wind.volume_linear = smoothstep(0.23, 1.0, _rain_gain) * lerpf(0.27, 0.09, _shelter_mix) * lerpf(1.0, 0.68, _tell_mix) * _thunder_duck_gain()
 
 
-## About -6 dB on rain and wind for the first two seconds of a strike, easing back.
+## About -8 dB on rain and wind for the first two seconds of a strike, easing back.
 func _thunder_duck_gain() -> float:
-	return lerpf(1.0, 0.5, clampf(_thunder_duck / 1.2, 0.0, 1.0))
+	return lerpf(1.0, 0.4, clampf(_thunder_duck / 1.2, 0.0, 1.0))
 
 
 func _update_dispatch_duck(real: float) -> void:
 	var audible := _dispatch_active and Settings.voice_volume > 0.0 and not get_tree().paused
 	var target := 1.0 if audible else 0.0
-	if _dispatch_mix == target:
-		return
-	_dispatch_mix = move_toward(_dispatch_mix, target, real * (14.0 if audible else 3.1))
+	var moving := _dispatch_mix != target
+	if moving:
+		_dispatch_mix = move_toward(_dispatch_mix, target, real * (14.0 if audible else 3.1))
 	for name in DISPATCH_DUCK_DB:
+		# Music also carries Juice's moment ducks (thunder, boss, siren), so it is
+		# written every frame here instead of by two systems fighting over it.
+		if not moving and name != &"Music":
+			continue
 		var gain: float = _dispatch_base_db[name] + DISPATCH_DUCK_DB[name] * _dispatch_mix
+		if name == &"Music":
+			gain += Juice.music_duck_db
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(name), gain)
 
 
@@ -471,9 +478,10 @@ func play_thunder(volume_db := -1.0, pitch := 1.0) -> void:
 	var stream := _get_sfx(cue)
 	if stream == null:
 		stream = _get_sfx("thunder")
-	if _play_stream(stream, cue_gain("thunder", volume_db), pitch, &"Ambience", WebPriority.FOREGROUND):
-		Juice.duck_music(-7.0, 1.4)
-		_thunder_duck = 2.2
+	if _play_stream(stream, cue_gain("thunder", volume_db), pitch, &"Thunder", WebPriority.FOREGROUND):
+		# The score sits near full scale; clear a real hole for the crack and roll.
+		Juice.duck_music(-11.0, 2.2)
+		_thunder_duck = 2.8
 		Perf.mark("thunder playback")
 
 
