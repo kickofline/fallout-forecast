@@ -43,6 +43,7 @@ func build() -> void:
 	port_authority()
 	coastal_pines()
 	edge_yards()
+	harbor_cover()
 	markers()
 	add(geometry, (load(PERIMETER) as PackedScene).instantiate(), "HarborPerimeter")
 	bake_map()
@@ -95,7 +96,8 @@ func gantry() -> void:
 	var dark := paint("#524b4a")
 	var trim := paint("#ffdf98")
 	var hazard := paint("#f0b83a")
-	tube(Vector3(0,0.4,0),2.6,0.8,dark,1,true)
+	# Flush base pad: the leg cage is a walk-in, four-way shelter, not a ledge.
+	tube(Vector3(0,0.05,0),2.6,0.1,dark,1)
 	for x: float in [-1.35,1.35]:
 		for z: float in [-1.35,1.35]:
 			beam(Vector3(x,0,z),Vector3(x,15,z),0.38,enamel,true)
@@ -259,8 +261,14 @@ func waterfront() -> void:
 	deckway("WestSeawall", Vector3(-37, 0, 53), Vector2(30.8, 5.5), deck)
 	slipway(Vector3(-46.5, -1.85, 42), Vector3(-46.5, 0, 50.4), "PIER EXIT")
 	slipway(Vector3(-62.25, -1.85, 41), Vector3(-55.18, 0, 41), "PIER EXIT")
+	# Evacuation gangway: closes the West Pier / Rescue Pier loop so neither
+	# pier ends in a stub. Its skirt seals the pool north of it, so that pool
+	# gets its own exit ramp onto the gangway.
+	deckway("EvacGangway", Vector3(-42.875, 0, 29.0), Vector2(11.95, 2.8), deck)
+	gangway_rails(Vector3(-48.75, 0, 29.0), Vector3(-37.0, 0, 29.0), 1.4)
+	slipway(Vector3(-42.9, -1.85, 19.8), Vector3(-42.9, 0, 27.6), "PIER EXIT")
 	section("Moorings")
-	prop("shrimp_boat", Vector3(-46.5, -1.05, 34), 174)
+	prop("shrimp_boat", Vector3(-46.5, -1.05, 37.2), 174)
 	prop("shrimp_boat", Vector3(-61.5, -1.05, 29), 6)
 	prop("shrimp_boat", Vector3(33, -1.05, 20), 93)
 	box(Vector3(0, -2.7, 55), Vector3(1200, 0.12, 1000), tide_mat, false)
@@ -287,6 +295,21 @@ func ramp(low: Vector3, high: Vector3, width: float, mat: Material, base_y: floa
 		bodies[part] = add(part, StaticBody3D.new(), "WorldCollision")
 	var collision := add(bodies[part], CollisionShape3D.new(), "SlipHull") as CollisionShape3D
 	collision.shape = shape
+
+
+## Low rope rails on posts along both edges of a gangway, visual only, so
+## they read as a walkway without snagging a capsule at the deck edge.
+func gangway_rails(a: Vector3, b: Vector3, half_width: float) -> void:
+	var post := paint("#3b585f")
+	var rope := paint("#d8c49a")
+	var along := (b - a).normalized()
+	var side := Vector3(along.z, 0, -along.x)
+	var length := a.distance_to(b)
+	for edge: float in [-half_width + 0.08, half_width - 0.08]:
+		var count := int(length / 2.4)
+		for i in count + 1:
+			box(a + along * (0.3 + i * (length - 0.6) / count) + side * edge + Vector3.UP * 0.5, Vector3(0.12, 1.0, 0.12), post, false)
+		beam(a + side * edge + Vector3.UP * 0.92, b + side * edge + Vector3.UP * 0.92, 0.05, rope)
 
 
 func slipway(low: Vector3, high: Vector3, caption: String) -> void:
@@ -587,8 +610,8 @@ func coastal_pines() -> void:
 	]
 	var sites := [
 		Vector3(-52, 0, -31), Vector3(-44, 0, 4.5),
-		Vector3(39, 0, 6.5), Vector3(59, 0, -17),
-		Vector3(7, 0, 51), Vector3(57, 0, 41),
+		Vector3(39, 0, 6.5), Vector3(45, 0, -18),
+		Vector3(-4, 0, 46), Vector3(57, 0, 41),
 	]
 	for index in sites.size():
 		section("WindbreakPine%d" % (index + 1))
@@ -620,16 +643,21 @@ func coastal_pines() -> void:
 func markers() -> void:
 	points("PlayerSpawns", "player_spawn", [Vector2(-39.3, 3.7), Vector2(-36.8, 3.7),
 		Vector2(-39.3, 6.0), Vector2(-36.8, 6.0)])
-	points("EnemySpawns", "enemy_spawn", [Vector2(-59, -52), Vector2(-43, -59), Vector2(-5, -60),
-		Vector2(37, -59), Vector2(59, -46), Vector2(60, -13), Vector2(61, 32), Vector2(62, 58),
-		Vector2(4, 61), Vector2(-21, 58), Vector2(-52, 38), Vector2(-60, -24), Vector2(10, 41),
-		Vector2(35, 36), Vector2(-20, 25)])
+	# Spawns ring the district on the routes infected would really use (rail
+	# yard, service-road gates, the freighter gangway, the breakwater), each
+	# tucked behind solid cover and at least 12 m from every shelter.
+	points("EnemySpawns", "enemy_spawn", [Vector2(-48, -60.5), Vector2(-38, -59.5), Vector2(-27, -61.5),
+		Vector2(33, -59.5), Vector2(60.5, -53), Vector2(62.5, -23), Vector2(59, -4), Vector2(62, 60),
+		Vector2(31, 62.5), Vector2(0.5, 60.2), Vector2(-23.5, 62.8), Vector2(-36, 53),
+		Vector2(-61.5, -13), Vector2(-62, 10.5)])
 	points("CrateSpawns", "crate_spawn", [Vector2(-57, -28), Vector2(-23, -28), Vector2(11, -28),
-		Vector2(48, -32), Vector2(-26, -1), Vector2(-14, 9), Vector2(-21, 24), Vector2(8.9, 23),
-		Vector2(32, 24.5), Vector2(9, 38), Vector2(50, 39), Vector2(14, 51), Vector2(-49, 53)])
-	for p: Vector2 in [Vector2(-54, -29), Vector2(-26, -28), Vector2(0, -28), Vector2(32, -28),
-			Vector2(-30, 5), Vector2(35, 8), Vector2(17, 34), Vector2(49, 40),
-			Vector2(-29, 23), Vector2(10, 28)]:
+		Vector2(48, -32), Vector2(-26, -1), Vector2(-14, 9), Vector2(-21, 24), Vector2(9.5, 30.2),
+		Vector2(32, 24.5), Vector2(9, 38), Vector2(50, 39), Vector2(13.5, 49.5), Vector2(-44.5, 53.2)])
+	# Storm drains run down the container yard and the edge roads, away from
+	# shelter mouths, so Gutters never surface beside a squad holding a roof.
+	for p: Vector2 in [Vector2(-26, -16), Vector2(-8, -17), Vector2(22, -15), Vector2(34, -7),
+			Vector2(-60, -5), Vector2(-61, -45), Vector2(44, -62), Vector2(-9.5, 62.5),
+			Vector2(28, 24.5), Vector2(8, -19.5)]:
 		drain(Vector3(p.x, 0.02, p.y))
 	shower("IceHouse", Vector3(-48, 0, -35))
 	shower("FishExchange", Vector3(-5.5, 0, 26))
@@ -643,11 +671,91 @@ func markers() -> void:
 	marker("CrateStations", "crate_station", "FishExchangeStation", Vector3(-5.7, 0, 23.7)).rotation_degrees.y = -90
 	marker("CrateStations", "crate_station", "RescueStation", Vector3(-35.6, 0, 22.1)).rotation_degrees.y = -90
 	marker("", "boss_anchor", "BossAnchor", Vector3(36, 16, 49))
+	# Puddles sit on route choices (a short wet line against a longer dry
+	# one), never in a shelter mouth or across the only way up a ramp.
 	puddles([Vector3(-57, 3, -20), Vector3(-33, 3, -30), Vector3(-10, 3.2, -23),
-		Vector3(2, 2, -32), Vector3(30, 3, -25), Vector3(55, 3, -33), Vector3(-26, 3, -3),
-		Vector3(-4, 2.5, 5), Vector3(34, 2.8, 0), Vector3(48, 2.4, 6), Vector3(0, 2.2, 15),
-		Vector3(12, 2.5, 35), Vector3(32, 3.5, 48), Vector3(-1, 2, 52), Vector3(44, 2.5, 54),
-		Vector3(-50, 2, 5), Vector3(32, 2, 24.5)])
+		Vector3(3, 2, -27), Vector3(30, 3, -25), Vector3(58.5, 2.4, -40), Vector3(-26, 3, -3),
+		Vector3(-4, 2.5, 5), Vector3(36, 2.6, -7), Vector3(48, 2.4, 6), Vector3(0, 2.2, 15),
+		Vector3(12, 2.5, 35), Vector3(40, 3, 50), Vector3(-1, 2, 52), Vector3(42, 2.2, 59),
+		Vector3(-50, 2, 5), Vector3(32, 2, 24.5), Vector3(-18, 1.9, -47)])
+
+
+## Layout pass: waist-high cover across the open aprons, a few eye-height
+## breakers on the cross-map lanes, and the cannery packing line. Pieces sit
+## flush against walls or leave at least 2 m, so nothing snags a capsule.
+func harbor_cover() -> void:
+	# One section for every piece, folded into vertex-tinted batches below:
+	# the whole pass costs a handful of draw calls on desktop and Web.
+	var cover := section("HarborCover")
+	# Truck apron: waist cover in bays along the cannery fronts.
+	for j: Array in [[-15, -27.5, 0], [-31, -24, 90], [-4, -20, 90], [6, -24, 20], [22, -29, 0],
+			[44, -25, 0], [-44, -28, 0], [16, -31, 0], [50, -29, 0],
+			# Container yard.
+			[-28, -12, 90], [1, -10, 0], [27, -11, 90],
+			# Waterfront road.
+			[-53, 9, 0], [-56, 1, 90], [44, -1, 0],
+			# Outer wharf and the boss apron.
+			[-10.5, 47.5, 90], [-6, 40, 0], [-14, 38.5, 0], [6, 48, 0], [44, 43, 90], [17, 57, 0], [28, 35.5, 0]]:
+		jersey(Vector3(j[0], 0, j[1]), j[2])
+	# The z -19 lane ran 128 m wall to wall; these stacks close it and split
+	# the open truck apron into bays.
+	for p: Vector3 in [Vector3(-23, 0, -19.5), Vector3(28, 0, -19.5), Vector3(-6, 0, -30.5), Vector3(38, 0, -27.6),
+			# Waterfront road: one sightline from fence to fence. The pairs sit
+			# flush with the quay edge, so there is no sliver gap to snag on.
+			Vector3(-17, 0, 11.03), Vector3(-17, 0, 9.59), Vector3(31, 0, 11.03), Vector3(31, 0, 9.59),
+			# Screens the Northern Cross gangway landing from the open wharf.
+			Vector3(0.8, 0, 57.6),
+			# Screen the breakwater spawn from both ends of the seawall.
+			Vector3(-40.5, 0, 53), Vector3(-31.5, 0, 53)]:
+		crate_pile(p)
+	# Reefer trailers backed flush onto the cannery walls (no squeeze slot
+	# behind them) narrow the 128 m railhead lane.
+	trailer(Vector3(-30, 0, -56.2), "#5b7f8c")
+	trailer(Vector3(30.2, 0, -56.2), "#a2594a")
+	# Cannery packing line: waist cover down the middle of the Packing Floor.
+	var line := Vector3(-1, 0, -47)
+	var steel := paint("#354f59")
+	box(line + Vector3(0, 0.46, 0), Vector3(7.2, 0.92, 1.2), steel)
+	box(line + Vector3(0, 0.95, 0), Vector3(7.0, 0.06, 0.9), paint("#2a2f33"), false)
+	for x: float in [-3.3, -1.1, 1.1, 3.3]:
+		box(line + Vector3(x, 1.25, 0), Vector3(0.12, 0.6, 1.3), steel, false)
+	box(line + Vector3(0, 1.58, 0), Vector3(7.2, 0.1, 0.16), paint("#e4ac59"), false)
+	flush()
+	merge_tints(cover)
+
+
+## Concrete jersey barrier, 1.05 m: hides a crouched player (1.1 m), and a
+## standing one shoots over it.
+func jersey(at: Vector3, yaw: float, length := 3.2) -> void:
+	var concrete := surface("#b7beb3", "sidewalk")
+	var stripe := paint("#e8b23a")
+	var rot := Vector3(0, yaw, 0)
+	var basis := Basis.from_euler(Vector3(0, deg_to_rad(yaw), 0))
+	box(at + Vector3.UP * 0.4, Vector3(0.62, 0.8, length), concrete, false, rot)
+	box(at + Vector3.UP * 0.92, Vector3(0.36, 0.26, length + 0.02), concrete, false, rot)
+	collider(at + Vector3.UP * 0.525, Vector3(0.62, 1.05, length), rot)
+	for side: float in [-0.32, 0.32]:
+		box(at + basis * Vector3(side, 0.55, 0), Vector3(0.02, 0.16, length * 0.9), stripe, false, rot)
+
+
+## Two-high fish-crate pile, 2.6 m: blocks eye-height sightlines.
+func crate_pile(at: Vector3) -> void:
+	freight_stack(at)
+	freight_stack(at + Vector3.UP * 1.3)
+	box(at + Vector3(0, 2.62, 0), Vector3(1.6, 0.06, 1.2), paint("#4f6b5d"), false)
+
+
+## Reefer trailer on its chassis. One hull from the ground up: no crawl gap.
+func trailer(at: Vector3, tint: String) -> void:
+	var shell := surface(tint, "quay_steel", 0.3)
+	var dark := paint("#283339")
+	box(at + Vector3(0, 0.75, 0), Vector3(12.0, 0.3, 2.3), dark, false)
+	box(at + Vector3(0, 2.2, 0), Vector3(12.2, 2.6, 2.44), shell, false)
+	box(at + Vector3(-5.6, 2.4, 0), Vector3(0.9, 1.4, 2.0), paint("#d7c5a0"), false)
+	for x: float in [-4.5, -3.3, 4.6]:
+		for z: float in [-1.0, 1.0]:
+			tube(at + Vector3(x, 0.45, z), 0.45, 0.35, paint("#1d2326"), 1, false, Vector3(90, 0, 0))
+	collider(at + Vector3.UP * 1.75, Vector3(12.2, 3.5, 2.44))
 
 
 # ==============================================================================

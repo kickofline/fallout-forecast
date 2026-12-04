@@ -889,12 +889,13 @@ func _build_bridge_and_fish_exchange_vignettes() -> void:
 
 func _build_west_and_rescue_pier_vignettes() -> void:
 	# West Pier (x=-55.25..-48.75, z=11.75..57.25): PRIMARY DOCKSIDE EVACUATION QUEUE!
-	# Civilians lined up along the east rail facing the moored shrimp boat (-46.5, 34) that never departed.
-	_evac_luggage_cluster(Vector3(-49.65, 0.0, 26.8), -94.0, 0)
-	_evac_luggage_cluster(Vector3(-49.65, 0.0, 28.7), -82.0, 2)
-	_evac_luggage_cluster(Vector3(-49.65, 0.0, 30.5), -98.0, 1)
-	_evac_luggage_cluster(Vector3(-49.65, 0.0, 33.6), -86.0, 0)
-	_evac_luggage_cluster(Vector3(-49.65, 0.0, 35.4), -78.0, 2)
+	# Civilians lined up along the east rail facing the moored shrimp boat (-46.5, 37.2) that never
+	# departed, starting just south of the EvacGangway landing (z 27.6..30.4).
+	_evac_luggage_cluster(Vector3(-49.65, 0.0, 31.4), -94.0, 0)
+	_evac_luggage_cluster(Vector3(-49.65, 0.0, 33.0), -82.0, 2)
+	_evac_luggage_cluster(Vector3(-49.65, 0.0, 34.6), -98.0, 1)
+	_evac_luggage_cluster(Vector3(-49.65, 0.0, 36.4), -86.0, 0)
+	_evac_luggage_cluster(Vector3(-49.65, 0.0, 38.0), -78.0, 2)
 
 	# Snapped quarantine tape tied between the West Pier mooring bollards (y=0.85, z=32).
 	_quarantine_tape(Vector3(-54.4, 0.86, 32.0), Vector3(-49.6, 0.86, 32.0), 0.20, true)
@@ -905,12 +906,12 @@ func _build_west_and_rescue_pier_vignettes() -> void:
 	_tripod_worklamp(Vector3(-53.95, 0.0, 26.2), 54.0, 2.8, 3.1, 0.20)
 	_hazard_cone(Vector3(-50.0, 0.0, 25.3), 18.0, false, "amber")
 	_road_flare(Vector3(-50.6, 0.0, 25.6), 35.0, 0.33)
-	_hazard_cone(Vector3(-50.1, 0.0, 36.4), -25.0, false, "red")
-	_road_flare(Vector3(-50.8, 0.0, 36.8), -140.0, 0.41)
+	_hazard_cone(Vector3(-50.1, 0.0, 39.6), -25.0, false, "red")
+	_road_flare(Vector3(-50.8, 0.0, 40.0), -140.0, 0.41)
 
 	# Rescue Pier south of RescueBay (x=-37..-31, bollards at (-36.4, 27) and (-31.6, 27)):
 	_quarantine_tape(Vector3(-36.4, 0.86, 27.0), Vector3(-31.6, 0.86, 27.0), 0.18, true)
-	_decon_spill(Vector3(-35.4, 0.0, 29.6), 30.0)
+	_decon_spill(Vector3(-34.6, 0.0, 31.0), 30.0)
 	_evac_luggage_cluster(Vector3(-32.2, 0.0, 28.8), -62.0, 1)
 	_road_flare(Vector3(-32.5, 0.0, 30.1), 15.0, 0.24)
 
