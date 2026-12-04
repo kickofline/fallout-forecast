@@ -1,6 +1,6 @@
 extends Node3D
 ## Finite waves arrive in bursts, with recovery windows between groups.
-## Clearing retires the tail of a spent wave once its main threat is down.
+## Clearing follows a short beat after the last infected is gone.
 ##
 ## The host runs all of this and replicates: one reliable spawn per enemy, one
 ## reliable despawn per death (with whatever it dropped), and one unreliable
@@ -51,6 +51,10 @@ const LOOSE_SPREAD := 4.2
 ## Melee kinds that may detour around the squad's flank.
 const FLANKERS := [Kind.DRIP, Kind.GUTTER, Kind.SLEET, Kind.THUNDERHEAD]
 const MINIBOSS_WAVE := 3
+const CLEAR_BEAT_SECONDS := 1.4
+const STRAGGLER_IDLE_SECONDS := 22.0
+const STRAGGLER_ENGAGEMENT_DISTANCE := 20.0
+const STRAGGLER_RETIRE_DISTANCE := 22.0
 ## Share of the final wave's regular horde that still spawns once Cumulus is up.
 const BOSS_BUDGET_SHARE := 0.5
 
@@ -89,7 +93,9 @@ var _beat_done := false
 ## False Clearing mutation: mid-Downpour lull + elite spawn.
 var _false_clearing_done := false
 var _false_clearing_left := 0.0
-var _cleanup_left := 5.0
+var _clear_beat_left := CLEAR_BEAT_SECONDS
+var _straggler_idle_time := 0.0
+var _straggler_health: Dictionary[int, float] = {}
 var _miniboss_spawned := false
 
 
@@ -106,6 +112,9 @@ func _on_phase(phase: int, wave: int) -> void:
 	_wave = wave
 	if not Net.is_host():
 		return
+	_clear_beat_left = CLEAR_BEAT_SECONDS
+	_reset_straggler_tracking()
+	_reveal_timer = 0.0
 	if _false_clearing_left > 0.0:
 		_false_clearing_left = 0.0
 		if get_tree().get_nodes_in_group("boss").is_empty() and not GameManager.victory_locked:
@@ -116,12 +125,9 @@ func _on_phase(phase: int, wave: int) -> void:
 		_supplies_pending = true
 		_beat_done = false
 		_false_clearing_done = false
-		_cleanup_left = 5.0
 		_miniboss_spawned = false
 	if phase == WeatherManager.Phase.DRIZZLE or fresh_wave:
 		_budget = _wave_budget(wave, GameManager.enemy_spawn_scale())
-	if phase == WeatherManager.Phase.CLEARING:
-		retire_stragglers()
 	_group.clear()
 	_group_lanes.clear()
 	_opening_group = true
@@ -177,10 +183,6 @@ func _physics_process(delta: float) -> void:
 		_run_beat(_wave)
 	if downpour and _awaiting_miniboss() and _spawned >= ceili(_budget * 0.5):
 		_miniboss_spawned = spawn_miniboss(_wave) != null
-	if _spawned >= _budget and alive_count() <= 3:
-		_cleanup_left = maxf(0.0, _cleanup_left - delta)
-	else:
-		_cleanup_left = 5.0
 	_reveal_timer -= delta
 	if _spawned >= _budget and alive_count() <= 5 and _reveal_timer <= 0.0:
 		_reveal_timer = 1.0
@@ -188,6 +190,8 @@ func _physics_process(delta: float) -> void:
 			if enemy.has_method("expose_for_cleanup"):
 				enemy.expose_for_cleanup()
 			enemy.reveal(1.2)
+	if downpour:
+		_update_wave_end(delta)
 
 
 ## Most infected allowed alive at once (player count and Swarm scaled).
@@ -674,33 +678,67 @@ func spawn_miniboss(wave: int) -> EnemyBase:
 
 
 func can_finish_wave() -> bool:
-	if _spawned < _budget or _pending_copies > 0 or _awaiting_miniboss():
-		return false
-	if alive_count() == 0:
-		return true
-	if _cleanup_left > 0.0:
-		return false
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.is_elite or enemy.miniboss_wave > 0:
-			return false
-	return true
+	return _spawns_complete() and alive_count() == 0 and _clear_beat_left <= 0.0
 
 
-func retire_stragglers() -> void:
-	var ids := PackedInt32Array()
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		ids.append(enemy.net_id)
-	if ids.is_empty():
+func _spawns_complete() -> bool:
+	return _spawned >= _budget and _pending_copies == 0 and not _awaiting_miniboss()
+
+
+func _update_wave_end(delta: float) -> void:
+	if not _spawns_complete():
+		_clear_beat_left = CLEAR_BEAT_SECONDS
+		_reset_straggler_tracking()
 		return
+	var enemies := get_tree().get_nodes_in_group("enemies")
+	if enemies.is_empty():
+		_clear_beat_left = maxf(0.0, _clear_beat_left - delta)
+		_reset_straggler_tracking()
+		return
+	_clear_beat_left = CLEAR_BEAT_SECONDS
+	if enemies.size() > 2 or boss_fight():
+		_reset_straggler_tracking()
+		return
+	var players := _living_players()
+	if players.is_empty():
+		_reset_straggler_tracking()
+		return
+
+	var ids := PackedInt32Array()
+	var health: Dictionary[int, float] = {}
+	var engaged := enemies.size() != _straggler_health.size()
+	var all_distant := true
+	for enemy: EnemyBase in enemies:
+		if enemy.is_elite or enemy.miniboss_wave > 0:
+			_reset_straggler_tracking()
+			return
+		var distance := _distance_to_players(enemy.global_position, players)
+		all_distant = all_distant and distance > STRAGGLER_RETIRE_DISTANCE
+		engaged = engaged or distance <= STRAGGLER_ENGAGEMENT_DISTANCE \
+				or enemy.health < _straggler_health.get(enemy.net_id, INF)
+		ids.append(enemy.net_id)
+		health[enemy.net_id] = enemy.health
+	_straggler_health = health
+	_straggler_idle_time = 0.0 if engaged else _straggler_idle_time + delta
+	# Keep the wider retirement buffer even after a long period without a hit.
+	if not all_distant or _straggler_idle_time < STRAGGLER_IDLE_SECONDS:
+		return
+	_reset_straggler_tracking()
 	_retire_enemies(ids)
 	Net.rpc_to_run(_retire_enemies, [ids])
+
+
+func _reset_straggler_tracking() -> void:
+	_straggler_idle_time = 0.0
+	_straggler_health.clear()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _retire_enemies(ids: PackedInt32Array) -> void:
 	for id in ids:
 		var enemy := _find_net(id)
-		if enemy:
+		if enemy and not enemy.is_queued_for_deletion():
+			ShotFX.puff(self, enemy.global_position + Vector3.UP * 0.85, Color(0.43, 0.86, 0.46, 0.62), 0.42, 0.5)
 			enemy.remove_from_group("enemies")
 			enemy.queue_free()
 
