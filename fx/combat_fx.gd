@@ -16,6 +16,8 @@ extends Node3D
 ## recycled first, which caps cost no matter how many players are firing.
 ## A decaying "pressure" counter thins effects further under heavy load and
 ## with distance. Up to four short-lived lights are shared (desktop only).
+## Leaf Blower blasts add a small ring of pooled air-cone meshes
+## (fx/gust_cone.gdshader), one draw each while live.
 ##
 ## The system node is made on first use under the current scene and no-ops on
 ## the dedicated server.
@@ -26,6 +28,7 @@ const DITHER_SHADER := preload("res://fx/fx_dither.gdshader")
 const CHUNK_SHADER := preload("res://fx/fx_chunk.gdshader")
 const DISSOLVE_SHADER := preload("res://fx/acid_dissolve.gdshader")
 const DOME_SHADER := preload("res://fx/shield_dome.gdshader")
+const GUST_SHADER := preload("res://fx/gust_cone.gdshader")
 
 # Atlas cells (see fx/gen_fx_atlas.py).
 const F_FIRE := 0
@@ -57,6 +60,17 @@ enum { ADD, SMOKE, DECALS, CHUNK }
 const CAPACITY := [768, 512, 112, 320]
 const CAPACITY_WEB := [256, 192, 40, 96]
 const LIGHTS := 4
+## Leaf Blower air cones: a small ring of pooled cone meshes (one draw each).
+const GUST_CONES := 6
+const GUST_CONES_WEB := 4
+const GUST_LIFE := 0.34
+## Open-end radius / length. Visual only, narrower than the hit cone so the
+## sheet frames the crosshair instead of washing over the whole view; the
+## shooter's own cone is narrower still.
+const GUST_FLARE := 0.42
+const GUST_FLARE_LOCAL := 0.32
+## Autumn leaf flecks swept up by the blast.
+const LEAVES := [Color(1.5, 0.66, 0.2), Color(1.25, 0.36, 0.12), Color(1.55, 1.05, 0.3), Color(0.8, 0.5, 0.2)]
 
 ## Ichor per infected family: [bright glow, body, dark].
 const ICHOR := {
@@ -78,6 +92,10 @@ var _lights: Array[OmniLight3D] = []
 var _light_left := PackedFloat32Array()
 var _light_life := PackedFloat32Array()
 var _light_energy := PackedFloat32Array()
+var _cones: Array[MeshInstance3D] = []
+var _cone_mats: Array[ShaderMaterial] = []
+var _cone_age := PackedFloat32Array()
+var _cone_next := 0
 var _dissolves: Array = []
 var _surface_cache := {}
 var _pressure := 0.0
@@ -149,6 +167,57 @@ func _init() -> void:
 			_light_left.append(0.0)
 			_light_life.append(1.0)
 			_light_energy.append(0.0)
+	var cone_mesh := _gust_cone_mesh(12 if _web else 18, 8)
+	for i in (GUST_CONES_WEB if _web else GUST_CONES):
+		var mat := ShaderMaterial.new()
+		mat.shader = GUST_SHADER
+		mat.set_shader_parameter("life", GUST_LIFE)
+		var cone := MeshInstance3D.new()
+		cone.name = "GustCone%d" % i
+		cone.mesh = cone_mesh
+		cone.material_override = mat
+		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cone.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		cone.extra_cull_margin = 0.5
+		cone.visible = false
+		add_child(cone)
+		_cones.append(cone)
+		_cone_mats.append(mat)
+		_cone_age.append(GUST_LIFE)
+
+
+## Open flared cone along -Z: unit length, unit open-end radius, a pinhole
+## nozzle at the origin. UV.x wraps around once, UV.y runs nozzle -> open end.
+static func _gust_cone_mesh(segments: int, rings: int) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for r in rings + 1:
+		# A trumpet: it keeps opening up all the way, so seen from behind the
+		# nozzle the sheet fans outward instead of closing into a bubble.
+		var v := float(r) / rings
+		var radius := lerpf(0.012, 1.0, pow(v, 1.15))
+		for s in segments + 1:
+			var a := TAU * s / segments
+			var radial := Vector3(cos(a), sin(a), 0.0)
+			verts.append(radial * radius + Vector3(0, 0, -v))
+			normals.append((radial + Vector3(0, 0, 0.4)).normalized())
+			uvs.append(Vector2(float(s) / segments, v))
+	for r in rings:
+		for s in segments:
+			var i := r * (segments + 1) + s
+			var j := i + segments + 1
+			indices.append_array([i, j, i + 1, i + 1, j, j + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _material(shader: Shader) -> ShaderMaterial:
@@ -182,6 +251,14 @@ func _process(delta: float) -> void:
 			_lights[i].visible = false
 	if not _dissolves.is_empty():
 		_tick_dissolves(delta)
+	for i in _cones.size():
+		if _cone_age[i] >= GUST_LIFE:
+			continue
+		_cone_age[i] += delta
+		if _cone_age[i] >= GUST_LIFE:
+			_cones[i].visible = false
+		else:
+			_cone_mats[i].set_shader_parameter("age", _cone_age[i])
 
 
 # --- Emitters --------------------------------------------------------------
@@ -344,6 +421,22 @@ static func puff(at: Vector3, color: Color, size: float, life: float) -> void:
 		s._puff(at, color, size, life)
 
 
+## Leaf Blower blast: an expanding cone of rushing air from `at` along `dir`,
+## cut short by the first wall within `reach`, with mist, rain spray and
+## swept-up leaves riding it. `local` = the shooter's own first-person view.
+static func gust(at: Vector3, dir: Vector3, reach: float, color: Color, local := false) -> void:
+	var s := system()
+	if s:
+		s._gust(at, dir, reach, color, local)
+
+
+## Wind-swirl puff where a gust strikes something; `from` is the nozzle.
+static func gust_hit(at: Vector3, from: Vector3) -> void:
+	var s := system()
+	if s:
+		s._gust_swirl(at, from.direction_to(at), 1.0)
+
+
 static func light(at: Vector3, color: Color, energy: float, life: float, light_range := 6.0) -> void:
 	var s := system()
 	if s:
@@ -403,6 +496,7 @@ static func warm(holder: Node3D, at: Vector3, right: Vector3, up: Vector3) -> vo
 	s._impact_kind(at + up * 0.4, -up, "concrete", false)
 	s._flesh(at + right * 0.6, right, "acid", false)
 	s._chunk(at + up * 0.2, up, -1.0, NO_FLOOR, 0.6, 0.08, Color(0.6, 1.0, 0.2, 1.6))
+	s._gust(at + up * 0.6 - right * 1.0, right, 2.4, Color(0.73, 0.96, 0.66), false)
 	s._emit(DECALS, at - up * 0.3, -Vector3(0, 0, 1).rotated(Vector3.UP, 0.3), 0, 0, 0, 0.6, 0.3, 0.3, F_SPLAT, 1, DECAL, Color(0.3, 0.5, 0.1))
 	var dome := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -445,9 +539,14 @@ func _muzzle(at: Vector3, dir: Vector3, color: Color, style: String, local: bool
 						F_SPRAY + randi() % 2, 2, BILLBOARD, Color(0.78, 0.92, 1.0, 0.75), randf() * TAU)
 			return
 		"air":
-			for i in _n(2, d):
+			# Soft wispy puff and a pressure ring (no fire, no light).
+			for i in _n(3, d):
 				_emit(SMOKE, at + dir * 0.15 * k, dir * randf_range(5.0, 8.0) + _jitter(0.6), 0.0, 3.5, NO_FLOOR,
 						randf_range(0.3, 0.45), 0.06 * k, 0.45 * k, F_DUST + randi() % 2, 1, BILLBOARD, Color(0.82, 0.92, 0.78, 0.4), randf() * TAU)
+			_emit(ADD, at + dir * 0.12 * k, dir, 0, 0, NO_FLOOR, 0.16, 0.05 * k, 0.5 * k, F_RING, 1, RING,
+					Color(0.8, 1.0, 0.95, 0.45), randf() * TAU)
+			_emit(ADD, at + dir * 0.1 * k, Vector3.ZERO, 0, 0, NO_FLOOR, 0.09, 0.18 * k, 0.32 * k, F_SOFT, 1, BILLBOARD,
+					Color(color.lerp(Color(0.85, 1.0, 1.0), 0.5), 0.22))
 			return
 		"zap", "emp":
 			var arc_color := Color(color, 1.0) * 1.4
@@ -490,6 +589,80 @@ func _muzzle(at: Vector3, dir: Vector3, color: Color, style: String, local: bool
 			var v := (dir + _jitter(0.3)).normalized() * randf_range(7.0, 12.0)
 			_emit(ADD, at, v, -9.0, 1.0, 0.0, randf_range(0.12, 0.22), 0.012, 0.02, F_STREAK, 1, STREAK, Color(1.5, 0.85, 0.35, 1.0))
 	_light(at + dir * 0.25, color.lerp(Color(1.0, 0.72, 0.38), 0.5), 2.2 * big, 5.0 + 2.0 * big, 0.06)
+
+
+func _gust(at: Vector3, dir: Vector3, reach: float, color: Color, local: bool) -> void:
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.FORWARD
+	dir = dir.normalized()
+	var length := reach
+	var wall := {}
+	if is_inside_tree():
+		var query := PhysicsRayQueryParameters3D.create(at, at + dir * reach, 1)
+		wall = get_world_3d().direct_space_state.intersect_ray(query)
+		if not wall.is_empty():
+			length = maxf(at.distance_to(wall.position), 0.8)
+	if not _cones.is_empty():
+		var i := _cone_next
+		_cone_next = (i + 1) % _cones.size()
+		var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+		var radius := length * (GUST_FLARE_LOCAL if local else GUST_FLARE)
+		_cones[i].transform = Transform3D(facing.scaled_local(Vector3(radius, radius, length)), at)
+		var mat := _cone_mats[i]
+		mat.set_shader_parameter("age", 0.0)
+		mat.set_shader_parameter("seed", randf() * 10.0)
+		mat.set_shader_parameter("reach_m", length)
+		mat.set_shader_parameter("blocked", 0.0 if wall.is_empty() else 1.0)
+		mat.set_shader_parameter("tint", color.lerp(Color(0.78, 1.0, 1.0), 0.3))
+		mat.set_shader_parameter("strength", 0.8 if local else 1.0)
+		_cones[i].visible = true
+		_cone_age[i] = 0.0
+	# Riders start a little way out so nothing smears across the shooter's lens.
+	var start := at + dir * (0.55 if local else 0.25)
+	var d := _density(start)
+	var speed := clampf(length * 1.4, 5.0, 15.0)
+	# Swept mist.
+	for i in _n(3, d):
+		var v := (dir + _jitter(0.16)).normalized() * speed * randf_range(0.7, 1.0)
+		_emit(SMOKE, start + _jitter(0.08), v, 0.2, 2.4, NO_FLOOR, randf_range(0.42, 0.6), 0.12, randf_range(0.7, 1.1),
+				F_DUST + randi() % 2, 1, BILLBOARD, Color(0.8, 0.95, 0.9, 0.3), randf() * TAU, 0.0, i * 0.03)
+	# Rain spray blown along the cone.
+	for i in _n(5, d):
+		var v := (dir + _jitter(0.24)).normalized() * speed * randf_range(1.0, 1.4)
+		_emit(ADD, start + _jitter(0.05), v, -6.0, 1.4, 0.0, randf_range(0.24, 0.38), 0.014, 0.035, F_STREAK, 1, STREAK,
+				Color(0.75, 0.95, 1.0, 0.6), 0.0, 0.0, randf() * 0.05)
+	# Tumbling autumn leaves.
+	for i in _n(4, d):
+		var v := (dir + _jitter(0.3) + Vector3.UP * 0.12).normalized() * speed * randf_range(0.55, 0.95)
+		var size := randf_range(0.045, 0.07)
+		_emit(SMOKE, start + _jitter(0.1), v, -3.0, 1.5, NO_FLOOR, randf_range(0.55, 0.85), size, size * 1.2,
+				F_SPLAT + randi() % 2, 1, BILLBOARD, LEAVES[randi() % LEAVES.size()], randf() * TAU, 0.0, randf() * 0.06)
+	if not wall.is_empty():
+		_gust_swirl(wall.position, dir, 0.8, wall.normal)
+
+
+## Wind swirl: dust curling around the blast axis, an expanding ring, a few
+## leaves knocked loose. `dir` is the blast direction at the hit.
+func _gust_swirl(at: Vector3, dir: Vector3, k: float, normal := Vector3.ZERO) -> void:
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.FORWARD
+	var back := normal if normal.length_squared() > 0.01 else -dir
+	var spot := at + back * 0.08
+	var d := _density(spot)
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT).normalized()
+	var up := side.cross(dir).normalized()
+	for i in _n(3, d):
+		var a := TAU * (i / 3.0) + randf() * 0.8
+		var tangent := (side * cos(a) + up * sin(a))
+		var v := tangent.cross(dir) * randf_range(1.6, 2.6) + tangent * 0.8 + back * 0.6
+		_emit(SMOKE, spot + tangent * 0.12, v, 0.3, 3.0, NO_FLOOR, randf_range(0.4, 0.55), 0.12 * k, 0.55 * k,
+				F_DUST + randi() % 2, 1, BILLBOARD, Color(0.82, 0.94, 0.88, 0.38), randf() * TAU)
+	_emit(ADD, spot, back, 0, 0, NO_FLOOR, 0.26, 0.1 * k, 0.9 * k, F_RING, 1, RING,
+			Color(0.8, 1.0, 0.95, 0.55), randf() * TAU)
+	for i in _n(2, d):
+		var v := (back + _jitter(0.7) + Vector3.UP * 0.5).normalized() * randf_range(1.5, 3.0)
+		_emit(SMOKE, spot, v, -3.5, 1.2, NO_FLOOR, randf_range(0.5, 0.7), 0.05, 0.06, F_SPLAT + randi() % 2, 1, BILLBOARD,
+				LEAVES[randi() % LEAVES.size()], randf() * TAU)
 
 
 func _tracer(from: Vector3, to: Vector3, color: Color, heavy: bool) -> void:

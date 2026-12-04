@@ -550,6 +550,9 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 			ShotFX.harpoon_shot(parent, muzzle, traces[0][0], data.tracer_color, impact == 2,
 					muzzle_model, _harpoon_contact.bind(parent, muzzle, impact))
 		return
+	if data.mechanic == "gust":
+		_gust_fx(parent, muzzle, traces, local, muzzle_fx, data)
+		return
 	var surface_contact := 0
 	var contact_at := Vector3.ZERO
 	var sum := Vector3.ZERO
@@ -559,7 +562,7 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 		var impact: int = traces[i][1]
 		if not OS.has_feature("web") or i < 3:
 			if stream:
-				ShotFX.beam(parent, muzzle, end, data.tracer_color, 0.14 if data.mechanic in ["wash", "gust"] else 0.06)
+				ShotFX.beam(parent, muzzle, end, data.tracer_color, 0.14 if data.mechanic == "wash" else 0.06)
 			else:
 				CombatFX.tracer(muzzle, end, data.tracer_color, data.mechanic == "hunt")
 			if impact > 0:
@@ -574,6 +577,33 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 		Sound.play_at("hit_flesh", sum / hits, -18.0 + minf(6.0, 2.0 * (hits - 1)))
 	elif surface_contact and not stream:
 		Sound.play_at("reel_tick" if surface_contact == 3 else "step_1", contact_at, -23.0, 1.25)
+
+## Visual only: the Leaf Blower's cone of rushing air, drawn once per shot
+## (the shooter sees it on the predicted shot, not again on confirmation),
+## plus a wind swirl on every infected the gust caught.
+static func _gust_fx(parent: Node, muzzle: Vector3, traces: Array, local: bool, fresh: bool, data: WeaponData) -> void:
+	if fresh:
+		CombatFX.gust(muzzle, _gust_aim(parent, muzzle, traces, local, data.max_range), data.max_range, data.tracer_color, local)
+	for i in mini(traces.size(), 3 if OS.has_feature("web") else traces.size()):
+		if traces[i][1] == 2:
+			CombatFX.gust_hit(traces[i][0], muzzle)
+
+
+## Visual only: blast axis. The shooter blows where they look (converging on
+## the crosshair at full range); everyone else sees it aimed at what it hit.
+static func _gust_aim(parent: Node, muzzle: Vector3, traces: Array, local: bool, reach: float) -> Vector3:
+	var cam := parent.get_viewport().get_camera_3d() if local and parent and parent.is_inside_tree() else null
+	if cam:
+		var aim := cam.global_position - cam.global_basis.z * reach - muzzle
+		if aim.length_squared() > 0.01:
+			return aim.normalized()
+	var sum := Vector3.ZERO
+	for trace: Array in traces:
+		var offset: Vector3 = trace[0] - muzzle
+		if offset.length_squared() > 0.01:
+			sum += offset.normalized()
+	return sum.normalized() if sum.length_squared() > 0.0001 else _fx_aim(parent, muzzle, traces)
+
 
 static func _harpoon_contact(at: Vector3, parent: Node, muzzle: Vector3, impact: int) -> void:
 	match impact:
