@@ -41,7 +41,7 @@ var _rockers: Array[Button] = []
 ## Which arrangement the terminal's rows are in (-1 before the first layout).
 var _terminal_touch := -1
 var _suit_aligner: VBoxContainer
-var _suit_actions := GridContainer.new()
+var _suit_back: Button
 var _suit_rig: SuitRigDrawer
 var _intro := Control.new()
 var _deck := VcrDeck.new()
@@ -323,7 +323,7 @@ func _build_desk_station(parent: Control) -> void:
 	_menu.add_child(_menu_grid)
 	_switch(_menu_grid, "02  CLOUD PLAY", _on_join, "system")
 	_suit_button = _switch(_menu_grid, "03  SUIT LOCKER", _on_suit, "default")
-	_feats_button = _switch(_menu_grid, "04  PATCH WALL", func(): _open_feats(FeatsScreen.Filter.ALL, _feats_button), "default")
+	_feats_button = _switch(_menu_grid, "04  PATCH WALL", _open_feats, "default")
 	_settings_button = _switch(_menu_grid, "05  CRT TERMINAL", _on_settings, "default")
 	var quit := _switch(_menu_grid, "06  EJECT TAPE", _on_quit, "ghost")
 	quit.visible = not OS.has_feature("web")
@@ -506,28 +506,18 @@ func _build_suit_locker_station(parent: Control) -> void:
 	_suit_rig.changed.connect(func(c: int, s: int):
 		Settings.suit_color = c
 		Settings.suit_skin = s
-		Settings.save())
-	_suit_rig.preview_changed.connect(func(c: int, s: int, locked: bool):
+		Settings.save()
 		if _room:
-			_room.set_suit_look(c, s, locked))
+			_room.set_suit_look(c, s))
 	col.add_child(_suit_rig)
 
-	# Stacked with keys and mouse; side by side on touch.
-	_suit_actions.add_theme_constant_override("h_separation", 8)
-	_suit_actions.add_theme_constant_override("v_separation", 10)
-	col.add_child(_suit_actions)
-	var suit_feats: Button
-	suit_feats = _switch(_suit_actions, "PATCH WALL  //  UNLOCKS", func(): _open_feats(FeatsScreen.Filter.SUITS, suit_feats), "system", 40, true)
-	suit_feats.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	suit_feats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var suit_back := _switch(_suit_actions, "BACK TO DESK", _on_back, "primary", 40, true)
-	suit_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	suit_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_suit_back = _switch(col, "BACK TO DESK", _on_back, "primary", 40, true)
+	_suit_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 ## Touch: 44 CSS px rows. The terminal splits into two balanced columns
 ## (sliders, relay and two rockers | four rockers and EXPORT/BACK bottom
-## right); the suit locker widens its chips and pairs its two switches.
+## right). The suit locker widens its chips.
 func _layout_touch_terminal(touch: bool, target: float) -> void:
 	_settings_grid.columns = 2 if touch else 1
 	_settings_panel.custom_minimum_size.x = 880.0 if touch else 486.0
@@ -556,12 +546,10 @@ func _layout_touch_terminal(touch: bool, target: float) -> void:
 			row.custom_minimum_size.y = target if touch else (34.0 if row is FrontEndTheme.RockerSwitch else 38.0)
 	for meter: FrontEndTheme.MeterSlider in _settings_meters:
 		meter.set_track_height(target if touch else 22.0)
-	_suit_actions.columns = 2 if touch else 1
 	_suit_panel.custom_minimum_size.x = 540.0 if touch else 388.0
 	if _suit_aligner:
 		_suit_aligner.offset_right = 560.0 if touch else 398.0
-	for button in _suit_actions.get_children():
-		(button as Control).custom_minimum_size.y = target if touch else 40.0
+	_suit_back.custom_minimum_size.y = target if touch else 40.0
 	_suit_rig.set_touch_target(target if touch else 0.0)
 
 
@@ -648,7 +636,7 @@ func _finish_intro() -> void:
 	_playback.show()
 	if _room:
 		_room.set_active(true)
-		_room.set_suit_look(Settings.suit_color, Settings.suit_skin, false)
+		_room.set_suit_look(Settings.suit_color, Settings.suit_skin)
 	_set_menu_enabled(true)
 	_menu_buttons()[0].grab_focus()
 
@@ -820,16 +808,14 @@ func _on_settings() -> void:
 	SceneLoader.tracking_wipe()
 
 
-func _open_feats(start: FeatsScreen.Filter, from: Control) -> void:
+func _open_feats() -> void:
 	if is_instance_valid(_feats_screen):
 		return
-	_feats_screen = FeatsScreen.new(start)
+	_feats_screen = FeatsScreen.new()
 	_ui_root.hide()
 	_feats_screen.closed.connect(func():
 		_ui_root.show()
-		_suit_rig.refresh_locks()
-		if is_instance_valid(from):
-			from.grab_focus())
+		_feats_button.grab_focus())
 	add_child(_feats_screen)
 	SceneLoader.tracking_wipe()
 
@@ -841,8 +827,7 @@ func _on_suit() -> void:
 	_station_tag.text = "STATION 03 : DECON LOCKER 01"
 	if _room:
 		_room.set_station("suit")
-		_room.set_suit_look(_suit_rig.color, _suit_rig.skin, false)
-	_suit_rig.refresh_locks()
+		_room.set_suit_look(_suit_rig.color, _suit_rig.skin)
 	_suit_rig.focus_selected()
 	Sound.play("vcr_whirr", -20.0, 1.25)
 	SceneLoader.tracking_wipe()
@@ -858,7 +843,7 @@ func _on_back() -> void:
 	_station_tag.text = "STATION 03 : BROADCAST DESK"
 	if _room:
 		_room.set_station("desk")
-		_room.set_suit_look(Settings.suit_color, Settings.suit_skin, false)
+		_room.set_suit_look(Settings.suit_color, Settings.suit_skin)
 	button.grab_focus()
 	Sound.play("vcr_whirr", -22.0, 1.15)
 	SceneLoader.tracking_wipe()

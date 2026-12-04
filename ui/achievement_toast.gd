@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Visor commendation / suit-unlock slip: thin etched phosphor strip that tracks
+## Visor commendation slip: thin etched phosphor strip that tracks
 ## in from the right viewport edge (works cleanly on both 4:3 and widescreen).
 
 const HOLD := 3.4
@@ -8,11 +8,9 @@ const HEIGHT := 76.0
 
 
 class CommendationSlip extends Control:
-	var tag := ""
 	var title := ""
 	var desc := ""
-	var accent := BroadcastUI.HELMET_AMBER
-	var swatch := BroadcastUI.HELMET_AMBER
+	const ACCENT := BroadcastUI.HELMET_AMBER
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -22,13 +20,12 @@ class CommendationSlip extends Control:
 	func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO, size)
 		draw_rect(rect, Color(BroadcastUI.HELMET_RIM, 0.72))
-		draw_line(Vector2(0.0, 0.0), Vector2(size.x, 0.0), Color(accent, 0.75), 1.0)
-		draw_line(Vector2(0.0, size.y), Vector2(size.x, size.y), Color(accent, 0.75), 1.0)
-		BroadcastUI.helmet_draw_brackets(self, rect, accent, 8.0, 1.5)
-		# Left color swatch bar + commendation star glyph.
-		draw_rect(Rect2(2.0, 4.0, 6.0, size.y - 8.0), swatch)
-		GameIcon.helmet_draw_glyph(self, Vector2(26.0, 22.0), "award", accent, 16.0)
-		BroadcastUI.helmet_draw_text(self, Vector2(40.0, 20.0), tag, 15, accent, HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 50.0, 0.2)
+		draw_line(Vector2(0.0, 0.0), Vector2(size.x, 0.0), Color(ACCENT, 0.75), 1.0)
+		draw_line(Vector2(0.0, size.y), Vector2(size.x, size.y), Color(ACCENT, 0.75), 1.0)
+		BroadcastUI.helmet_draw_brackets(self, rect, ACCENT, 8.0, 1.5)
+		draw_rect(Rect2(2.0, 4.0, 6.0, size.y - 8.0), ACCENT)
+		GameIcon.helmet_draw_glyph(self, Vector2(26.0, 22.0), "award", ACCENT, 16.0)
+		BroadcastUI.helmet_draw_text(self, Vector2(40.0, 20.0), "COMMENDATION", 15, ACCENT, HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 50.0, 0.2)
 		BroadcastUI.helmet_draw_text(self, Vector2(18.0, 44.0), title, 24, BroadcastUI.HELMET_PAPER, HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 28.0, 0.25)
 		BroadcastUI.helmet_draw_text(self, Vector2(18.0, 64.0), desc, 16, Color(BroadcastUI.HELMET_CYAN, 0.85), HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 28.0, 0.12)
 
@@ -74,13 +71,8 @@ func _next() -> void:
 	_busy = true
 	var id: String = _queue.pop_front()
 	var feat := Feats.entry(id)
-	var reward := Feats.reward_name(id)
-	var accent := BroadcastUI.HELMET_ACID if reward != "" else BroadcastUI.HELMET_AMBER
-	_slip.tag = ("SUIT  /  " + reward.to_upper()) if reward != "" else "COMMENDATION"
 	_slip.title = str(feat.get("name", id)).to_upper()
 	_slip.desc = str(feat.get("desc", ""))
-	_slip.accent = accent
-	_slip.swatch = Cosmetics.color(int(feat.color)) if feat.has("color") else accent
 	_slip.queue_redraw()
 	_slip.show()
 	Sound.play("ui_achievement", -7.0)

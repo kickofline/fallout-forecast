@@ -57,7 +57,7 @@ func _ready() -> void:
 
 
 ## Sync the 4 locker bays to an ordered array of squad slot dicts:
-## {"occupied": bool, "peer_id": int, "local": bool, "ready": bool, "color": int, "skin": int, "locked_preview": bool}
+## {"occupied": bool, "peer_id": int, "local": bool, "ready": bool, "color": int, "skin": int}
 func update_squad(slots: Array[Dictionary]) -> void:
 	if _bays.is_empty():
 		return
@@ -76,10 +76,7 @@ func update_squad(slots: Array[Dictionary]) -> void:
 		if occupied:
 			var col_idx := int(info.get("color", i))
 			var skin_idx := int(info.get("skin", 0))
-			var locked := bool(info.get("locked_preview", false))
 			var col := Cosmetics.color(col_idx)
-			if locked:
-				col = col.darkened(0.45)
 			if model == null:
 				model = SurvivorModel.new()
 				model.suit_color = col

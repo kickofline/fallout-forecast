@@ -30,7 +30,6 @@ var _t := 0.0
 var _flash := 0.0
 var _next_flash := 4.5
 var _turntable_angle := 2.72
-var _suit_locked := false
 var _mats := {}
 var _box_mesh := BoxMesh.new()
 var _cyl_mesh := CylinderMesh.new()
@@ -83,13 +82,9 @@ func set_station(name: String, instant := false) -> void:
 		_apply_camera()
 
 
-func set_suit_look(color_idx: int, skin_idx: int, locked := false) -> void:
-	_suit_locked = locked
+func set_suit_look(color_idx: int, skin_idx: int) -> void:
 	if _model:
-		var col := Cosmetics.color(color_idx)
-		if locked:
-			col = col.darkened(0.42)
-		_model.set_look(col, skin_idx)
+		_model.set_look(Cosmetics.color(color_idx), skin_idx)
 		_disable_shadows(_model)
 
 

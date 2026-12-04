@@ -10,7 +10,6 @@ var _next_id := 0
 var _next_instance := 0
 var pickups: Dictionary = {}
 var projectiles: Dictionary = {}
-var discoveries: Array[String] = []
 var _scan_at := 0.0
 var _sync_at := 0.0
 
@@ -302,22 +301,11 @@ func ground_at(player: Node3D, offset: Vector3) -> Vector3:
 		return Vector3.INF
 	return (hit.position as Vector3) + Vector3.UP * 0.04
 
-func milestone(id: String) -> void:
-	if id in discoveries:
-		return
-	discoveries.append(id)
-	Net.rpc_to_run(_discover, [run_id, id])
-	if not Net.dedicated:
-		_discover(run_id, id)
-
+## Legacy RPC kept for protocol 23 compatibility.
+@warning_ignore("unused_parameter")
 @rpc("authority", "call_remote", "reliable")
 func _discover(run: int, id: String) -> void:
-	if run != run_id:
-		return
-	var definition := ItemCatalog.definition(id)
-	if definition.weapon.resource_path not in Settings.unlocked_guns:
-		Settings.unlock_gun(definition.weapon.resource_path)
-		GameManager.weapon_unlocked.emit(definition.display_name.to_upper())
+	pass
 
 func sync_to_peer(peer: int) -> void:
 	if run_id == 0:
@@ -329,13 +317,14 @@ func sync_to_peer(peer: int) -> void:
 	var effects: Array = []
 	for id: int in projectiles:
 		effects.append([id, projectiles[id].snapshot()])
-	_snapshot.rpc_id(peer, run_id, rows, effects, discoveries, _starter_claims.has(peer))
+	_snapshot.rpc_id(peer, run_id, rows, effects, [], _starter_claims.has(peer))
 	for player: Node in GameManager.players():
 		var inventory := holder(player)
 		inventory.sync_equip_to(peer)
 		if player.peer_id() == peer:
 			inventory.sync_private_to(peer)
 
+@warning_ignore("unused_parameter")
 @rpc("authority", "call_remote", "reliable")
 func _snapshot(run: int, rows: Array, effects: Array, found: Array, chosen: bool) -> void:
 	if run < run_id:
@@ -352,8 +341,6 @@ func _snapshot(run: int, rows: Array, effects: Array, found: Array, chosen: bool
 		_spawn(run, row[0], row[1])
 	for row: Array in effects:
 		_effect_spawn(run, row[0], row[1])
-	for id: String in found:
-		_discover(run, id)
 
 func launch(id: String, from: Vector3, dir: Vector3, tier: int, shooter: Node3D) -> void:
 	_next_id += 1
