@@ -507,6 +507,7 @@ func _gas_price_pylon(pos: Vector3, yaw := 0.0) -> void:
 # ==============================================================================
 
 func _dress_pinecrest() -> void:
+	preload("res://props/story/pinecrest_story.gd").install(get_parent() as Node3D)
 	# 1. Overhead 1987 power lines along Main Street & down Pinecrest Lane.
 	var poles: Array[Vector3] = [
 		Vector3(-56.0, 0.0, -8.8),
