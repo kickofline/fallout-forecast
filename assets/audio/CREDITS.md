@@ -8,3 +8,4 @@
 - Cassette transport sounds synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_vcr_sfx.py`.
 - Team ping radio cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_ping_sfx.py`.
 - Weather infected and incoming-group cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_weather_enemy_sfx.py`.
+- **Marge Kowalski (PLACEHOLDER):** Rendered offline with Kokoro-82M v1.0 (Apache-2.0), blended from 70% `af_heart` and 30% `af_kore`. [Model and license](https://huggingface.co/hexgrad/Kokoro-82M). Record against `tools/dispatch/script.csv` and use the same `<cue>_<take>.wav` names to replace the synthetic source takes. `tools/dispatch/gen_tts.py` renders the placeholders, `tools/audio/radio_fx.py` masters the takes and synthesizes the radio effects, and `tools/dispatch/gen_catalog.py` refreshes the runtime table.

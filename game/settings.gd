@@ -9,6 +9,10 @@ const HUD_SCALE_LARGE := 1.15
 
 var mouse_sensitivity := 0.0025
 var master_volume := 0.8
+var voice_volume := 0.9
+var dispatch_subtitles := true
+var dispatch_lessons: Dictionary = {}
+var dispatch_runs := 0
 var retro_enabled := true
 ## Comfort: reduces screen flashes, shake and tracking noise.
 var reduced_flash := false
@@ -54,6 +58,12 @@ func _ready() -> void:
 	if cfg.load(PATH) == OK:
 		mouse_sensitivity = cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity)
 		master_volume = cfg.get_value("audio", "master_volume", master_volume)
+		voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", voice_volume)), 0.0, 1.0)
+		dispatch_subtitles = bool(cfg.get_value("audio", "dispatch_subtitles", dispatch_subtitles))
+		var lessons: Variant = cfg.get_value("progress", "dispatch_lessons", {})
+		if lessons is Dictionary:
+			dispatch_lessons = lessons
+		dispatch_runs = maxi(0, int(cfg.get_value("progress", "dispatch_runs", 0)))
 		retro_enabled = cfg.get_value("video", "retro_enabled", retro_enabled)
 		reduced_flash = cfg.get_value("video", "reduced_flash", reduced_flash)
 		hud_scale = HUD_SCALE_LARGE if cfg.get_value("video", "large_hud", false) else 1.0
@@ -90,6 +100,10 @@ func _ready() -> void:
 
 func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
+	var voice_bus := AudioServer.get_bus_index(&"Voice")
+	if voice_bus != -1:
+		AudioServer.set_bus_volume_db(voice_bus, linear_to_db(maxf(voice_volume, 0.0001)))
+		AudioServer.set_bus_mute(voice_bus, voice_volume <= 0.0)
 
 
 func save() -> void:
@@ -98,6 +112,10 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "voice_volume", voice_volume)
+	cfg.set_value("audio", "dispatch_subtitles", dispatch_subtitles)
+	cfg.set_value("progress", "dispatch_lessons", dispatch_lessons)
+	cfg.set_value("progress", "dispatch_runs", dispatch_runs)
 	cfg.set_value("video", "retro_enabled", retro_enabled)
 	cfg.set_value("video", "reduced_flash", reduced_flash)
 	cfg.set_value("video", "large_hud", hud_scale > 1.0)
@@ -114,6 +132,11 @@ func save() -> void:
 	cfg.set_value("debug", "install_id", install_id)
 	cfg.save(PATH)
 	apply()
+
+
+func reset_dispatch_lessons() -> void:
+	dispatch_lessons.clear()
+	queue_save()
 
 
 func _input(event: InputEvent) -> void:

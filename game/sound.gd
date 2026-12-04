@@ -5,7 +5,8 @@ const SCORE := ["forecast_theme", "forecast_pulse", "forecast_storm", "forecast_
 const RAIN_GAIN := 0.50
 const RAIN_BUS := &"Rain"
 ## Rain sits under Ambience; Weapons feeds the desktop Music sidechain.
-const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley"]
+const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley", &"Voice"]
+const DISPATCH_DUCK_DB := {&"Music": -8.0, &"Weapons": -4.5, &"Threats": -6.0, &"Ambience": -7.0, &"Foley": -4.0}
 const UI_CUES := ["pickup", "lever", "reel_land", "crate_open", "decon", "revive", "storm_countdown",
 	"storm_arrival", "storm_clear", "incoming_group", "suit_beep", "kill_confirm", "multikill",
 	"vhs_glitch", "gun_supply_drop"]
@@ -88,6 +89,9 @@ var _tell_left := 0.0
 var _tell_mix := 0.0
 ## Rain and wind dip under each thunder strike (seconds of duck left).
 var _thunder_duck := 0.0
+var _dispatch_active := false
+var _dispatch_mix := 0.0
+var _dispatch_base_db := {}
 var _last_phase := Vector2i(-1, -1)
 var _web := OS.has_feature("web")
 var _headless := DisplayServer.get_name() == "headless"
@@ -125,6 +129,9 @@ func _ready() -> void:
 	else:
 		# Leave room for stacked attacks on the Web mixer without desktop DSP.
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Weapons"), -3.0)
+	for name in DISPATCH_DUCK_DB:
+		_dispatch_base_db[name] = AudioServer.get_bus_volume_db(AudioServer.get_bus_index(name))
+	Settings.apply()
 	WeatherManager.phase_changed.connect(_phase_changed)
 	# GameManager is a later autoload: connect once the whole tree is up.
 	(func(): GameManager.combat_hit.connect(_on_combat_hit)).call_deferred()
@@ -254,10 +261,15 @@ func _loop(stream: AudioStream, bus := &"Master") -> AudioStreamPlayer:
 	return voice
 
 
+func set_dispatch_active(active: bool) -> void:
+	_dispatch_active = active
+
+
 func _process(delta: float) -> void:
+	var real := delta / maxf(Engine.time_scale, 0.001)
+	_update_dispatch_duck(real)
 	if _layers.is_empty():
 		return
-	var real := delta / maxf(Engine.time_scale, 0.001)
 	var blend := 1.0 - exp(-2.5 * real)
 	var intensity := WeatherManager.storm_intensity
 	var player := get_tree().get_first_node_in_group("local_player")
@@ -309,6 +321,17 @@ func _process(delta: float) -> void:
 ## About -6 dB on rain and wind for the first two seconds of a strike, easing back.
 func _thunder_duck_gain() -> float:
 	return lerpf(1.0, 0.5, clampf(_thunder_duck / 1.2, 0.0, 1.0))
+
+
+func _update_dispatch_duck(real: float) -> void:
+	var audible := _dispatch_active and Settings.voice_volume > 0.0 and not get_tree().paused
+	var target := 1.0 if audible else 0.0
+	if _dispatch_mix == target:
+		return
+	_dispatch_mix = move_toward(_dispatch_mix, target, real * (14.0 if audible else 3.1))
+	for name in DISPATCH_DUCK_DB:
+		var gain: float = _dispatch_base_db[name] + DISPATCH_DUCK_DB[name] * _dispatch_mix
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(name), gain)
 
 
 func _is_calm_phase() -> bool:
