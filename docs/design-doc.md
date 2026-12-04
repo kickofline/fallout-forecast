@@ -569,3 +569,5 @@ Measured on the Radeon 780M iGPU at 960 × 720 with retro on and a 26-infected D
 - Maple Hollow has solid verges and a fallback perimeter. Players who fall below the district return to their original spawn pad. Harbor's Market Exit and Maple Hollow's cemetery, water tower, and culvert routes have updated navigation.
 
 After Cumulus falls, Marge finishes the line already on air before offering to sign off or keep the channel open. The Leave and Endless buttons appear when her offer ends. Leave records the victory. Endless starts the next wave. In co-op the first remaining roster peer makes the decision.
+
+Cumulus follows the squad while checking the whole cloud footprint for buildings below its flight path. Sac losses lower its preferred altitude. It climbs before crossing roofs, and its final sac and exposed core stay above street level.

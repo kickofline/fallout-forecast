@@ -2,7 +2,7 @@ extends Node3D
 ## Boss_Cumulus (wave 5): a bloated spore cloud over the district that makes its
 ## own Acid Storm.
 ## - Three glowing sacs. Each one destroyed lowers storm_intensity a step
-##   (1.0 -> 0.8 -> 0.55 -> 0.35) and drops the boss 4 m lower.
+##   (1.0 -> 0.8 -> 0.55 -> 0.35). Cumulus descends as clearance allows.
 ## - With all sacs gone the core's shell breaks and it can be killed.
 ## - It heals while rain falls on it (faster the harder it rains), unless a
 ##   Flare Gun flare burned near it in the last few seconds.
@@ -40,6 +40,12 @@ const ARRIVED := 8.0
 const CORE_STANDOFF := 18.0
 const CORE_DRIFT := 5.4
 const CORE_ATTACK_INTERVAL := 1.35
+const MIN_FLIGHT_HEIGHT := 12.5
+const BODY_CLEARANCE := 6.5
+const SHIELDED_RADIUS := 13.0
+const EXPOSED_RADIUS := 8.0
+const FLIGHT_LOOKAHEAD := 3.0
+const CLIMB_SPEED := 12.0
 @export var drop_per_sac := 4.0
 
 var part_health: Array[float] = [0.0, 0.0, 0.0, 0.0]  # sacs 0-2, core 3
@@ -51,6 +57,7 @@ var preview_only := false
 var _anchor := Vector3.ZERO
 var _height := 0.0
 var _orbit_radius := 0.0
+var _drift_angle := 0.0
 var _t := 0.0
 ## Sac orbit angle (radians). Integrated so it never jumps when a sac pops.
 ## The host's value rides _sync; clients ease toward it, so the sacs they
@@ -79,6 +86,8 @@ var _focus: Node3D
 var _focus_left := 0.0
 var _velocity := Vector3.ZERO
 var _net_pos := Vector3.INF
+var _flight_shape: BoxShape3D
+var _flight_query: PhysicsShapeQueryParameters3D
 static var _cloud_mesh: ArrayMesh
 static var _part_meshes: Dictionary[float, SphereMesh] = {}
 static var _rings: Dictionary[float, TorusMesh] = {}
@@ -98,6 +107,12 @@ func _ready() -> void:
 	_center = Vector3(_anchor.x, 0.0, _anchor.z)
 	_height = _anchor.y + 18.0
 	_orbit_radius = hover_offset
+	if Net.is_host():
+		_flight_shape = BoxShape3D.new()
+		_flight_query = PhysicsShapeQueryParameters3D.new()
+		_flight_query.shape = _flight_shape
+		_flight_query.collision_mask = 1
+		_flight_query.margin = 0.1
 	var scale_hp := GameManager.enemy_health_scale() if GameManager.has_method("enemy_health_scale") else 1.0
 	for i in 3:
 		part_max[i] = sac_health * scale_hp
@@ -315,20 +330,8 @@ func _process(delta: float) -> void:
 		if _net_pos != Vector3.INF and not dead:
 			global_position = global_position.lerp(_net_pos, 1.0 - exp(-10.0 * delta))
 		return
-	if dead:
+	if dead or preview_only:
 		return
-	if _entrance_left > 0.0:
-		_entrance_left = maxf(0.0, _entrance_left - delta)
-	# Drift over to hang near a player, and sink as sacs pop.
-	var goal_height := _anchor.y - drop_per_sac * (3 - sacs_left)
-	var descend_rate := 10.0 if _entrance_left > 0.0 else 2.2
-	_height = move_toward(_height, goal_height, delta * descend_rate)
-	_follow_focus(delta)
-	var drift_radius_now := CORE_DRIFT if core_exposed() else hover_offset
-	_orbit_radius = move_toward(_orbit_radius, drift_radius_now, delta * 3.0)
-	var drift_rate := 0.85 if core_exposed() else 0.35
-	var drift := Vector3(cos(_t * drift_rate), 0, sin(_t * drift_rate)) * _orbit_radius
-	global_position = _center + drift + Vector3(0, _height + sin(_t * 0.8) * 0.6, 0)
 	if Net.is_online():
 		for part in _parts:
 			part.record_position()
@@ -347,6 +350,46 @@ func _process(delta: float) -> void:
 	if _summon_timer <= 0.0:
 		_summon_timer = summon_interval
 		_summon()
+
+
+func _physics_process(delta: float) -> void:
+	if _flight_query == null or dead:
+		return
+	_entrance_left = maxf(0.0, _entrance_left - delta)
+	_follow_focus(delta)
+	var exposed := core_exposed()
+	_orbit_radius = move_toward(_orbit_radius, CORE_DRIFT if exposed else hover_offset, delta * 3.0)
+	_drift_angle = fposmod(_drift_angle + delta * (0.85 if exposed else 0.35), TAU)
+	var drift := Vector3(cos(_drift_angle), 0.0, sin(_drift_angle)) * _orbit_radius
+	var destination := _center + drift
+	var start := Vector3(global_position.x, 0.0, global_position.z)
+	var bob := sin(_t * 0.8) * 0.6
+	var clearance := _flight_floor(start, destination, EXPOSED_RADIUS if exposed else SHIELDED_RADIUS)
+	var preferred := maxf(_anchor.y - drop_per_sac * (3 - sacs_left), MIN_FLIGHT_HEIGHT)
+	var goal := maxf(preferred, clearance + 0.6)
+	var descent := 10.0 if _entrance_left > 0.0 else 2.2
+	_height = move_toward(_height, goal, delta * (CLIMB_SPEED if goal > _height else descent))
+	if _height + bob < clearance:
+		# Wait above the current footprint until the body can cross the roof.
+		destination = start
+		_center = start - drift
+	global_position = destination + Vector3.UP * (_height + bob)
+
+
+func _flight_floor(start: Vector3, destination: Vector3, radius: float) -> float:
+	var motion := destination - start
+	var end := destination + motion.normalized() * FLIGHT_LOOKAHEAD
+	var span := end - start
+	var middle := (start + end) * 0.5
+	# Cast down over the whole movement corridor. This catches narrow walls,
+	# roof edges and overhangs anywhere inside the cloud's footprint.
+	_flight_shape.size = Vector3(radius * 2.0 + absf(span.x), 0.2, radius * 2.0 + absf(span.z))
+	var top := _anchor.y + 64.0
+	_flight_query.transform.origin = Vector3(middle.x, top, middle.z)
+	_flight_query.motion = Vector3.DOWN * (top + 12.0)
+	var hit := get_world_3d().direct_space_state.cast_motion(_flight_query)
+	var roof := top + _flight_query.motion.y * hit[0]
+	return roof + BODY_CLEARANCE
 
 
 func _animate_compatibility(delta: float) -> void:
