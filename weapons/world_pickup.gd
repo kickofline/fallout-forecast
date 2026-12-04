@@ -2,7 +2,9 @@ class_name WorldPickup
 extends Interactable
 
 const Kit := preload("res://weapons/models/model_kit.gd")
+const SupplyModel := preload("res://weapons/ammo_drop.gd")
 const LEGENDARY_GOLD := Color("#ffd75e")
+const SUPPLY_LABELS := {"decon": "Decon Charge", "ammo_box": "Ammo Box"}
 
 var registry: Node
 var pickup_id: int
@@ -16,27 +18,35 @@ var _clock := 0.0
 var _display: Node3D
 var _ring: MeshInstance3D
 var _beam: MeshInstance3D
+var _grounded := false
 
 static var _ring_mesh: QuadMesh
 static var _beam_mesh: CylinderMesh
 static var _fx_materials: Dictionary = {}
 
 func _ready() -> void:
-	if item:
+	if requires_use():
 		radius = 2.55
 		hold_time = 0.0
-		if not Net.dedicated:
-			_build_visual()
 		add_to_group("interactables")
 	else:
 		add_to_group("ammo_drops")
 		if flavor == "supply":
 			add_to_group("street_supplies")
-		if not Net.dedicated:
-			var pack := Node3D.new()
-			pack.set_script(preload("res://weapons/ammo_drop.gd"))
-			pack.set("kind", flavor)
-			add_child(pack)
+	if Net.dedicated:
+		return
+	if item:
+		_build_visual()
+	else:
+		var pack := SupplyModel.new()
+		pack.kind = flavor
+		add_child(pack)
+		if SUPPLY_LABELS.has(flavor):
+			_add_label(str(SUPPLY_LABELS[flavor]).to_upper(),
+				SupplyModel.DECON_CYAN if flavor == "decon" else SupplyModel.AMMO_AMBER, 0.83)
+
+func requires_use() -> bool:
+	return item != null or SUPPLY_LABELS.has(flavor)
 
 func _build_visual() -> void:
 	var definition := ItemCatalog.definition(item.id)
@@ -47,10 +57,14 @@ func _build_visual() -> void:
 	add_child(_display)
 	visual = ItemCatalog.model(item.id, true)
 	_display.add_child(visual)
-	# Spin about the item's visual middle, not wherever its model origin is.
+	# Small medical supplies rest flat. Other loot spins around its visual center.
+	_grounded = item.id in ["med_tin", "suit_patch"]
 	var bounds := _local_bounds(visual)
 	if bounds.size != Vector3.ZERO:
-		visual.position -= visual.transform.basis * bounds.get_center()
+		var pivot := bounds.get_center()
+		if _grounded:
+			pivot.y = bounds.position.y
+		visual.position -= visual.transform.basis * pivot
 	Kit.apply(visual, Kit.pickup_material(rarity))
 	var special := definition.is_cursed() or definition.legendary
 	var tier := 3 if special else item.tier
@@ -78,16 +92,19 @@ func _build_visual() -> void:
 			glow.shadow_enabled = false
 			glow.position.y = 0.35
 			add_child(glow)
+	_add_label(definition.display_name.to_upper(), ItemCatalog.tier_color(item.id, item.tier), 0.66)
+
+func _add_label(text: String, color: Color, height: float) -> void:
 	var marker := Label3D.new()
-	marker.text = definition.display_name.to_upper()
-	marker.modulate = ItemCatalog.tier_color(item.id, item.tier)
+	marker.text = text
+	marker.modulate = color
 	marker.font = preload("res://assets/fonts/VT323-Regular.ttf")
 	marker.font_size = 32
 	marker.pixel_size = 0.003
 	marker.outline_size = 6
 	marker.outline_modulate = Color(0, 0, 0, 0.7)
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	marker.position.y = 0.66
+	marker.position.y = height
 	add_child(marker)
 
 ## Cursed pink, legendary gold, otherwise the tier colour.
@@ -101,10 +118,10 @@ func _process(delta: float) -> void:
 	if _display:
 		_clock += delta
 		# Eased bob with a slow turn and a slight lean, like a store display.
-		var bob := sin(_clock * 2.1)
-		_display.position.y = 0.27 + bob * 0.05
-		_display.rotation.y += delta * 0.9
-		_display.rotation.z = sin(_clock * 1.05) * 0.06
+		if not _grounded:
+			_display.position.y = 0.27 + sin(_clock * 2.1) * 0.05
+			_display.rotation.y += delta * 0.9
+			_display.rotation.z = sin(_clock * 1.05) * 0.06
 		if _ring:
 			var pulse := 1.0 + 0.08 * sin(_clock * 2.1 + 1.2)
 			_ring.scale = Vector3(pulse, pulse, 1.0)
@@ -180,13 +197,17 @@ static func _fx_material(kind: String, color: Color, strength: float) -> Standar
 	return _fx_materials[key]
 
 func can_interact(player: Node) -> bool:
-	return not is_queued_for_deletion() and item != null and player.state == "ok" \
+	return not is_queued_for_deletion() and requires_use() and player.state == "ok" \
 			and (claim_peer == 0 or claim_peer == player.peer_id())
 
 func interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.28
 
 func get_prompt(player: Node) -> String:
+	if item == null:
+		if flavor == "decon" and GameManager.decon_charges >= GameManager.decon_max:
+			return "Decon Full"
+		return "Take %s" % SUPPLY_LABELS[flavor]
 	var holder := player.get_node("Head/Camera3D/WeaponHolder") as WeaponHolder
 	var action := "Swap" if holder.needs_swap(item) else "Take"
 	return "%s %s" % [action, ItemCatalog.definition(item.id).display_name]

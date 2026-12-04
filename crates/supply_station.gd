@@ -12,12 +12,18 @@ const BAY_LABELS := ["STANDARD", "SPECIAL", "GEAR", "HEALS"]
 const AMMO_PRICE := 5
 const AMMO_PAD := Vector3(-0.68, 0.56, -0.58)
 const UPGRADE_PAD := Vector3(0.68, 0.56, -0.58)
+const CABINET_BODY := Vector3(2.02, 2.02, 0.80)
+# Bounds of the closed pallet model in ItemModels._airdrop(), without the chute.
+const PALLET_BODY := Vector3(1.40, 1.40, 1.44)
+const PALLET_CENTER := Vector3(0, 0.70, 0.025)
+const AIRDROP_PAD := Vector3(0, 1.46, -0.78)
 var key: String
 var is_drop := false
 var offers: Array = []
 var descent_left := 0.0
 var opened := false
 var _frame: Node3D
+var _body_shape: CollisionShape3D
 var _chute: Node3D
 var _lid: Node3D
 var _display: Label3D
@@ -56,6 +62,12 @@ func _ready() -> void:
 	set_meta("compass_icon", "drop" if is_drop else "station")
 	_frame = Node3D.new()
 	add_child(_frame)
+	if is_drop:
+		_frame.position.y = 5.8 * descent_left
+		_add_collision(PALLET_BODY, PALLET_CENTER, descent_left > 0.0)
+	else:
+		# The pads at z = -0.58 sit in front of the body face at z = -0.40.
+		_add_collision(CABINET_BODY, Vector3.UP * CABINET_BODY.y * 0.5)
 	if not Net.dedicated:
 		if is_drop:
 			var custom := ItemCatalog.prop_model("airdrop")
@@ -74,12 +86,26 @@ func _ready() -> void:
 		_spin_root.position = Vector3(0.0, 1.35 if is_drop else 0.42, -0.58)
 		_frame.add_child(_spin_root)
 	if is_drop:
-		_add_pad("airdrop", Vector3(0, 0.85, 0.0))
+		_add_pad("airdrop", AIRDROP_PAD)
 	else:
 		for i in OFFER_PADS.size():
 			_add_pad(OFFER_PADS[i], Vector3(BAY_CENTERS[i], 1.25, -0.58))
 		_add_pad("ammo", AMMO_PAD)
 		_add_pad("upgrade", UPGRADE_PAD)
+
+func _add_collision(size: Vector3, center: Vector3, disabled := false) -> void:
+	var body := StaticBody3D.new()
+	body.name = "SolidBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var box := BoxShape3D.new()
+	box.size = size
+	_body_shape = CollisionShape3D.new()
+	_body_shape.shape = box
+	_body_shape.position = center
+	_body_shape.disabled = disabled
+	body.add_child(_body_shape)
+	add_child(body)
 
 func _add_pad(mode: String, at: Vector3) -> void:
 	var pad := SupplyInteract.new()
@@ -153,6 +179,8 @@ func _process(delta: float) -> void:
 		var airborne := descent_left > 0.0
 		descent_left = maxf(0.0, descent_left - delta)
 		_frame.position.y = 5.8 * descent_left
+		if airborne and descent_left == 0.0:
+			_body_shape.set_deferred("disabled", false)
 		if not Net.dedicated:
 			_tick_drop_beacon(delta)
 			if airborne and descent_left == 0.0:
@@ -261,7 +289,7 @@ func _compass_tint(amount: float) -> void:
 func _build_station() -> void:
 	# 1987 Civil-Defense Surplus Dispenser cabinet: dark gunmetal enamel housing,
 	# recessed illuminated specimen bays, and mechanical amber price readouts.
-	_box(_frame, Vector3(0, 1.01, 0), Vector3(2.02, 2.02, 0.80), Color("#18242a"))
+	_box(_frame, Vector3.UP * CABINET_BODY.y * 0.5, CABINET_BODY, Color("#18242a"))
 	_box(_frame, Vector3(0, 0.16, 0), Vector3(2.10, 0.28, 0.92), Color("#36454d"))
 	_box(_frame, Vector3(0, 1.92, -0.02), Vector3(2.08, 0.28, 0.88), Color("#101b20"))
 	_box(_frame, Vector3(0, 1.76, -0.43), Vector3(2.00, 0.026, 0.06), AMBER)

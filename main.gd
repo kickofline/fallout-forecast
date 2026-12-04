@@ -8,6 +8,7 @@ extends Node3D
 ## Also puts the level's decon showers in play and starts the run on the host.
 
 const DeconShower := preload("res://props/decon_shower.gd")
+const EnvSupplies := preload("res://game/env_supplies.gd")
 const PlayerScene := preload("res://player/player.tscn")
 
 var map_id := ""
@@ -57,6 +58,9 @@ func _ready() -> void:
 		WebMaterials.install(get_tree())
 	Perf.mark("map %s inst %.1f ms" % [map_id, (Time.get_ticks_usec() - inst_started) / 1000.0])
 	GameManager.map_id = map_id
+	if not Net.is_host():
+		# The existing run sync sends the charge count. Derive the HUD cap from the starting roster.
+		GameManager.decon_max = GameManager.DECON_CHARGES[Net.peer_count()]
 	Telemetry.run_started(map_id)
 	_setup_decon_showers()
 	var loot := RunLoot.new()
@@ -215,6 +219,11 @@ func _prepare_navigation() -> void:
 	loading_map = false
 	if GameManager.is_host():
 		GameManager.start_run()
+		if EnvSupplies.SITES.has(map_id):
+			var supplies := EnvSupplies.new()
+			supplies.name = "EnvSupplies"
+			supplies.setup(RunLoot.find(get_tree()), _level, map_id)
+			add_child(supplies)
 		if Net.is_online():
 			Net.accept_run_peers()
 	else:

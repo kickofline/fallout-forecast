@@ -24,6 +24,20 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-04 — Solid supply fixtures and district scavenging
+
+- **Versions:** Open Protocol `v1` and `Net.PROTOCOL` `23`.
+- **Tiers affected:** Thin and Full.
+- **Breaking:** No. The existing RPCs, pickup fields, and catalog IDs carry the new behavior.
+- **Changes:**
+  - Supply cabinets and landed pallets block movement and world-layer rays. Cabinet pads retain their offsets. The airdrop pad is now at pallet-local `(0, 1.46, -0.78)`.
+  - Each district starts with up to ten grounded Med Tins, Suit Patches, Decon Charges, and Ammo Boxes in its existing pickup stream. Starting at Wave 2, each Calm replaces up to two missing district pickups.
+  - The `decon` and `ammo_box` flavors, including Ammo Boxes from airdrops, require an explicit claim within `2.55 m` and clear line of sight. Decon adds one shared charge. An Ammo Box fills the collector's carried ammo reserves. If the relevant supply is full, the pickup remains available.
+- **Client action:**
+  - **Thin:** Aim at items whose `item` is `decon` or `ammo_box` and send the existing Interact bit. `kind` remains `item` for `decon` and `ammo` for `ammo_box`. Use the server's `interact_prompt` for feedback.
+  - **Full:** Handle `decon` and `ammo_box` rows with an empty encoded item as explicit pickups. Send `RunLoot._claim(run, id, expected_serial, slot)` and wait for authoritative updates and pickup removal. Use the new airdrop aim point and apply fixture collision in local movement prediction.
+- **Docs updated:** `spec-thin.md`, `spec-full.md`.
+
 ## 2026-12-04 — Mutation draft moves after Calm (Mutation Roll phase is live again)
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23` (unchanged)

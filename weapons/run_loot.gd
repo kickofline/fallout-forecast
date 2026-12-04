@@ -198,7 +198,7 @@ func _scan_pickups() -> void:
 		if node.claim_peer != 0 and (clock >= record.release or not Net.roster.has(node.claim_peer)):
 			_release(run_id, id)
 			Net.rpc_to_run(_release, [run_id, id])
-		if node.item or clock < record.ready:
+		if node.requires_use() or clock < record.ready:
 			continue
 		for player: Node3D in players:
 			if _reachable(node, player, GameManager.pickup_reach()) and _collect_supply(node.flavor, player):
@@ -254,6 +254,11 @@ func claim(run: int, id: int, expected: int, slot: int, player: Node3D) -> bool:
 	if not inventory.can_act() or inventory.current != slot or inventory.selected_serial() != expected:
 		return false
 	var item := node.item
+	if item == null:
+		if not _collect_supply(node.flavor, player):
+			return false
+		remove_pickup(id, player.peer_id())
+		return true
 	if ItemCatalog.is_pouch(item.id):
 		return _claim_pouch(id, node, inventory, player)
 	var replaced := inventory.accept_pickup(item)

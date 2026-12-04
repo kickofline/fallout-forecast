@@ -3,7 +3,7 @@ extends Node3D
 
 const SCRAP_GEAR := preload("res://weapons/scrap_gear.gd")
 
-@export_enum("ammo", "health", "suit", "supply", "scrap", "scrap_large") var kind := "ammo"
+@export_enum("ammo", "health", "suit", "supply", "scrap", "scrap_large", "decon", "ammo_box") var kind := "ammo"
 var _age := 0.0
 var _root := Node3D.new()
 var _ring: MeshInstance3D
@@ -15,6 +15,8 @@ static var _ring_meshes := {}
 
 const SCRAP_AMBER := Color("#ffb33d")
 const SCRAP_GOLD := Color("#ffd75e")
+const DECON_CYAN := Color("#72f8ef")
+const AMMO_AMBER := Color("#ffc96b")
 
 
 func _ready() -> void:
@@ -23,6 +25,16 @@ func _ready() -> void:
 		"scrap": SCRAP_AMBER, "scrap_large": SCRAP_GOLD}
 	var accent: Color = colors.get(kind, Color("#f6cf64"))
 	match kind:
+		"decon":
+			_build_decon_tank()
+			_add_ring(DECON_CYAN, 0.30, 0.36, 0.8)
+			set_process(false)
+			return
+		"ammo_box":
+			_build_ammo_box()
+			_add_ring(AMMO_AMBER, 0.40, 0.45, 0.72)
+			set_process(false)
+			return
 		"scrap":
 			_build_scrap(accent)
 			_add_ring(accent, 0.26, 0.34, 0.75)
@@ -113,6 +125,56 @@ func _build_ammo(accent: Color) -> void:
 		_add_cone(_root, Vector3(x, 0.29, 0), 0.034, 0.07, Color("#d6874a"), 0.35)
 
 
+func _build_decon_tank() -> void:
+	var enamel := Color("#d6ebe4")
+	var steel := Color("#203b44")
+	_add_cyl(_root, Vector3(0, 0.035, 0), 0.18, 0.07, steel)
+	_add_cyl(_root, Vector3(0, 0.273, 0), 0.162, 0.426, enamel)
+	_add_cyl(_root, Vector3(0, 0.485, 0), 0.133, 0.068, Color("#328a90"))
+	_add_cyl(_root, Vector3(0, 0.105, 0), 0.165, 0.036, Color("#328a90"))
+	_add_cyl(_root, Vector3(0, 0.449, 0), 0.165, 0.035, DECON_CYAN, 0.8)
+	_add_cyl(_root, Vector3(0, 0.545, 0), 0.05, 0.095, Color("#b7c3b9"))
+	_add_box(_root, Vector3(0, 0.589, 0), Vector3(0.21, 0.033, 0.053), steel)
+	_add_cyl(_root, Vector3(0, 0.61, 0), 0.039, 0.019, DECON_CYAN, 0.8)
+	for side: float in [-1.0, 1.0]:
+		_add_box(_root, Vector3(0, 0.312, side * 0.15), Vector3(0.21, 0.15, 0.045), steel)
+		_add_box(_root, Vector3(0, 0.259, side * 0.174), Vector3(0.21, 0.043, 0.009), Color("#e4ae4d"))
+		for x: float in [-0.071, -0.024, 0.024, 0.071]:
+			var stripe := _add_box(_root, Vector3(x, 0.259, side * 0.18), Vector3(0.019, 0.041, 0.004), steel)
+			stripe.rotation_degrees.z = 32.0 * side
+		_stencil("CD / 87", Vector3(0, 0.334, side * 0.174), side, enamel)
+
+
+func _build_ammo_box() -> void:
+	var olive := Color("#4d573a")
+	var dark := Color("#272d24")
+	var brass := Color("#c39850")
+	_add_box(_root, Vector3(0, 0.133, 0), Vector3(0.60, 0.22, 0.36), olive)
+	_add_box(_root, Vector3(0, 0.25, 0), Vector3(0.63, 0.065, 0.39), dark)
+	for side: float in [-1.0, 1.0]:
+		_add_box(_root, Vector3(side * 0.22, 0.027, 0), Vector3(0.14, 0.054, 0.38), dark)
+		_add_box(_root, Vector3(side * 0.24, 0.23, 0), Vector3(0.07, 0.11, 0.397), brass)
+		_add_box(_root, Vector3(0, 0.144, side * 0.184), Vector3(0.51, 0.075, 0.011), dark)
+		_stencil("CD-87   /   AMMO", Vector3(0, 0.146, side * 0.191), side, AMMO_AMBER)
+	for x: float in [-0.145, -0.048, 0.048, 0.145]:
+		_add_cyl(_root, Vector3(x, 0.333, -0.016), 0.03, 0.106, brass)
+		_add_cone(_root, Vector3(x, 0.405, -0.016), 0.029, 0.043, Color("#bd7349"))
+		_add_cyl(_root, Vector3(x, 0.287, -0.016), 0.035, 0.018, AMMO_AMBER)
+
+
+func _stencil(text: String, at: Vector3, side: float, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font = preload("res://assets/fonts/VT323-Regular.ttf")
+	label.font_size = 32
+	label.pixel_size = 0.00155
+	label.outline_size = 0
+	label.modulate = color
+	label.position = at
+	label.rotation.y = PI if side < 0.0 else 0.0
+	_root.add_child(label)
+
+
 func _build_medkit(accent: Color) -> void:
 	# White medical case with raised red/pink 3D cross on front, back and top + handle.
 	_add_box(_root, Vector3.ZERO, Vector3(0.44, 0.3, 0.18), Color("#eff2ea"), 0.2)
@@ -166,7 +228,7 @@ static func _mat(color: Color, glow := 0.0) -> StandardMaterial3D:
 	return m
 
 
-func _add_box(parent: Node3D, at: Vector3, size: Vector3, color: Color, glow := 0.0) -> void:
+func _add_box(parent: Node3D, at: Vector3, size: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
@@ -174,6 +236,7 @@ func _add_box(parent: Node3D, at: Vector3, size: Vector3, color: Color, glow := 
 	mi.position = at
 	mi.material_override = _mat(color, glow)
 	parent.add_child(mi)
+	return mi
 
 
 func _add_cyl(parent: Node3D, at: Vector3, radius: float, height: float, color: Color, glow := 0.0) -> void:

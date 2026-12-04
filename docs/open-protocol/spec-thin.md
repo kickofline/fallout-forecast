@@ -299,8 +299,10 @@ Cumulus stays listed with `anim:"die"` for a moment.
 `station` (vending cabinet). `item` is the catalog id, or the supply flavour
 (`ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`,
 `decon`), or `"airdrop"`/`"station"`. Cabinets and airdrops have **negative
-64-bit** ids (e.g. `-303080413257`). Supplies and scrap are collected
-automatically by walking within reach; weapons/items need Interact.
+64-bit** ids (e.g. `-303080413257`). Weapons and items need Interact, as do
+`decon` (`kind: "item"`) and `ammo_box` (`kind: "ammo"`). Aim at the pickup
+and use the Interact bit when prompted. Other supply flavors and scrap are
+collected automatically by walking within reach.
 
 ### 6.5 `projectiles[]`
 
