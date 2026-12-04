@@ -30,7 +30,8 @@ Use the Godot 4.7.2 console binary (`godot` below; quote repo paths since the wo
   - Avoid referencing `class_name` types at compile time in `-s` scripts; use `load()` at runtime.
   - `Settings` loads `user://settings.cfg` on the first frame, so set `Settings.solo_map_id` *after* yielding a frame if driving a specific district.
   - Set `FALLOUT_TELEMETRY_URL=http://127.0.0.1:1/` during windowed test runs so synthetic sessions don't send production telemetry (headless runs skip telemetry unless `FALLOUT_TELEMETRY_FORCE=1`).
-  - Headless runs cannot take screenshots (`get_image()` hangs). For screenshots, run without `--headless`, call `DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)` in `_initialize()` and after instancing the scene, set `Input.mouse_mode = Input.MOUSE_MODE_VISIBLE`, disable the player's `_unhandled_input`, and back up/restore `user://settings.cfg`.
+  - Never let test windows pop up on the desktop: use `--headless` unless you need pixels, and pass `--audio-driver Dummy` unless you need audio.
+  - Headless runs cannot take screenshots (`get_image()` hangs). For screenshots or Movie Maker captures, run without `--headless` but off-screen: launch with `--position -32000,-32000`, call `DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)` in `_initialize()` and after instancing the scene, each time followed by `DisplayServer.window_set_position(Vector2i(-32000, -32000))` (setting the mode resets the position; frames still render off-screen), set `Input.mouse_mode = Input.MOUSE_MODE_VISIBLE`, disable the player's `_unhandled_input`, and back up/restore `user://settings.cfg`.
 - **CI & builds:** No unit-test framework yet. GitHub Actions runs desktop exports (`.github/workflows/native-builds.yml`), web export + Nginx verification (`.github/workflows/web-export.yml`), and dedicated server Docker + WebSocket handshake checks (`.github/workflows/server-build.yml`).
 
 ## Architecture
