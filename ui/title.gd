@@ -428,7 +428,6 @@ func _build_settings_terminal(parent: Control) -> void:
 		FrontEndTheme.RockerSwitch.new("SEND DIAGNOSTICS", Settings.telemetry_enabled, func(on: bool):
 			Settings.telemetry_enabled = on
 			Settings.save()),
-		FrontEndTheme.RockerSwitch.new("REPLAY TRAINING", not Settings.onboarding_done, Settings.set_replay_training),
 	]:
 		rockers.add_child(rocker)
 		_settings_rows.append(rocker)

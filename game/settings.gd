@@ -6,15 +6,11 @@ var using_gamepad := false
 
 const PATH := "user://settings.cfg"
 const HUD_SCALE_LARGE := 1.15
-## Training beats: the first storm, the decon shower, acid puddles.
-const ONBOARDING_BEATS := ["storm", "decon", "puddle"]
 
 var mouse_sensitivity := 0.0025
 var master_volume := 0.8
 var voice_volume := 0.9
 var dispatch_subtitles := true
-var dispatch_lessons: Dictionary = {}
-var dispatch_runs := 0
 var retro_enabled := true
 ## Comfort: reduces screen flashes, shake and tracking noise.
 var reduced_flash := false
@@ -40,33 +36,6 @@ var perf_overlay := false
 var telemetry_enabled := true
 ## Random anonymous id for this install (no personal data), made on first launch.
 var install_id := ""
-## First-run training beats this player has learned (game/onboarding.gd).
-## Empty = a new player; Settings > REPLAY TRAINING clears it.
-var onboarding_learned: Array = []
-
-## True once every training beat is learned.
-var onboarding_done: bool:
-	get:
-		for beat: String in ONBOARDING_BEATS:
-			if beat not in onboarding_learned:
-				return false
-		return true
-
-
-func has_learned(beat: String) -> bool:
-	return beat in onboarding_learned
-
-
-func learn(beat: String) -> void:
-	if beat in ONBOARDING_BEATS and beat not in onboarding_learned:
-		onboarding_learned.append(beat)
-		queue_save()
-
-
-## Settings > REPLAY TRAINING: on = forget every beat, off = mark them learned.
-func set_replay_training(replay: bool) -> void:
-	onboarding_learned = [] if replay else ONBOARDING_BEATS.duplicate()
-	save()
 
 
 func unlock_gun(path: String) -> void:
@@ -90,10 +59,6 @@ func _ready() -> void:
 		master_volume = cfg.get_value("audio", "master_volume", master_volume)
 		voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", voice_volume)), 0.0, 1.0)
 		dispatch_subtitles = bool(cfg.get_value("audio", "dispatch_subtitles", dispatch_subtitles))
-		var lessons: Variant = cfg.get_value("progress", "dispatch_lessons", {})
-		if lessons is Dictionary:
-			dispatch_lessons = lessons
-		dispatch_runs = maxi(0, int(cfg.get_value("progress", "dispatch_runs", 0)))
 		retro_enabled = cfg.get_value("video", "retro_enabled", retro_enabled)
 		reduced_flash = cfg.get_value("video", "reduced_flash", reduced_flash)
 		hud_scale = HUD_SCALE_LARGE if cfg.get_value("video", "large_hud", false) else 1.0
@@ -116,11 +81,6 @@ func _ready() -> void:
 		perf_overlay = bool(cfg.get_value("debug", "perf_overlay", perf_overlay))
 		telemetry_enabled = bool(cfg.get_value("debug", "telemetry", telemetry_enabled))
 		install_id = str(cfg.get_value("debug", "install_id", install_id))
-		var learned: Variant = cfg.get_value("progress", "onboarding", [])
-		if learned is Array:
-			for beat: Variant in learned:
-				if str(beat) in ONBOARDING_BEATS and str(beat) not in onboarding_learned:
-					onboarding_learned.append(str(beat))
 	# A look whose feat isn't earned on this machine falls back to a free one.
 	if not Feats.color_unlocked(suit_color):
 		suit_color = 0
@@ -149,8 +109,6 @@ func save() -> void:
 	cfg.set_value("audio", "master_volume", master_volume)
 	cfg.set_value("audio", "voice_volume", voice_volume)
 	cfg.set_value("audio", "dispatch_subtitles", dispatch_subtitles)
-	cfg.set_value("progress", "dispatch_lessons", dispatch_lessons)
-	cfg.set_value("progress", "dispatch_runs", dispatch_runs)
 	cfg.set_value("video", "retro_enabled", retro_enabled)
 	cfg.set_value("video", "reduced_flash", reduced_flash)
 	cfg.set_value("video", "large_hud", hud_scale > 1.0)
@@ -165,14 +123,8 @@ func save() -> void:
 	cfg.set_value("debug", "perf_overlay", perf_overlay)
 	cfg.set_value("debug", "telemetry", telemetry_enabled)
 	cfg.set_value("debug", "install_id", install_id)
-	cfg.set_value("progress", "onboarding", onboarding_learned)
 	cfg.save(PATH)
 	apply()
-
-
-func reset_dispatch_lessons() -> void:
-	dispatch_lessons.clear()
-	queue_save()
 
 
 func _input(event: InputEvent) -> void:

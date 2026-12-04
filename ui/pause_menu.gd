@@ -126,8 +126,6 @@ func _ready() -> void:
 		func(enabled: bool):
 			Settings.dispatch_subtitles = enabled
 			Settings.queue_save()))
-	var reset_tips := _button(_radio_col, "RESET RADIO TIPS", Settings.reset_dispatch_lessons, RunTheme.CYAN, false, true)
-	reset_tips.pressed.connect(func(): reset_tips.text = "RADIO TIPS RESET")
 
 	visible = false
 

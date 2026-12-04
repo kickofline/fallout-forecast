@@ -1,25 +1,25 @@
 extends Node
-## First-run training: teaches the core loop (acid rain drains the suit while
+## In-run training: teaches the core loop (acid rain drains the suit while
 ## you are exposed; cover and decon showers fix it) without tutorial text.
 ## main.gd adds this as "Onboarding" on every peer that has a local player.
 ##
-## Each beat runs locally on this client until Settings marks it learned
-## (Settings.onboarding_learned, cleared by Settings > REPLAY TRAINING):
+## Tutorial state is never persisted between rounds — every game starts fresh
+## and runs each beat once per run locally on this client:
 ## - storm:  the first time the local player stands in the rain during wave 1
 ##           (from the first Drizzle on), an emergency-broadcast siren plays
 ##           over ducked music, Dispatch "seek_cover" fires, and the compass
 ##           pulses the nearest reachable cover until the player is under it,
-##           then Dispatch "cover_ok". Learned on reaching cover.
+##           then Dispatch "cover_ok".
 ## - decon:  the first time the suit drops below 50% in a run, a hiss plays,
 ##           Dispatch "decon_hint" fires and the compass pulses the nearest
-##           reachable decon shower. Learned when the player uses a shower.
+##           reachable decon shower until the player uses a shower.
 ## - puddle: the first time the player stands in an acid puddle while it
-##           rains, Dispatch "puddle_hint" fires. Learned at once.
+##           rains, Dispatch "puddle_hint" fires.
 ##
 ## Weather and balance stay host-authoritative. The only balance change is
-## offline solo for a player who hasn't learned the storm beat: Drizzle 1 drains
-## the suit at GameManager.GENTLE_FIRST_STORM_DRAIN. Online runs (co-op or a
-## dedicated server) are never changed, and nothing here crosses the network.
+## offline solo: Drizzle 1 drains the suit at GameManager.GENTLE_FIRST_STORM_DRAIN.
+## Online runs (co-op or a dedicated server) are never changed, and nothing here
+## crosses the network.
 ##
 ## Run measures for Telemetry's run_end live in `stats` (see game/telemetry.gd).
 
@@ -37,8 +37,8 @@ const DECON_REACH := 5.0
 ## A suit refill and a decon charge spent this close together = a shower used.
 const DECON_MATCH_MS := 2500
 
-## Some beat was still unlearned when the run began.
-var first_run := false
+## Training runs fresh every game (never persisted across rounds).
+var first_run := true
 var stats := {}
 ## Current compass targets (Vector3.INF = none).
 var shelter_target := Vector3.INF
@@ -46,6 +46,7 @@ var decon_target := Vector3.INF
 var storm_stage := ""
 var decon_stage := ""
 
+var _learned := {}
 var _shelter_marker: Node3D
 var _decon_marker: Node3D
 var _siren_left := 0.0
@@ -65,7 +66,8 @@ func _ready() -> void:
 	if Net.dedicated:
 		queue_free()
 		return
-	first_run = not Settings.onboarding_done
+	first_run = true
+	_learned.clear()
 	stats = {
 		"first_run": first_run,
 		"siren": false,
@@ -76,12 +78,20 @@ func _ready() -> void:
 		"decon_before_25": false,
 	}
 	Telemetry.set_onboarding(stats)
-	GameManager.gentle_first_storm = not Net.is_online() and not Settings.has_learned("storm")
+	GameManager.gentle_first_storm = not Net.is_online()
 	_shelter_marker = _marker("ShelterBlip", "shelter", BroadcastUI.HELMET_ACID)
 	_decon_marker = _marker("DeconBlip", "shower", Color("#66dfda"))
 	WeatherManager.phase_changed.connect(_on_phase_changed)
 	GameManager.decon_changed.connect(_on_decon_changed)
 	_last_charges = GameManager.decon_charges
+
+
+func _has_learned(beat: String) -> bool:
+	return _learned.has(beat)
+
+
+func _learn(beat: String) -> void:
+	_learned[beat] = true
 
 
 func _exit_tree() -> void:
@@ -114,7 +124,7 @@ func _hide(marker: Node3D) -> void:
 
 func _on_phase_changed(phase: int, wave: int) -> void:
 	if phase == WeatherManager.Phase.DRIZZLE and wave == 1 and storm_stage == "" \
-			and not Settings.has_learned("storm"):
+			and not _has_learned("storm"):
 		storm_stage = "armed"
 	elif phase in [WeatherManager.Phase.CLEARING, WeatherManager.Phase.CALM] and storm_stage in ["armed", "siren", "seek"]:
 		# Wave 1's storm is over without reaching cover: try again next run.
@@ -142,9 +152,9 @@ func _process(delta: float) -> void:
 	_track_suit(player, wave)
 	_storm_beat(player, delta, hazard)
 	_decon_beat(player, delta)
-	if ok and player.in_puddle and WeatherManager.is_raining() and not Settings.has_learned("puddle"):
+	if ok and player.in_puddle and WeatherManager.is_raining() and not _has_learned("puddle"):
 		Dispatch.cue(&"puddle_hint")
-		Settings.learn("puddle")
+		_learn("puddle")
 
 
 func _track_suit(player: Player, wave: int) -> void:
@@ -181,7 +191,7 @@ func _check_decon_used() -> void:
 		decon_stage = "done"
 		decon_target = Vector3.INF
 		_hide(_decon_marker)
-		Settings.learn("decon")
+		_learn("decon")
 
 
 # ------------------------------------------------------------------ storm beat
@@ -218,7 +228,7 @@ func _cover_reached() -> void:
 	shelter_target = Vector3.INF
 	_hide(_shelter_marker)
 	Dispatch.cue(&"cover_ok")
-	Settings.learn("storm")
+	_learn("storm")
 
 
 func _retarget(player: Player, force: bool) -> void:
@@ -236,7 +246,7 @@ func _retarget(player: Player, force: bool) -> void:
 func _decon_beat(player: Player, delta: float) -> void:
 	match decon_stage:
 		"":
-			if player.state == "ok" and player.suit_integrity < 50.0 and not Settings.has_learned("decon"):
+			if player.state == "ok" and player.suit_integrity < 50.0 and not _has_learned("decon"):
 				decon_stage = "hint"
 				decon_target = nearest_shower(player)
 				Sound.play(HISS, -9.0)

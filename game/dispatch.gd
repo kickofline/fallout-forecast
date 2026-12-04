@@ -62,7 +62,8 @@ var _caption_weight := 0
 
 var _player: Player
 var _phase := Vector2i(-1, -1)
-var _first_run := false
+var _first_run := true
+var _run_lessons: Dictionary = {}
 var _ending := false
 var tape_prompt_ready := false
 var _rain := false
@@ -428,9 +429,7 @@ func _update_run() -> void:
 func _begin(player: Player) -> void:
 	_reset_run()
 	_player = player
-	_first_run = Settings.dispatch_runs == 0
-	Settings.dispatch_runs += 1
-	Settings.queue_save()
+	_first_run = true
 	_suit = player.suit_integrity
 	_self_revives = player.self_revives
 	_states[player.get_instance_id()] = player.state
@@ -449,6 +448,7 @@ func _reset_run() -> void:
 	_states.clear()
 	_gear_announced.clear()
 	_heard_chatter.clear()
+	_run_lessons.clear()
 	_chatter_wave = -1
 	_chatter_count = 0
 	_streak_kills = 0
@@ -724,16 +724,15 @@ func _dry() -> bool:
 
 
 func _learned(id: String) -> bool:
-	return LESSON_GOALS.has(id) and int(Settings.dispatch_lessons.get(id, 0)) >= int(LESSON_GOALS[id])
+	return LESSON_GOALS.has(id) and int(_run_lessons.get(id, 0)) >= int(LESSON_GOALS[id])
 
 
 func _practice(id: String) -> void:
 	if _learned(id):
 		return
-	Settings.dispatch_lessons[id] = int(Settings.dispatch_lessons.get(id, 0)) + 1
-	Settings.queue_save()
+	_run_lessons[id] = int(_run_lessons.get(id, 0)) + 1
 	if _learned(id):
-		_log("retire %s lesson=%d" % [id, Settings.dispatch_lessons[id]])
+		_log("retire %s lesson=%d" % [id, _run_lessons[id]])
 
 
 func _make_caption() -> void:
