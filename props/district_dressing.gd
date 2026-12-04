@@ -955,3 +955,4 @@ func _dress_maple_hollow() -> void:
 	]
 	for idx in maple_leaves.size():
 		_leaf_cluster(maple_leaves[idx], 8, idx + 100)
+	preload("res://props/story/maple_hollow_story.gd").install(get_parent() as Node3D)
