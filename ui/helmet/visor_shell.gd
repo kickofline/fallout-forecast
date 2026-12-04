@@ -147,8 +147,16 @@ var visor_offset := Vector2.ZERO
 var _glass: ColorRect
 var _glass_mat: ShaderMaterial
 var _frame: VisorFrame
-var _rain := 0.0
 var _acid := 0.0
+## Acid drops on the glass: density, slide-off progress (0 = none, then up to
+## 1 over DROP_CLEAR_TIME), their own clock (slower with Reduced Flash),
+## and the Acid Storm tint.
+const DROP_CLEAR_TIME := 0.5
+var _drops := 0.0
+var _drop_wipe := 0.0
+var _drop_time := 0.0
+var _drop_acid := 0.0
+var _head_wet := false
 var _breath := 0.12
 var _breath_phase := 0.0
 var _breach := 0.0
@@ -244,9 +252,7 @@ func _process(delta: float) -> void:
 	var hazard: String = player.acid_hazard() if state in ["ok", "downed"] else ""
 	var exposed_rain := hazard == "rain"
 	var exposed_puddle := hazard == "puddle"
-	var rain_goal := WeatherManager.storm_intensity if exposed_rain else (0.28 if exposed_puddle else 0.0)
-	var rain_rate := 1.6 if rain_goal > _rain else 0.38  # Beads form fast, evaporate slowly under shelter.
-	_rain = move_toward(_rain, rain_goal, delta * rain_rate)
+	_update_drops(delta, exposed_rain or (exposed_puddle and not player.sheltered))
 
 	var acid_goal := 1.0 if WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM else (0.55 if exposed_rain or exposed_puddle else 0.0)
 	_acid = move_toward(_acid, acid_goal, delta * 0.8)
@@ -268,13 +274,16 @@ func _process(delta: float) -> void:
 	# --- Update shader uniforms ---
 	var view_size := get_viewport().get_visible_rect().size
 	var uv_shift := Vector2(visor_offset.x / maxf(view_size.x, 1.0), visor_offset.y / maxf(view_size.y, 1.0)) * 0.55
-	_glass_mat.set_shader_parameter("rain_amount", _rain)
+	_glass_mat.set_shader_parameter("rain_amount", _drops)
+	_glass_mat.set_shader_parameter("rain_wipe", _drop_wipe)
+	_glass_mat.set_shader_parameter("rain_time", _drop_time)
+	_glass_mat.set_shader_parameter("rain_acid", _drop_acid)
 	_glass_mat.set_shader_parameter("acid_amount", _acid)
 	_glass_mat.set_shader_parameter("breath_amount", _breath)
 	_glass_mat.set_shader_parameter("breath_phase", _breath_phase)
 	_glass_mat.set_shader_parameter("breach_amount", _breach)
 	_glass_mat.set_shader_parameter("hurt_amount", _hurt * Settings.flash_scale())
-	_glass_mat.set_shader_parameter("reduced_flash", 1.0 if Settings.reduced_flash else 0.0)
+	_glass_mat.set_shader_parameter("reduced_flash", float(BroadcastUI.reduced_flash()))
 	_glass_mat.set_shader_parameter("visor_shift", uv_shift)
 
 	# --- Update helmet rim bezel color & parallax ---
@@ -301,3 +310,30 @@ func _process(delta: float) -> void:
 	_frame.breach = _breach
 	_frame.downed = state == "downed"
 	_frame.queue_redraw()
+
+
+## Rain on the helmet: drops keep landing while the head is out in the rain
+## (more of them as the storm builds); once under cover they slide off as a
+## sheet and the glass is clear about half a second later.
+func _update_drops(delta: float, head_exposed: bool) -> void:
+	var steady := BroadcastUI.reduced_flash()
+	if not head_exposed:
+		_head_wet = false
+		if _drops > 0.0:
+			# Hold the last wet frame's beads while they run off the glass.
+			_drop_wipe = minf(1.0, _drop_wipe + delta / DROP_CLEAR_TIME)
+			if _drop_wipe >= 1.0:
+				_drops = 0.0
+		return
+	if not _head_wet:
+		_head_wet = true
+		if _drops <= 0.0:
+			_drop_time = 0.0
+			_drop_wipe = 0.0
+			_drop_acid = float(WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM)
+	_drop_wipe = move_toward(_drop_wipe, 0.0, delta / DROP_CLEAR_TIME)
+	_drop_time += delta * (0.6 if steady else 1.0)
+	var acid_storm := WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM
+	_drop_acid = move_toward(_drop_acid, float(acid_storm), delta * 0.8)
+	var goal := clampf(0.3 + WeatherManager.storm_intensity * 0.7, 0.0, 1.0)
+	_drops = move_toward(_drops, goal, delta * 1.5)

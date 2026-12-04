@@ -210,6 +210,12 @@ func _build_children() -> void:
 	var spot := ReviveSpot.new()
 	spot.name = "ReviveSpot"
 	add_child(spot)
+	if DisplayServer.get_name() != "headless" and not Net.dedicated:
+		# Local exposure audio, or a teammate's suit steaming in the rain.
+		var fx := Node3D.new()
+		fx.name = "ExposureFX"
+		fx.set_script(preload("res://player/exposure_fx.gd"))
+		add_child(fx)
 
 	_turned_model = (load("res://assets/kenney/characters/character-zombie.glb") as PackedScene).instantiate()
 	_turned_model.name = "TurnedModel"
@@ -423,13 +429,7 @@ func _host_tick(delta: float) -> void:
 				return
 			if GameManager.has_player_mutation("hydro_skin") and hazard == "rain" and suit_integrity > 0.0:
 				heal(2.5 * delta)
-			var drain := 0.0
-			if hazard == "puddle" or (hazard == "rain" and _rain_warning_left <= 0.0):
-				drain = WeatherManager.suit_loss_per_second() * GameManager.suit_drain_scale()
-			if drain > 0.0 and WeaponProjectile.dries(global_position + Vector3.UP, get_tree()):
-				drain *= 0.25
-			if holding_leaky:
-				drain = maxf(drain, leaky_drain)
+			var drain := suit_drain_rate(hazard)
 			if drain > 0.0:
 				if suit_integrity > 0.0:
 					suit_integrity = maxf(suit_integrity - drain * delta, 0.0)
@@ -951,6 +951,22 @@ func acid_hazard() -> String:
 
 func is_exposed() -> bool:
 	return exposed
+
+
+## Suit integrity per second the host drains right now (state "ok").
+## Clients can call it too for local feedback (they skip the host's
+## first-contact grace, so it reads a beat early).
+func suit_drain_rate(hazard := acid_hazard()) -> float:
+	if _revive_grace_left > 0.0:
+		return 0.0
+	var drain := 0.0
+	if hazard == "puddle" or (hazard == "rain" and _rain_warning_left <= 0.0):
+		drain = WeatherManager.suit_loss_per_second() * GameManager.suit_drain_scale()
+	if drain > 0.0 and WeaponProjectile.dries(global_position + Vector3.UP, get_tree()):
+		drain *= 0.25
+	if holding_leaky:
+		drain = maxf(drain, leaky_drain)
+	return drain
 
 
 func _update_shelter() -> void:
