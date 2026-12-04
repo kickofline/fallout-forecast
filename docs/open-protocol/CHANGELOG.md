@@ -24,6 +24,27 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-04 — Gun Upgrade Workbench on Supply Cabinets & Tier 3 (`PROTOTYPE`)
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23`
+- **Tiers affected:** Common, Thin, Full. Thin keeps the same message layouts (`slots[].mag` now reports the tier-scaled magazine capacity).
+- **Breaking:** Yes for Full clients. `Net.PROTOCOL` bumped `22 → 23`; items now span four tiers (`0..3`), `CrateManager._hold_request` accepts `mode = "upgrade"`, and firearm tier scaling now affects fire rate, reload time, and magazine capacity in addition to damage.
+- **Changes:**
+  - Every Supply Cabinet now mounts an **Upgrade Workbench** pad (`mode = "upgrade"`) at cabinet-local offset `(0.68, 0.56, -0.58)` (radius `2.8 m`, `0.6 s` hold, `0.48 s` host minimum).
+  - `GameManager/CrateManager._hold_request(run, key, mode, step, offer_serial)` now accepts `mode = "upgrade"` with `offer_serial` set to the held firearm's `ItemInstance.serial` (prevents upgrading the wrong weapon after a mid-latency slot switch). Host validates that the station is a cabinet (not an airdrop), the player is `ok` within reach and line of sight, no pouch is active, the selected slot holds a firearm matching `offer_serial` with `tier < 3`, and `scrap >= UPGRADE_PRICES[tier]`.
+  - Upgrade costs (`ItemCatalog.UPGRADE_PRICES`): **`20`** (`0 → 1`), **`35`** (`1 → 2`), **`55`** (`2 → 3`) scrap. Works on all 15 firearms, including cursed firearms (`CURSED +1/+2/+3`) and the legendary `disruptor` (`LEGENDARY +1/+2/+3`).
+  - New firearm tier `3` (`PROTOTYPE`, `#9eff6e`) and updated per-tier multipliers across tiers `[0, 1, 2, 3]` (`STANDARD`, `TUNED`, `OVERCLOCKED`, `PROTOTYPE`):
+    - Damage (`DAMAGE_SCALE`): `[1.00, 1.18, 1.38, 1.62]` (applies to hitscan, projectile hits, blasts, and DOT zones)
+    - Fire rate (`FIRE_RATE_SCALE`): `[1.00, 1.06, 1.13, 1.22]` (`effective_fire_interval = fire_interval / FIRE_RATE_SCALE[tier]`)
+    - Reload speed (`RELOAD_SPEED_SCALE`): `[1.00, 1.10, 1.22, 1.35]` (`effective_reload_time = reload_time / RELOAD_SPEED_SCALE[tier]`)
+    - Magazine capacity (`MAG_BONUS`): `[0.0, 0.15, 0.30, 0.50]` via `effective_mag(base, tier) = base` if `tier == 0` else `max(base + tier, ceil(base * (1.0 + MAG_BONUS[tier])))`.
+  - On upgrade, the host deducts scrap, increments `item.tier`, tops off `item.count` to the new enlarged `effective_mag` for free, cancels any in-flight reload/charge, sends `_private_state` and `_equip_state`, and broadcasts `CrateManager._reveal(run, key, item.id, item.tier, "UPGRADED")` (triggers workbench sparks and the `gun_upgrade` spatial audio cue).
+  - Thin snapshots (`snap.you.slots[].mag`) now report the tier-scaled `effective_mag` instead of raw `WeaponData.mag_size`.
+- **Client action:**
+  - **Thin:** No wire changes; `welcome.game_protocol` is now `23`. Continue aiming at the lower-right workbench pad and holding interact as before; use `snap.you.slots[].mag` directly for HUD magazine capacity.
+  - **Full:** Send `23` in `Net._hello`. Load regenerated `open-protocol-schema.json` and `game-data.json` (new top-level `upgrades` section). Render the upgrade pad at `(0.68, 0.56, -0.58)` on cabinets and send `CrateManager._hold_request(run, key, "upgrade", "begin"|"finish"|"cancel", held_serial)`. Update local weapon pacing, reload prediction, and HUD magazine bars to use `tier` `0..3`, `effective_fire_interval`, `effective_reload_time`, and `effective_mag`. Handle `CrateManager._reveal` with `title == "UPGRADED"` for workbench sparks and `gun_upgrade` audio.
+- **Docs updated:** `CHANGELOG.md`, `spec-common.md`, `spec-full.md`, `game-reference.md`, `client-responsibilities.md`, `open-protocol-schema.json`, `rpc-catalog.md`, `game-data.json`.
+
 ## 2026-12-04 - Four cabinet bays, supply drop opening cue, and district-only voting
 
 - **Versions:** Open Protocol `v1`; `Net.PROTOCOL` `22`.

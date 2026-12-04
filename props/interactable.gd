@@ -34,6 +34,10 @@ func can_interact(_player: Node) -> bool:
 	return true
 
 
+func can_hold(_player: Node) -> bool:
+	return true
+
+
 func get_prompt(_player: Node) -> String:
 	return prompt
 

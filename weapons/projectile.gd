@@ -135,7 +135,7 @@ func _physics_process(delta: float) -> void:
 		if data.kind == WeaponData.Kind.FLARE and velocity == Vector3.ZERO:
 			if data.mechanic == "burn" and WeaponCombat.is_damageable(hit.collider):
 				var source: Node = shooter if is_instance_valid(shooter) else null
-				var scale: float = float(ItemCatalog.DAMAGE_SCALE[tier])
+				var scale: float = ItemCatalog.damage_scale(tier)
 				hit.collider.take_damage(data.damage * scale, source)
 				if hit.collider is EnemyBase:
 					hit.collider.ignite(3.0, 18.0 * scale, source)
@@ -375,7 +375,7 @@ func _tick_zone() -> void:
 	if id not in ["shield_dome", "umbrella", "flare_launcher", "bleach_bomb", "disruptor"]:
 		return
 	var source: Node = shooter if is_instance_valid(shooter) else null
-	var scale := float(ItemCatalog.DAMAGE_SCALE[tier])
+	var scale := ItemCatalog.damage_scale(tier)
 	if id != "umbrella":
 		if source:
 			source.begin_hit_batch()
@@ -491,7 +491,7 @@ func explode() -> void:
 	var at := global_position
 	var eye := at + Vector3.UP * 0.32
 	var radius: float = data.effect_radius * GameManager.explosive_radius_scale()
-	var damage: float = data.damage * float(ItemCatalog.DAMAGE_SCALE[tier]) * GameManager.explosive_damage_scale()
+	var damage: float = data.damage * ItemCatalog.damage_scale(tier) * GameManager.explosive_damage_scale()
 	var source: Node = shooter if is_instance_valid(shooter) else null
 	if source:
 		source.begin_hit_batch()

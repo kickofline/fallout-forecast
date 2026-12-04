@@ -292,6 +292,9 @@ func _handle_hold(run: int, key: String, mode: String, step: String, player: Nod
 		_holds.erase(peer)
 		return false
 	if step == "begin":
+		if mode == "upgrade" and not _can_upgrade_player(player, offer_serial):
+			_holds.erase(peer)
+			return false
 		_holds[peer] = {"station": station, "mode": mode, "start": _clock, "offer_serial": offer_serial}
 		return false
 	if step != "finish":
@@ -306,6 +309,8 @@ func _handle_hold(run: int, key: String, mode: String, step: String, player: Nod
 			return true
 		"ammo":
 			return _buy_ammo(station, player)
+		"upgrade":
+			return _upgrade_weapon(station, player, offer_serial)
 		_:
 			return _purchase(station, mode, offer, player)
 
@@ -355,7 +360,10 @@ func _make_graded_item(registry: RunLoot, id: String, tier: int) -> ItemInstance
 	var item := registry.make_item(id, tier)
 	if item:
 		# Vending and airdrop upgrades apply even when the weapon is cursed.
-		item.tier = tier
+		item.tier = ItemCatalog.clamp_tier(tier)
+		var def := ItemCatalog.definition(id)
+		if def and def.kind == ItemDefinition.Kind.GUN:
+			item.count = ItemCatalog.effective_mag_for_weapon(def.weapon, item.tier)
 	return item
 
 func _purchase(station: SupplyStation, mode: String, offer: Array, player: Node3D) -> bool:
@@ -405,6 +413,33 @@ func _buy_ammo(station: SupplyStation, player: Node) -> bool:
 		return false
 	inventory.spend_scrap(SupplyStation.AMMO_PRICE)
 	_display_roll(station, "ammo_box", 0, "AMMO REFILLED")
+	return true
+
+func _can_upgrade_player(player: Node, expected_serial: int) -> bool:
+	var inventory := RunLoot.holder(player)
+	if inventory == null or not inventory.can_act() or not inventory.active_pouch.is_empty():
+		return false
+	var item := inventory.selected()
+	if item == null or expected_serial == 0 or item.serial != expected_serial:
+		return false
+	if not ItemCatalog.can_upgrade_item(item):
+		return false
+	var cost := ItemCatalog.upgrade_cost(item.tier)
+	return cost >= 0 and inventory.scrap >= cost
+
+## Authoritative weapon upgrade on any Supply Cabinet workbench.
+func _upgrade_weapon(station: SupplyStation, player: Node, expected_serial: int) -> bool:
+	if station == null or station.is_drop or not _can_upgrade_player(player, expected_serial):
+		return false
+	var inventory := RunLoot.holder(player)
+	var item := inventory.selected()
+	var cost := ItemCatalog.upgrade_cost(item.tier)
+	inventory.scrap -= cost
+	item.tier += 1
+	item.count = ItemCatalog.effective_mag_for_item(item)
+	inventory._cancel_actions()
+	inventory.send_state(true)
+	_display_roll(station, item.id, item.tier, "UPGRADED")
 	return true
 
 func _display_roll(station: SupplyStation, id: String, tier: int, title: String) -> void:

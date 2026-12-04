@@ -21,6 +21,8 @@ const AMMO_BOX := "ammo_box"
 const STAT_ROWS := 4
 ## HUD overlay width (compact mode).
 const COMPACT_WIDTH := 236.0
+## Wider compact card for workbench upgrade comparison deltas.
+const UPGRADE_WIDTH := 284.0
 const BAR_HEIGHT := 7
 const STAT_FONT := 15
 const SUPPLY_TINT := RunTheme.CYAN
@@ -216,18 +218,22 @@ static func name_color(id: String, tier: int) -> Color:
 	return accent_color(id, tier)
 
 
-## Raw gun numbers with the tier damage scale applied.
+## Raw gun numbers with tier damage, fire rate, reload speed, and mag scaling applied.
 static func gun_numbers(data: WeaponData, tier := 0) -> Dictionary:
-	var scale := float(ItemCatalog.DAMAGE_SCALE[clampi(tier, 0, ItemCatalog.DAMAGE_SCALE.size() - 1)])
+	var t := ItemCatalog.clamp_tier(tier)
+	var scale := ItemCatalog.damage_scale(t)
 	var pellets := maxi(1, data.pellets)
 	var damage := data.damage * scale
+	var interval := maxf(ItemCatalog.fire_interval_for(data, t), 0.01)
+	var reload := maxf(ItemCatalog.reload_time_for(data, t), 0.01)
 	return {
 		"damage": damage,
 		"pellets": pellets,
 		"power": damage * float(pellets),
-		"rate": 1.0 / maxf(data.fire_interval, 0.01),
+		"rate": 1.0 / interval,
+		"reload": reload,
 		"range": maxf(data.max_range, 1.0),
-		"mag": maxi(1, data.mag_size),
+		"mag": ItemCatalog.effective_mag_for_weapon(data, t),
 	}
 
 
@@ -272,9 +278,34 @@ static func stat_rows(id: String, tier := 0, opts := {}) -> Array:
 		var max_rate := float(opts.get("max_rate", maxima.max_rate))
 		var max_range := float(opts.get("max_range", maxima.max_range))
 		var max_mag := float(opts.get("max_mag", maxima.max_mag))
+		var disposable := definition.ammo_type.is_empty()
+		if str(opts.get("source", "")) == "upgrade":
+			var n0 := gun_numbers(data, tier)
+			var max_tier := bool(opts.get("max_tier", tier >= ItemCatalog.MAX_TIER))
+			var next_tier := int(opts.get("next_tier", mini(tier + 1, ItemCatalog.MAX_TIER)))
+			if max_tier or next_tier <= tier:
+				var dmg_max := "%dx%d" % [roundi(n0.damage), n0.pellets] if n0.pellets > 1 else "%d" % roundi(n0.damage)
+				var rld_ratio := clampf(1.0 - n0.reload / 3.5, 0.16, 1.0)
+				return [
+					["DMG", clampf(sqrt(n0.power / maxf(max_power, 0.01)), 0.14, 1.0), dmg_max, RunTheme.AMBER],
+					["ROF", clampf(sqrt(n0.rate / maxf(max_rate, 0.01)), 0.14, 1.0), "%.1f/S" % n0.rate, RunTheme.CYAN],
+					["RLD", 1.0 if disposable else rld_ratio, "NONE" if disposable else "%.1fS" % n0.reload, RunTheme.PAPER],
+					["USE" if disposable else "MAG", clampf(float(n0.mag) / maxf(max_mag, 1.0), 0.14, 1.0), str(n0.mag), RunTheme.ACID],
+				]
+			var n1 := gun_numbers(data, next_tier)
+			var dmg0 := "%dx%d" % [roundi(n0.damage), n0.pellets] if n0.pellets > 1 else "%d" % roundi(n0.damage)
+			var dmg1 := "%dx%d" % [roundi(n1.damage), n1.pellets] if n1.pellets > 1 else "%d" % roundi(n1.damage)
+			var rof_txt := ("%.2f→%.2f" if ("%.1f" % n0.rate == "%.1f" % n1.rate) else "%.1f→%.1f") % [n0.rate, n1.rate]
+			var rld_txt := "NONE" if disposable else (("%.2f→%.2fs" if ("%.1f" % n0.reload == "%.1f" % n1.reload) else "%.1f→%.1fs") % [n0.reload, n1.reload])
+			var rld_ratio1 := clampf(1.0 - n1.reload / 3.5, 0.16, 1.0)
+			return [
+				["DMG", clampf(sqrt(n1.power / maxf(max_power, 0.01)), 0.14, 1.0), "%s→%s" % [dmg0, dmg1], RunTheme.AMBER],
+				["ROF", clampf(sqrt(n1.rate / maxf(max_rate, 0.01)), 0.14, 1.0), rof_txt, RunTheme.CYAN],
+				["RLD", 1.0 if disposable else rld_ratio1, rld_txt, RunTheme.PAPER],
+				["USE" if disposable else "MAG", clampf(float(n1.mag) / maxf(max_mag, 1.0), 0.14, 1.0), "%d→%d" % [n0.mag, n1.mag], RunTheme.ACID],
+			]
 		var n := gun_numbers(data, tier)
 		var dmg_text := "%dx%d" % [roundi(n.damage), n.pellets] if n.pellets > 1 else "%d" % roundi(n.damage)
-		var disposable := definition.ammo_type.is_empty()
 		var rounds := int(opts.get("count", n.mag)) if disposable else int(n.mag)
 		var capacity := float(n.mag) if disposable else max_mag
 		return [
@@ -468,14 +499,29 @@ func set_item(id: String, tier := 0, opts := {}) -> void:
 	for node in _item_nodes:
 		node.visible = true
 	_empty_label.visible = false
-	_accent = accent_color(id, tier)
+	var is_upgrade := str(opts.get("source", "")) == "upgrade"
+	var max_tier := bool(opts.get("max_tier", tier >= ItemCatalog.MAX_TIER))
+	var next_tier := int(opts.get("next_tier", mini(tier + 1, ItemCatalog.MAX_TIER)))
+	var display_tier := next_tier if (is_upgrade and not max_tier) else tier
+	if compact:
+		custom_minimum_size.x = UPGRADE_WIDTH if is_upgrade else COMPACT_WIDTH
+	_accent = accent_color(id, display_tier)
 	add_theme_stylebox_override("panel", card_style(_accent, compact))
 
-	badge_label.text = str(opts.get("badge", badge_text(id, tier)))
+	if is_upgrade:
+		if max_tier:
+			badge_label.text = "MAX · %s" % badge_text(id, tier)
+			role_label.text = "BENCH"
+		else:
+			badge_label.text = "%s → %s" % [badge_text(id, tier), badge_text(id, next_tier)]
+			role_label.text = ""
+	else:
+		badge_label.text = str(opts.get("badge", badge_text(id, tier)))
+		role_label.text = role_tag(id)
 	badge_label.add_theme_color_override("font_color", _accent)
 	badge.add_theme_stylebox_override("panel", badge_style(_accent))
-	role_label.text = role_tag(id)
 	role_label.add_theme_color_override("font_color", RunTheme.MUTED)
+	role_label.visible = not role_label.text.is_empty()
 
 	_icon_tex.visible = false
 	_icon_glyph.visible = false
@@ -492,21 +538,28 @@ func set_item(id: String, tier := 0, opts := {}) -> void:
 		_icon_fallback.visible = true
 
 	name_label.text = display_name(id)
-	name_label.add_theme_color_override("font_color", name_color(id, tier))
+	name_label.add_theme_color_override("font_color", name_color(id, display_tier))
 	# Keep tagline hidden so cards show bars + crisp trait stamps without clipped prose.
 	tagline_label.text = tagline(id)
 	tagline_label.visible = false
 
+	var val_width := 76.0 if (is_upgrade and not max_tier) else 44.0
 	var rows := stat_rows(id, tier, opts)
 	for i in _rows.size():
+		_rows[i].value.custom_minimum_size.x = val_width
 		if i < rows.size():
 			var spec: Array = rows[i]
 			apply_stat_row(_rows[i], spec[0], spec[1], spec[2], spec[3])
 		else:
 			_rows[i].row.visible = false
 
-	trait_label.text = traits(id)
-	trait_label.add_theme_color_override("font_color", CURSED_TINT if definition and definition.is_cursed() else RunTheme.CYAN)
+	if is_upgrade and not max_tier and definition and definition.kind == ItemDefinition.Kind.GUN:
+		var next_mag := ItemCatalog.effective_mag_for_weapon(definition.weapon, next_tier)
+		trait_label.text = "+ FREE MAG REFILL (%d RDS)" % next_mag
+		trait_label.add_theme_color_override("font_color", RunTheme.ACID)
+	else:
+		trait_label.text = traits(id)
+		trait_label.add_theme_color_override("font_color", CURSED_TINT if definition and definition.is_cursed() else RunTheme.CYAN)
 	trait_label.visible = not trait_label.text.is_empty()
 	_apply_footer(id, definition, opts)
 	queue_redraw()
@@ -571,12 +624,34 @@ func _apply_footer(_id: String, definition: ItemDefinition, opts: Dictionary) ->
 					meta = "%s · %d RDS" % [verb, int(opts.get("count", 0))]
 				else:
 					meta = "%s x%d" % [verb, int(opts.get("count", 1))]
+		"upgrade":
+			var max_tier := bool(opts.get("max_tier", item_tier >= ItemCatalog.MAX_TIER))
+			if max_tier:
+				meta = "FULLY UPGRADED"
+				meta_color = RunTheme.CYAN
+			else:
+				var price := int(opts.get("price", 0))
+				var scrap := int(opts.get("scrap", 0))
+				var affordable := bool(opts.get("affordable", scrap >= price))
+				var tint := RunTheme.AMBER if affordable else RunTheme.DANGER
+				_price_gear.color = tint
+				_price_label.text = str(price)
+				_price_label.add_theme_color_override("font_color", tint)
+				_price_box.add_theme_stylebox_override("panel", badge_style(tint))
+				_price_box.visible = true
+				if affordable:
+					meta = "READY TO UPGRADE"
+					meta_color = RunTheme.ACID
+				else:
+					meta = "SHORT %d SCRAP" % maxi(1, price - scrap)
+					meta_color = RunTheme.DANGER
 		"inventory":
 			if is_gun and not definition.ammo_type.is_empty():
 				var reserve := int(opts.get("reserve", 0))
 				var cap := int(opts.get("reserve_cap", ItemCatalog.CAPS.get(definition.ammo_type, 0)))
 				var loaded := int(opts.get("count", 0))
-				meta = "MAG %d/%d  ·  RES %d/%d" % [loaded, maxi(1, definition.weapon.mag_size), reserve, cap]
+				var mag := ItemCatalog.effective_mag_for_weapon(definition.weapon, item_tier)
+				meta = "MAG %d/%d  ·  RES %d/%d" % [loaded, mag, reserve, cap]
 				meta_color = RunTheme.DANGER if reserve <= 0 and loaded <= 0 else RunTheme.PAPER
 			elif definition and not is_gun:
 				meta = "QTY x%d" % int(opts.get("count", 1))

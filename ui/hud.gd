@@ -316,7 +316,14 @@ func _update_center(player: Player, delta: float) -> void:
 	_reticle.bleed = player.bleed_left / maxf(player.current_bleed_out_time(), 0.01) if player.state == "downed" else 0.0
 	_reticle.bleed_seconds = ceili(player.bleed_left)
 	if interacting:
-		_prompt.show_raw("USE" if FrontEndTheme.touch_glyphs() else key, prompt, BroadcastUI.HELMET_AMBER)
+		var prompt_key := ("USE" if FrontEndTheme.touch_glyphs() else key) if not key.is_empty() else ""
+		var prompt_col := BroadcastUI.HELMET_AMBER
+		var upper := prompt.to_upper()
+		if upper.begins_with("SHORT") or upper == "HOLD A GUN":
+			prompt_col = BroadcastUI.HELMET_RED
+		elif upper == "MAX TIER":
+			prompt_col = BroadcastUI.HELMET_CYAN
+		_prompt.show_raw(prompt_key, prompt, prompt_col)
 	elif player.state == "turned":
 		_prompt.show_glyph("BITE" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("fire"), "bite", "", BroadcastUI.HELMET_ACID)
 	_prompt.visible = interacting or player.state == "turned"
@@ -432,9 +439,11 @@ func _update_weapon(player: Player, delta: float) -> void:
 
 	var reloading := holder.reload_remaining() > 0.0
 	var jammed := holder.jammed()
-	var mag := maxi(1, definition.weapon.mag_size) if is_gun else 1
+	var mag := ItemCatalog.effective_mag_for_item(item) if is_gun and item else 1
 	var low := is_gun and count <= ceili(mag * 0.25)
 	var reload_prog := 1.0 - holder.reload_remaining() / maxf(holder._reload_total, 0.01) if reloading else 0.0
+	var tier_label := ItemCatalog.tier_name(definition.id, tier) if is_gun else ""
+	var tier_col := ItemStatCard.accent_color(definition.id, tier) if is_gun else BroadcastUI.HELMET_AMBER
 
 	_armory.update_state(delta, {
 		"is_gun": is_gun,
@@ -448,11 +457,14 @@ func _update_weapon(player: Player, delta: float) -> void:
 		"charging": _reticle.charging,
 		"charge_progress": _reticle.charge,
 		"cursed": definition.is_cursed(),
+		"legendary": definition.legendary,
 		"has_charge": data.charge_time > 0.0,
 		"weapon_name": display_name,
 		"weapon_color": weapon_color,
 		"name_alpha": clampf(_name_left * 2.0, 0.0, 1.0),
 		"tier": tier,
+		"tier_label": tier_label,
+		"tier_color": tier_col,
 		"pouch_id": holder.active_pouch,
 	})
 
@@ -486,10 +498,13 @@ func _update_item_card(player: Player) -> void:
 	info["affordable"] = scrap >= price
 	info["pouch_full"] = holder != null and holder.pouch_full(id)
 	info["swap"] = holder != null and _needs_swap(holder, id, tier, int(info.get("count", 0)))
-	var key := "%s|%d|%d|%s|%d|%d|%s|%s|%s" % [info.get("source", ""), id.hash(), tier, price, int(info.get("count", -1)),
+	var key := "%s|%d|%d|%d|%s|%s|%d|%d|%s|%s|%s" % [info.get("source", ""), id.hash(), tier,
+		int(info.get("next_tier", tier)), bool(info.get("max_tier", false)), price, int(info.get("count", -1)),
 		scrap if price > 0 else 0, info.affordable, info.pouch_full, info.swap]
 	if key != _item_card_key:
 		_item_card_key = key
+		var card_w := ItemStatCard.UPGRADE_WIDTH if str(info.get("source", "")) == "upgrade" else ItemStatCard.COMPACT_WIDTH
+		_item_card.offset_right = _item_card.offset_left + card_w
 		_item_card.configure(info)
 		_item_card.offset_top = _item_card.offset_bottom - 64.0
 	if not _item_card.visible:

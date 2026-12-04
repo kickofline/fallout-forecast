@@ -152,6 +152,14 @@ class InteractPrompt extends Control:
 			return ["reload", ""]
 		if up.contains("ATTACK") or up.contains("BITE"):
 			return ["bite", ""]
+		if up == "HOLD A GUN":
+			return ["jam", "HOLD A GUN"]
+		if up == "MAX TIER":
+			return ["ready", "MAX TIER"]
+		if up.begins_with("UPGRADE"):
+			return ["scrap", up]
+		if up.begins_with("SHORT"):
+			return ["scrap", up]
 		if up.contains("FULL"):
 			return ["jam", "FULL"]
 		if up.begins_with("TAKE ") or up.begins_with("BUY ") or up.begins_with("SWAP "):

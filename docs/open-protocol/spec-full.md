@@ -42,13 +42,13 @@ is listed in [rpc-catalog.md](rpc-catalog.md) (machine-readable:
 `name` is ignored on Full. Reply:
 
 ```json
-{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":22,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
+{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":23,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
 ```
 
 - `you` is your peer id (random, 2 … 2^31-1). Your player node in a run is
   `Main/Players/P_<you>`.
 - `game_protocol` MUST equal the protocol your RPC implementation targets
-  (`open-protocol-schema.json` → `game_protocol`, currently 22). If it differs,
+  (`open-protocol-schema.json` → `game_protocol`, currently 23). If it differs,
   your RPC table is stale: stop, or regenerate your bindings.
 - From now on the server may already send you `Net._rtt_ping` (1 Hz) and some
   broadcasts; answer `_rtt_ping` (§ [client-responsibilities §4](client-responsibilities.md#4-rtt-keepalive)).
@@ -77,7 +77,7 @@ Outcomes:
 - **Accepted:** you are added to the roster and every roster peer (you included)
   receives `Net._push_roster(...)` (§4). If a run is in progress the server then
   sends you `Net._start_run(map_id)` immediately (late join, §5).
-- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v22, YOU HAVE v21)"`
+- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v23, YOU HAVE v22)"`
   (protocol mismatch) or `"SERVER FULL"` (4 players already), then the server
   closes the connection about 0.5 s later. Show `reason` to the user.
 
@@ -503,7 +503,7 @@ Guard against double-applying your own:
 
 | Structure | Wire value |
 | --- | --- |
-| Item (`ItemInstance.encode()`) | `[serial:int, id:String, tier:int, count:int]`; `[]` = empty. `tier`: 0 Standard, 1 Tuned, 2 Overclocked. `count` = loaded rounds for guns, stack size otherwise. |
+| Item (`ItemInstance.encode()`) | `[serial:int, id:String, tier:int, count:int]`; `[]` = empty. `tier`: 0 Standard, 1 Tuned, 2 Overclocked, 3 Prototype (cursed/legendary guns also upgrade `0..3`). `count` = loaded rounds for guns, stack size otherwise. |
 | `_private_state` | `(run, rev, rows:[5 items], stash:{ammo_type:int}, slot:int 0–4, pouch:String, new_scrap:int, frags:int, shield_domes:int, reload_left:float, reload_total:float, jam_left:float, cooldown:float)` (`cooldown` = weapon-switch delay, not the fire cooldown) |
 | `_equip_state` | `(run, rev, id:String held item or pouch id or "", tier:int, left:float reload seconds left, total:float reload length)` |
 | `RunLoot._spawn` row | `[pos:Vector3, item:Item, flavor:String, claim_peer:int]` (flavor `""` for items; supplies: `ammo`, `supply`, `ammo_box`, `health`, `suit`, `scrap`, `scrap_large`, `decon`; `claim_peer` ≠ 0 reserves it for that peer for 7 s) |
@@ -512,7 +512,7 @@ Guard against double-applying your own:
 | `RunLoot._flight` rows | `[[seq, pos:Vector3, vel:Vector3], ...]` (10 Hz) |
 | Cabinet stock | Four offers ordered as standard gun, special gun, gear, heals. |
 | Vending offer | `[item_id:String, tier:int, price_scrap:int, offer_serial:int]` |
-| `CrateManager._snapshot` | `(run, cabinets:{key: [offer, offer, offer]}, drop:[] or [pos:Vector3, descent_left:float])` |
+| `CrateManager._snapshot` | `(run, cabinets:{key: [offer, offer, offer, offer]}, drop:[] or [pos:Vector3, descent_left:float])` |
 | `_shot_fx` traces | `[[end:Vector3, impact:int], ...]`: impact 0 nothing (max range), 1 soft surface, 2 damageable target, 3 hard/metal surface |
 | `_receive_hits` hits | `[[killed:bool, critical:bool, pos:Vector3, damage:int, enemy_id:int], ...]` |
 | `_enemy_impacts` rows | `[[enemy_net_id:int, dir:Vector3, critical:bool], ...]` |

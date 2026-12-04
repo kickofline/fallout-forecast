@@ -776,6 +776,26 @@ func targeted_item_info() -> Dictionary:
 	if pad:
 		var station := pad.get_parent() as SupplyStation
 		if station:
+			if pad.mode == "upgrade":
+				var holder := get_node_or_null("Head/Camera3D/WeaponHolder") as WeaponHolder
+				if holder == null or not holder.active_pouch.is_empty() or holder.selected() == null:
+					return {}
+				var held := holder.selected()
+				var def := ItemCatalog.definition(held.id)
+				if def == null or def.kind != ItemDefinition.Kind.GUN:
+					return {}
+				var max_tier := held.tier >= ItemCatalog.MAX_TIER
+				var next_tier := mini(held.tier + 1, ItemCatalog.MAX_TIER)
+				var price := 0 if max_tier else ItemCatalog.upgrade_cost(held.tier)
+				return {
+					"id": held.id,
+					"tier": held.tier,
+					"next_tier": next_tier,
+					"max_tier": max_tier,
+					"count": held.count,
+					"price": price,
+					"source": "upgrade",
+				}
 			var offer := station.offer_for(pad.mode)
 			if not offer.is_empty():
 				return {"id": str(offer[0]), "tier": int(offer[1]), "price": int(offer[2]), "source": "vending"}
@@ -844,8 +864,18 @@ func _handle_interact(delta: float, loadout_input: bool) -> void:
 		interact_prompt = ""
 		interact_progress = 0.0
 		return
-	interact_prompt = "[%s] %s" % [BroadcastUI.input_hint("interact"), _interact_text(best)]
+	var holdable := best.can_hold(self)
+	var text := _interact_text(best)
+	interact_prompt = "[%s] %s" % [BroadcastUI.input_hint("interact"), text] if holdable else text
 	var need := best.get_hold_time(self)
+	if not holdable:
+		if best is SupplyInteract and _hold > 0.0 and not _hold_done:
+			best.action(self, "cancel")
+		_hold = 0.0
+		interact_progress = 0.0
+		if not pressed:
+			_hold_done = false
+		return
 	if pressed and not _hold_done:
 		if _hold == 0.0 and best is SupplyInteract:
 			best.action(self, "begin")

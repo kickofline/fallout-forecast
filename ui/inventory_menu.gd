@@ -424,7 +424,8 @@ func _refresh_ammo() -> void:
 		if item:
 			var definition := ItemCatalog.definition(item.id)
 			if definition and definition.kind == ItemDefinition.Kind.GUN and not definition.ammo_type.is_empty():
-				carried[definition.ammo_type] = definition.weapon.mag_size
+				carried[definition.ammo_type] = maxi(int(carried.get(definition.ammo_type, 0)),
+					ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier))
 	var types := carried.keys()
 	for type in holder.reserves:
 		if int(holder.reserves[type]) > 0 and not types.has(type):
@@ -1122,13 +1123,18 @@ class _SlotCard extends Control:
 			var tier_color := ItemCatalog.tier_color(item.id, item.tier)
 			if definition.legendary:
 				tier_color = RunTheme.AMBER
+			if item.tier > 0 and definition.kind == ItemDefinition.Kind.GUN:
+				var tag_col: Color = ItemCatalog.TIER_COLORS[ItemCatalog.clamp_tier(item.tier)]
+				draw_string(font, Vector2(0, 16), "+%d" % item.tier, HORIZONTAL_ALIGNMENT_RIGHT,
+					size.x - (16.0 if equipped else 6.0), 15, tag_col)
 			if definition.icon:
 				var icon_size := Vector2(36, 36)
 				draw_texture_rect(definition.icon, Rect2(Vector2((size.x - icon_size.x) * 0.5, 16), icon_size), false)
 			var count := "x%d" % item.count
 			var tint := RunTheme.PAPER
 			if definition.kind == ItemDefinition.Kind.GUN and definition.weapon:
-				count = "%d/%d" % [item.count, definition.weapon.mag_size]
+				var mag := ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)
+				count = "%d/%d" % [item.count, mag]
 				if item.count <= 0:
 					tint = RunTheme.DANGER
 			draw_string(font, Vector2(0, size.y - 8), count, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, tint)

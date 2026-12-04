@@ -4,9 +4,16 @@ extends RefCounted
 const STANDARD := 0
 const TUNED := 1
 const OVERCLOCKED := 2
-const TIER_NAMES := ["STANDARD", "TUNED", "OVERCLOCKED"]
-const TIER_COLORS := [Color("#fff0d9"), Color("#66dfda"), Color("#ffc365")]
-const DAMAGE_SCALE := [1.0, 1.08, 1.16]
+const PROTOTYPE := 3
+const MAX_TIER := 3
+const TIER_NAMES := ["STANDARD", "TUNED", "OVERCLOCKED", "PROTOTYPE"]
+const TIER_COLORS := [Color("#fff0d9"), Color("#66dfda"), Color("#ffc365"), Color("#9eff6e")]
+const DAMAGE_SCALE := [1.0, 1.18, 1.38, 1.62]
+const FIRE_RATE_SCALE := [1.0, 1.06, 1.13, 1.22]
+const RELOAD_SPEED_SCALE := [1.0, 1.10, 1.22, 1.35]
+const MAG_BONUS := [0.0, 0.15, 0.30, 0.50]
+## Scrap cost to upgrade a firearm at a Supply Cabinet workbench (0->1, 1->2, 2->3).
+const UPGRADE_PRICES := [20, 35, 55]
 ## Reserve caps per ammo type (doubled 2026-12-01: squads kept running dry).
 const CAPS := {"shell": 72, "rifle": 400, "nail": 240, "water": 240, "cell": 160,
 	"shaft": 20, "fuel": 200, "radio": 24, "rocket": 20, "revolver": 72}
@@ -83,17 +90,64 @@ static func id_for_weapon_path(path: String) -> String:
 			return id
 	return ""
 
+static func clamp_tier(tier: int) -> int:
+	return clampi(tier, 0, MAX_TIER)
+
+static func damage_scale(tier: int) -> float:
+	return float(DAMAGE_SCALE[clamp_tier(tier)])
+
+static func fire_rate_scale(tier: int) -> float:
+	return float(FIRE_RATE_SCALE[clamp_tier(tier)])
+
+static func fire_interval_for(data: WeaponData, tier: int) -> float:
+	return data.fire_interval / fire_rate_scale(tier)
+
+static func reload_speed_scale(tier: int) -> float:
+	return float(RELOAD_SPEED_SCALE[clamp_tier(tier)])
+
+static func reload_time_for(data: WeaponData, tier: int) -> float:
+	return data.reload_time / reload_speed_scale(tier)
+
+static func effective_mag_for_weapon(data: WeaponData, tier: int) -> int:
+	var base := maxi(1, data.mag_size)
+	var t := clamp_tier(tier)
+	if t <= 0:
+		return base
+	return maxi(base + t, ceili(float(base) * (1.0 + float(MAG_BONUS[t]))))
+
+static func effective_mag_size(id: String, tier: int) -> int:
+	var def := definition(id)
+	if def == null or def.weapon == null:
+		return 1
+	return effective_mag_for_weapon(def.weapon, tier)
+
+static func effective_mag_for_item(item: ItemInstance) -> int:
+	if item == null:
+		return 1
+	return effective_mag_size(item.id, item.tier)
+
+static func upgrade_cost(tier: int) -> int:
+	return int(UPGRADE_PRICES[tier]) if tier >= 0 and tier < UPGRADE_PRICES.size() else -1
+
+static func can_upgrade_item(item: ItemInstance) -> bool:
+	if item == null:
+		return false
+	var def := definition(item.id)
+	return def != null and def.kind == ItemDefinition.Kind.GUN and item.tier < MAX_TIER
+
 static func tier_name(id: String, tier: int) -> String:
+	var t := clamp_tier(tier)
 	var item := definition(id)
 	if item and item.is_cursed():
-		return "CURSED"
+		return "CURSED +%d" % t if t > 0 else "CURSED"
 	if item and item.legendary:
-		return "LEGENDARY"
-	return TIER_NAMES[tier]
+		return "LEGENDARY +%d" % t if t > 0 else "LEGENDARY"
+	return TIER_NAMES[t]
 
 static func tier_color(id: String, tier: int) -> Color:
+	var t := clamp_tier(tier)
 	var item := definition(id)
-	return Color("#ff55b4") if item and item.is_cursed() else TIER_COLORS[tier]
+	return Color("#ff55b4") if item and item.is_cursed() else TIER_COLORS[t]
 
 static var _models_checked := false
 static var _models_script: Script = null

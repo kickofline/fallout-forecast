@@ -35,7 +35,7 @@ static func placement(holder: WeaponHolder, dir: Vector3) -> Vector3:
 
 static func resolve(holder: WeaponHolder, item: ItemInstance, origin: Vector3, dir: Vector3, seed: int, spread: float, ads: bool, lucky: bool, rewind_ms: int) -> Array:
 	var data := ItemCatalog.definition(item.id).weapon
-	var damage: float = data.damage * float(ItemCatalog.DAMAGE_SCALE[item.tier])
+	var damage: float = data.damage * ItemCatalog.damage_scale(item.tier)
 	var world := holder.get_world_3d()
 	var shooter := holder.player
 	var registry := holder.loot

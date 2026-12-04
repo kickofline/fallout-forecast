@@ -320,10 +320,44 @@ def pickup():
     return finish(signal, 0.76, fade=0.018)
 
 
+def gun_upgrade():
+    """Mechanical workbench ratchet lock followed by an ascending Civil Defense chime."""
+    t = t_axis(0.56)
+    rng = np.random.default_rng(695)
+    # Crisp metallic wrench/ratchet clicks as the receiver tunes.
+    ratchet = np.zeros_like(t)
+    for at, gain, pitch in [(0.0, 0.95, 1.0), (0.052, 0.85, 1.14), (0.104, 1.0, 1.28)]:
+        ratchet += gain * modal_bank(
+            t, [(920 * pitch, 0.52, 0.018), (2420 * pitch, 0.42, 0.014), (4850 * pitch, 0.22, 0.008)],
+            start=at,
+        )
+        ratchet += gain * 0.55 * noise(t, rng, 1900, 8600, 0.009, at)
+    # Pneumatic lock thump at 0.145 s.
+    lock = sweep_exp(t, 240, 86, 0.028, 0.145) * env_ad(t, 0.002, 0.068, 0.145) * 0.72
+    lock += noise(t, rng, 420, 3400, 0.022, 0.145) * 0.65
+    # Ascending harmonic telemetry chime (C5 -> E5 -> G5 -> C6).
+    chime = np.zeros_like(t)
+    for note, start, gain, dec in [
+        (523.25, 0.155, 0.42, 0.11),
+        (659.25, 0.215, 0.44, 0.12),
+        (783.99, 0.275, 0.48, 0.15),
+        (1046.5, 0.335, 0.54, 0.19),
+    ]:
+        dt = np.maximum(t - start, 0.0)
+        tone = np.sin(2 * np.pi * note * dt) + 0.22 * np.sin(2 * np.pi * note * 2.0 * dt)
+        chime += gain * tone * env_ad(t, 0.003, dec, start)
+    chime = lowpass(chime, 5400)
+    return master_cue(ratchet * 0.85 + lock + chime * 0.9, level_db=-14.5, fade_out=0.03)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pickup-only", action="store_true", help="write only pickup.wav")
+    parser.add_argument("--upgrade-only", action="store_true", help="write only gun_upgrade.wav")
     args = parser.parse_args()
+    if args.upgrade_only:
+        write("gun_upgrade", gun_upgrade())
+        return
     write("pickup", pickup())
     if args.pickup_only:
         return
@@ -332,7 +366,7 @@ def main():
         gun_flare_launcher, gun_harpoon, gun_leaf_blower, gun_disruptor, gun_frag_throw, gun_frag_blast,
         gun_dome_throw, gun_dome_expand, gun_umbrella, gun_umbrella_open, gun_bleach_bomb,
         gun_bleach_burst, gun_bait_radio, gun_bait_activate, gun_sandbag,
-        gun_lightning_rod, gun_med_tin, gun_suit_patch,
+        gun_lightning_rod, gun_med_tin, gun_suit_patch, gun_upgrade,
     )
     for synth in cues:
         write(synth.__name__, synth())

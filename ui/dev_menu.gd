@@ -574,8 +574,9 @@ func _apply_infinite_ammo(player: Player) -> void:
 		if definition == null:
 			continue
 		if definition.kind == ItemDefinition.Kind.GUN:
-			if item.count < definition.weapon.mag_size:
-				item.count = definition.weapon.mag_size
+			var mag := ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)
+			if item.count < mag:
+				item.count = mag
 				changed = true
 			if not definition.ammo_type.is_empty():
 				var cap := int(ItemCatalog.CAPS.get(definition.ammo_type, 0))
@@ -730,7 +731,7 @@ func _refill_ammo() -> void:
 		for item: ItemInstance in holder.slots:
 			var definition: ItemDefinition = ItemCatalog.definition(item.id) if item else null
 			if definition and definition.kind == ItemDefinition.Kind.GUN:
-				item.count = definition.weapon.mag_size
+				item.count = ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)
 		for item: ItemInstance in holder.slots:
 			var definition: ItemDefinition = ItemCatalog.definition(item.id) if item else null
 			if definition and not definition.ammo_type.is_empty():

@@ -224,7 +224,7 @@
       "name": "False Clearing"
     }
   ],
-  "game_protocol": 22,
+  "game_protocol": 23,
   "generated_by": "tools/open_protocol/gen_reference.gd",
   "items": [
     {
@@ -1395,6 +1395,58 @@
       "name": "PREDATOR EYES"
     }
   ],
+  "upgrades": {
+    "damage_scale": [
+      1.0,
+      1.18,
+      1.38,
+      1.62
+    ],
+    "fire_rate_scale": [
+      1.0,
+      1.06,
+      1.13,
+      1.22
+    ],
+    "hold_time": 0.6,
+    "mag_bonus": [
+      0.0,
+      0.15,
+      0.3,
+      0.5
+    ],
+    "max_tier": 3,
+    "min_host_hold": 0.48,
+    "pad_local_pos": [
+      0.68,
+      0.56,
+      -0.58
+    ],
+    "radius": 2.8,
+    "reload_speed_scale": [
+      1.0,
+      1.1,
+      1.22,
+      1.35
+    ],
+    "tier_colors": [
+      "#fff0d9",
+      "#66dfda",
+      "#ffc365",
+      "#9eff6e"
+    ],
+    "tier_names": [
+      "STANDARD",
+      "TUNED",
+      "OVERCLOCKED",
+      "PROTOTYPE"
+    ],
+    "upgrade_prices": [
+      20,
+      35,
+      55
+    ]
+  },
   "weather": {
     "calm_duration": 30.0,
     "clearing_duration": 15.0,

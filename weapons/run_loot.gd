@@ -128,8 +128,9 @@ func make_item(id: String, tier := 0) -> ItemInstance:
 	if definition == null:
 		return null
 	_next_instance += 1
-	var count := definition.weapon.mag_size if definition.kind == ItemDefinition.Kind.GUN else definition.spawn_count
-	return ItemInstance.new(_next_instance, id, 0 if definition.is_cursed() else tier, count)
+	var actual_tier := 0 if definition.is_cursed() else ItemCatalog.clamp_tier(tier)
+	var count := ItemCatalog.effective_mag_for_weapon(definition.weapon, actual_tier) if definition.kind == ItemDefinition.Kind.GUN else definition.spawn_count
+	return ItemInstance.new(_next_instance, id, actual_tier, count)
 
 func spawn_item(id: String, at: Vector3, tier := 0, claim_peer := 0) -> int:
 	return spawn_pickup(make_item(id, tier), at, "", 0.0, claim_peer)

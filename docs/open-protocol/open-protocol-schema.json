@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "open_protocol_version": 1,
-  "game_protocol": 22,
+  "game_protocol": 23,
   "generated_by": "tools/open_protocol/gen_schema.gd",
   "node_count": 13,
   "rpc_count": 99,

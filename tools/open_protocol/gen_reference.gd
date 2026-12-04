@@ -25,6 +25,7 @@ func _run() -> void:
 		"game_protocol": _autoload("Net").PROTOCOL,
 		"maps": _maps(),
 		"items": _items(),
+		"upgrades": _upgrades(),
 		"enemy_kinds": _enemy_kinds(),
 		"enemy_mutations": _enemy_mutations(),
 		"player_mutations": _player_mutations(),
@@ -99,6 +100,28 @@ func _items() -> Array:
 			row["reserve_cap"] = int(catalog.CAPS.get(def.ammo_type, 0))
 		out.append(row)
 	return out
+
+
+func _upgrades() -> Dictionary:
+	var catalog: GDScript = load("res://weapons/item_catalog.gd")
+	var station: GDScript = load("res://crates/supply_station.gd")
+	var colors: Array = []
+	for c: Color in catalog.TIER_COLORS:
+		colors.append("#" + c.to_html(false))
+	return {
+		"max_tier": int(catalog.MAX_TIER),
+		"tier_names": Array(catalog.TIER_NAMES),
+		"tier_colors": colors,
+		"damage_scale": Array(catalog.DAMAGE_SCALE),
+		"fire_rate_scale": Array(catalog.FIRE_RATE_SCALE),
+		"reload_speed_scale": Array(catalog.RELOAD_SPEED_SCALE),
+		"mag_bonus": Array(catalog.MAG_BONUS),
+		"upgrade_prices": Array(catalog.UPGRADE_PRICES),
+		"pad_local_pos": _v(station.UPGRADE_PAD),
+		"hold_time": 0.6,
+		"min_host_hold": 0.48,
+		"radius": 2.8,
+	}
 
 
 func _enemy_kinds() -> Array:

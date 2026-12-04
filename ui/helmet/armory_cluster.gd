@@ -22,12 +22,15 @@ var _low := false
 var _charging := false
 var _charge_prog := 0.0
 var _cursed := false
+var _legendary := false
 var _has_charge := false
 
 var _weapon_name := ""
 var _weapon_color := BroadcastUI.HELMET_AMBER
 var _name_alpha := 0.0
 var _tier := 0
+var _tier_label := ""
+var _tier_color := BroadcastUI.HELMET_AMBER
 
 var _pouch_id := ""
 var _fire_key := "LMB"
@@ -58,11 +61,14 @@ func update_state(delta: float, params: Dictionary) -> void:
 	_charging = bool(params.get("charging", false))
 	_charge_prog = float(params.get("charge_progress", 0.0))
 	_cursed = bool(params.get("cursed", false))
+	_legendary = bool(params.get("legendary", false))
 	_has_charge = bool(params.get("has_charge", false))
 	_weapon_name = str(params.get("weapon_name", ""))
 	_weapon_color = params.get("weapon_color", BroadcastUI.HELMET_AMBER)
 	_name_alpha = clampf(float(params.get("name_alpha", 0.0)), 0.0, 1.0)
 	_tier = int(params.get("tier", 0))
+	_tier_label = str(params.get("tier_label", ""))
+	_tier_color = params.get("tier_color", BroadcastUI.HELMET_AMBER)
 	_pouch_id = str(params.get("pouch_id", ""))
 	if FrontEndTheme.touch_glyphs():
 		# Touch: FIRE throws a readied pouch, tapping its cell stows it again.
@@ -95,8 +101,17 @@ func _draw() -> void:
 	draw_line(Vector2(SIZE.x - 11.0, 10.0), Vector2(SIZE.x - 1.0, 10.0), Color(accent, 0.65), 1.0, true)
 	draw_line(Vector2(SIZE.x - 11.0, SIZE.y - 6.0), Vector2(SIZE.x - 1.0, SIZE.y - 6.0), Color(accent, 0.65), 1.0, true)
 
-	# --- Row 1 (top): Pure icon + key-cap tactical cue (replaces verbose weapon hint text) ---
+	# --- Row 1 (top): Weapon tier stamp (left) + tactical cue (right) ---
 	var cue_y := 6.0
+	if _is_gun and _pouch_id.is_empty() and not _tier_label.is_empty() and (_tier > 0 or _cursed or _legendary):
+		var t_alpha := 0.96 if (_tier > 0 or _cursed or _legendary) else 0.55
+		var tcol := Color(_tier_color, t_alpha)
+		var tw := BroadcastUI.FONT.get_string_size(_tier_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var pill := Rect2(14.0, cue_y + 1.0, tw + 12.0, 15.0)
+		draw_rect(pill, Color(tcol, 0.16))
+		draw_rect(Rect2(pill.position.x, pill.position.y, 2.0, pill.size.y), tcol)
+		draw_rect(pill, Color(tcol, 0.45), false, 1.0)
+		BroadcastUI.helmet_draw_text(self, Vector2(pill.position.x + 6.0, cue_y + 13.0), _tier_label, 14, tcol, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.22)
 	var touch_caps := FrontEndTheme.touch_glyphs()
 	if _jammed and touch_caps:
 		# Word caps are wider than key letters: lay them out right to left.

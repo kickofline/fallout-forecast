@@ -145,8 +145,8 @@ static func puff(_parent: Node, at: Vector3, color: Color, size := 0.18, life :=
 
 
 ## Hot streak sparks thrown out around `outward`, falling under gravity.
-static func sparks(_parent: Node, at: Vector3, outward := Vector3.UP, count := 6) -> void:
-	CombatFX.sparks(at, outward, mini(count, 4) if OS.has_feature("web") else count)
+static func sparks(_parent: Node, at: Vector3, outward := Vector3.UP, count := 6, color := Color(1.0, 0.85, 0.45)) -> void:
+	CombatFX.sparks(at, outward, mini(count, 4) if OS.has_feature("web") else count, color)
 
 
 static func beam(parent: Node, from: Vector3, to: Vector3, color: Color, width: float) -> void:

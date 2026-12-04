@@ -77,7 +77,7 @@ func _local_player(p: Player) -> Dictionary:
 		var def := ItemCatalog.definition(item.id)
 		var gun := def.kind == ItemDefinition.Kind.GUN
 		slots.append({"item": item.id, "name": def.display_name, "ammo": item.count if gun else null,
-			"mag": def.weapon.mag_size if gun else null,
+			"mag": ItemCatalog.effective_mag_for_weapon(def.weapon, item.tier) if gun else null,
 			"reserve": int(holder.reserves.get(def.ammo_type, 0)) if gun else null,
 			"count": 1 if gun else item.count})
 	return {"id": p.peer_id(), "pos": vec(p.global_position), "vel": vec(p.velocity),

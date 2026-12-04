@@ -127,6 +127,23 @@ func selected_weapon() -> WeaponData:
 	var definition := selected_definition()
 	return definition.weapon if definition else null
 
+func selected_mag_size() -> int:
+	if not active_pouch.is_empty():
+		return 1
+	var item := selected()
+	var definition := selected_definition()
+	if item == null or definition == null or definition.kind != ItemDefinition.Kind.GUN:
+		return 1
+	return ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)
+
+func _effective_fire_interval(data: WeaponData, item: ItemInstance) -> float:
+	var tier := item.tier if item else 0
+	return ItemCatalog.fire_interval_for(data, tier) * GameManager.fire_rate_scale()
+
+func _effective_reload_time(data: WeaponData, item: ItemInstance) -> float:
+	var tier := item.tier if item else 0
+	return ItemCatalog.reload_time_for(data, tier) * GameManager.reload_scale()
+
 func selected_reserve() -> int:
 	if not active_pouch.is_empty():
 		return 0
@@ -212,7 +229,7 @@ func _process(delta: float) -> void:
 				send_state(false)
 		elif _cooldown <= 0.0 and _reload_serial == 0 and active_pouch.is_empty():
 			var item := selected()
-			if item and item.count == 0 and selected_weapon().mag_size == 1 and selected_reserve() > 0:
+			if item and item.count == 0 and selected_mag_size() == 1 and selected_reserve() > 0:
 				_start_reload_host()
 	if not player.is_multiplayer_authority() or Net.dedicated:
 		if _remote_view:
@@ -319,7 +336,7 @@ func _handle_input() -> void:
 	if wants and _cooldown <= 0.0 and _pending_action <= 0.0 and _jam_left <= 0.0 and _raise_left <= 0.0:
 		if selected().count > 0 and (_reload_left <= 0.0 or data.shell_reload):
 			fire()
-		elif data.mag_size != 1 and selected_reserve() > 0 and _reload_left <= 0.0:
+		elif selected_mag_size() != 1 and selected_reserve() > 0 and _reload_left <= 0.0:
 			start_reload()
 
 func cancel_touch_fire() -> void:
@@ -438,7 +455,7 @@ func fire() -> void:
 		# _private_state keeps the in-flight rounds off the host's count.
 		if not predict:
 			_pending_action = 0.14
-		_cooldown = _next_cooldown(data.fire_interval * GameManager.fire_rate_scale())
+		_cooldown = _next_cooldown(_effective_fire_interval(data, selected()))
 		if selected().count > 0:
 			_shots_in_flight.append([Time.get_ticks_msec(), selected_serial()])
 			selected().count -= 1
@@ -772,12 +789,13 @@ func _cancel_actions() -> void:
 
 func _start_reload_host() -> void:
 	var definition := selected_definition()
-	if definition == null or definition.kind != ItemDefinition.Kind.GUN or _reload_serial != 0 \
-			or selected().count >= definition.weapon.mag_size or selected_reserve() <= 0:
+	var item := selected()
+	if definition == null or item == null or definition.kind != ItemDefinition.Kind.GUN or _reload_serial != 0 \
+			or item.count >= selected_mag_size() or selected_reserve() <= 0:
 		return
 	_charge_serial = 0
 	_reload_serial = selected_serial()
-	_reload_total = definition.weapon.reload_time * GameManager.reload_scale()
+	_reload_total = _effective_reload_time(definition.weapon, item)
 	_reload_left = _reload_total
 	send_state(false)
 	if player.is_multiplayer_authority():
@@ -791,11 +809,12 @@ func _finish_reload() -> void:
 		return
 	var definition := selected_definition()
 	var data := definition.weapon
-	var take := mini(1 if data.shell_reload else data.mag_size - item.count, selected_reserve())
+	var mag := ItemCatalog.effective_mag_for_weapon(data, item.tier)
+	var take := mini(1 if data.shell_reload else mag - item.count, selected_reserve())
 	item.count += take
 	reserves[definition.ammo_type] = selected_reserve() - take
 	_reload_serial = 0
-	if data.shell_reload and item.count < data.mag_size and selected_reserve() > 0:
+	if data.shell_reload and item.count < mag and selected_reserve() > 0:
 		_start_reload_host()
 	else:
 		send_state(false)
@@ -836,7 +855,7 @@ func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming:
 		_charge_serial = 0
 		if not charged:
 			return false
-	var interval := data.fire_interval * GameManager.fire_rate_scale()
+	var interval := _effective_fire_interval(data, item)
 	if remote and not _take_shot_credit(interval, false):
 		return false
 	dir = dir.normalized()
@@ -962,7 +981,7 @@ func _local_shot_motion(id: String, data: WeaponData, ads: bool) -> void:
 	_shot_juice(data)
 	fired.emit(data)
 	if id == "pump_shotgun":
-		get_tree().create_timer(data.fire_interval * GameManager.fire_rate_scale() * 0.2).timeout.connect(func():
+		get_tree().create_timer(_effective_fire_interval(data, selected()) * 0.2).timeout.connect(func():
 			if equipped_id == id:
 				Sound.play("shotgun_pump", -11.0))
 
@@ -1009,7 +1028,7 @@ func accept_pickup(item: ItemInstance, return_overflow := false) -> ItemInstance
 	if definition and definition.kind == ItemDefinition.Kind.GUN and not definition.ammo_type.is_empty() and not _seeded_ammo.has(definition.ammo_type):
 		_seeded_ammo[definition.ammo_type] = true
 		var cap: int = int(ItemCatalog.CAPS[definition.ammo_type])
-		var starter: int = mini(cap, maxi(definition.weapon.mag_size * 2, int(cap * 0.5)))
+		var starter: int = mini(cap, maxi(ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier) * 2, int(cap * 0.5)))
 		reserves[definition.ammo_type] = mini(cap, maxi(int(reserves.get(definition.ammo_type, 0)), starter))
 	if index == current:
 		_cancel_actions()
@@ -1071,7 +1090,7 @@ func _carried_types() -> Dictionary:
 		if item:
 			var definition := ItemCatalog.definition(item.id)
 			if not definition.ammo_type.is_empty():
-				types[definition.ammo_type] = maxi(int(types.get(definition.ammo_type, 0)), definition.weapon.mag_size)
+				types[definition.ammo_type] = maxi(int(types.get(definition.ammo_type, 0)), ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier))
 	return types
 
 func collect_ammo(full := false) -> bool:
@@ -1225,6 +1244,7 @@ func _refresh_equip() -> void:
 
 func _apply_equip(id: String, tier: int) -> void:
 	var changed := equipped_id != id or equipped_tier != tier
+	var upgraded := equipped_id == id and tier > equipped_tier and not id.is_empty()
 	var previous := equipped_id
 	equipped_id = id
 	equipped_tier = tier
@@ -1234,6 +1254,11 @@ func _apply_equip(id: String, tier: int) -> void:
 		player.leaky_drain = definition.weapon.held_suit_drain
 	if not changed or Net.dedicated:
 		return
+	if upgraded and player.is_multiplayer_authority():
+		_equip_left = maxf(_equip_left, 0.55)
+		_kick = maxf(_kick, 0.65)
+		_camera_kick = minf(_camera_kick + deg_to_rad(1.4), deg_to_rad(5.0))
+		Juice.popup(ItemCatalog.tier_name(id, tier), ItemCatalog.tier_color(id, tier))
 	if _model:
 		var outgoing_data := ItemCatalog.definition(previous)
 		if _gesture_left > 0.0 and outgoing_data and outgoing_data.kind == ItemDefinition.Kind.CONSUMABLE:
@@ -1413,7 +1438,7 @@ func _animate(delta: float) -> void:
 	var pump := _model.get_node_or_null("Pump") as Node3D
 	if pump:
 		# Rack the forend back and forward in the middle of the pump delay.
-		var since := 1.0 - clampf(_cooldown / maxf(data.fire_interval, 0.01), 0.0, 1.0)
+		var since := 1.0 - clampf(_cooldown / maxf(_effective_fire_interval(data, selected()), 0.01), 0.0, 1.0)
 		pump.position.z = 0.055 * sin(clampf((since - 0.15) / 0.6, 0.0, 1.0) * PI)
 	var barrel := _model.get_node_or_null("Barrel") as Node3D
 	if barrel and data.kind == WeaponData.Kind.FLARE:

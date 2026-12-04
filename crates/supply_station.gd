@@ -8,9 +8,10 @@ const DESCENT := 2.4
 const OFFER_PADS := ["offer_1", "offer_2", "offer_3", "offer_4"]
 const BAY_CENTERS := [-0.705, -0.235, 0.235, 0.705]
 const BAY_LABELS := ["STANDARD", "SPECIAL", "GEAR", "HEALS"]
-## Always-stocked ammo refill on every vending cabinet.
+## Always-stocked ammo refill and weapon upgrade workbench on every vending cabinet.
 const AMMO_PRICE := 5
 const AMMO_PAD := Vector3(-0.68, 0.56, -0.58)
+const UPGRADE_PAD := Vector3(0.68, 0.56, -0.58)
 var key: String
 var is_drop := false
 var offers: Array = []
@@ -38,6 +39,13 @@ var _offer_items: Array[Node3D] = []
 var _offer_rims: Array[StandardMaterial3D] = []
 var _offer_lights: Array[StandardMaterial3D] = []
 var _ammo_rim: StandardMaterial3D
+var _upgrade_rim: StandardMaterial3D
+var _upgrade_back: StandardMaterial3D
+var _upgrade_readout: Label3D
+var _upgrade_pips: Array[StandardMaterial3D] = []
+var _upgrade_readout_key := ""
+var _upgrade_targeted := false
+var _upgrade_flash := 0.0
 var _bay_clock := 0.0
 
 func _ready() -> void:
@@ -71,6 +79,7 @@ func _ready() -> void:
 		for i in OFFER_PADS.size():
 			_add_pad(OFFER_PADS[i], Vector3(BAY_CENTERS[i], 1.25, -0.58))
 		_add_pad("ammo", AMMO_PAD)
+		_add_pad("upgrade", UPGRADE_PAD)
 
 func _add_pad(mode: String, at: Vector3) -> void:
 	var pad := SupplyInteract.new()
@@ -87,7 +96,7 @@ func available(mode: String) -> bool:
 		return false
 	if mode == "airdrop":
 		return descent_left <= 0.0 and not opened
-	if mode == "ammo":
+	if mode == "ammo" or mode == "upgrade":
 		return not is_drop
 	return not is_drop and not offer_for(mode).is_empty()
 
@@ -126,6 +135,13 @@ func highlight_offer(mode: String, active: bool) -> void:
 		if _ammo_rim:
 			_ammo_rim.albedo_color = AMBER if active else AMBER.darkened(0.55)
 		return
+	if mode == "upgrade":
+		_upgrade_targeted = active
+		if _upgrade_rim and _upgrade_flash <= 0.0:
+			_upgrade_rim.albedo_color = AMBER if active else CYAN.darkened(0.45)
+		if _upgrade_back:
+			_upgrade_back.albedo_color = Color("#284e56") if active else Color("#12262c")
+		return
 	var index := OFFER_PADS.find(mode)
 	if index >= 0 and index < _offer_rims.size():
 		_offer_rims[index].albedo_color = AMBER if active else CYAN.darkened(0.57)
@@ -156,12 +172,14 @@ func _process(delta: float) -> void:
 					Color(1.0, 0.47, 0.23, 0.68), 0.25, 1.3)
 	if not Net.dedicated:
 		_tick_reveal(delta)
-		if not is_drop and not Settings.reduced_flash:
-			_bay_clock += delta
-			for i in _offer_items.size():
-				var m := _offer_items[i]
-				m.position.y = 1.24 + sin(_bay_clock * 2.0 + float(i) * 1.4) * 0.018
-				m.rotation.y = sin(_bay_clock * 0.9 + float(i) * 1.2) * 0.22
+		if not is_drop:
+			_tick_upgrade_panel(delta)
+			if not Settings.reduced_flash:
+				_bay_clock += delta
+				for i in _offer_items.size():
+					var m := _offer_items[i]
+					m.position.y = 1.24 + sin(_bay_clock * 2.0 + float(i) * 1.4) * 0.018
+					m.rotation.y = sin(_bay_clock * 0.9 + float(i) * 1.2) * 0.22
 
 func _build_drop_beacon() -> void:
 	_beacon_mat = StandardMaterial3D.new()
@@ -288,6 +306,7 @@ func _build_station() -> void:
 		_frame.add_child(mount)
 		_offer_items.append(mount)
 	_build_ammo_panel()
+	_build_upgrade_panel()
 
 func _build_ammo_panel() -> void:
 	# Lower-left ammo dispenser with a steel housing and glowing amber rim.
@@ -304,6 +323,81 @@ func _build_ammo_panel() -> void:
 	var caption := _label("AMMO\n%02d" % AMMO_PRICE, Vector3(x, 0.55, -0.525), AMBER, 30)
 	caption.line_spacing = -8.0
 	caption.outline_size = 3
+
+func _build_upgrade_panel() -> void:
+	# Lower-right gun upgrade workbench bay matching the cabinet's Civil Defense look.
+	var x := UPGRADE_PAD.x + 0.02
+	_box(_frame, Vector3(x, 0.56, -0.45), Vector3(0.32, 0.34, 0.12), Color("#1e262b"))
+	var back := _box(_frame, Vector3(x, 0.56, -0.512), Vector3(0.28, 0.28, 0.014), Color("#12262c"))
+	_upgrade_back = StandardMaterial3D.new()
+	_upgrade_back.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_upgrade_back.albedo_color = Color("#12262c")
+	back.material_override = _upgrade_back
+	# Compact workbench clamp bar & 3 tier indicator LEDs along the top bezel.
+	_box(_frame, Vector3(x, 0.688, -0.526), Vector3(0.24, 0.032, 0.034), Color("#2c3b42"))
+	for side: float in [-0.105, 0.105]:
+		_box(_frame, Vector3(x + side, 0.688, -0.538), Vector3(0.03, 0.044, 0.03), Color("#3c4c54"))
+	_upgrade_pips.clear()
+	for i in ItemCatalog.MAX_TIER:
+		var px := x + (1.0 - float(i)) * 0.056
+		var pip := _box(_frame, Vector3(px, 0.688, -0.545), Vector3(0.036, 0.016, 0.012), CYAN)
+		var pip_mat := StandardMaterial3D.new()
+		pip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pip_mat.albedo_color = Color("#18333a")
+		pip.material_override = pip_mat
+		_upgrade_pips.append(pip_mat)
+	# Bottom highlight trim strip (illuminates amber when targeted or bright on upgrade).
+	var rim := _box(_frame, Vector3(x, 0.41, -0.52), Vector3(0.32, 0.026, 0.032), CYAN)
+	_upgrade_rim = StandardMaterial3D.new()
+	_upgrade_rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_upgrade_rim.albedo_color = CYAN.darkened(0.45)
+	rim.material_override = _upgrade_rim
+	# Recessed dark readout window + header & live price/status label.
+	_box(_frame, Vector3(x, 0.495, -0.52), Vector3(0.22, 0.10, 0.014), Color("#070c0f"))
+	var header := _label("UPGRADE", Vector3(x, 0.612, -0.526), CYAN, 26)
+	header.pixel_size = 0.0024
+	header.outline_size = 3
+	_upgrade_readout = _label("BENCH", Vector3(x, 0.496, -0.530), AMBER, 32)
+	_upgrade_readout.pixel_size = 0.0025
+	_upgrade_readout.outline_size = 3
+
+func _tick_upgrade_panel(delta: float) -> void:
+	if _upgrade_flash > 0.0:
+		_upgrade_flash = maxf(0.0, _upgrade_flash - delta)
+		if _upgrade_rim:
+			var t := clampf(_upgrade_flash / 0.55, 0.0, 1.0)
+			var base_col := AMBER if _upgrade_targeted else CYAN.darkened(0.45)
+			_upgrade_rim.albedo_color = base_col.lerp(ItemCatalog.TIER_COLORS[ItemCatalog.MAX_TIER] as Color, t)
+	if _upgrade_readout == null:
+		return
+	var player := get_tree().get_first_node_in_group("local_player")
+	var holder := RunLoot.holder(player) if player else null
+	var held: ItemInstance = holder.selected() if holder and holder.active_pouch.is_empty() else null
+	var def := ItemCatalog.definition(held.id) if held else null
+	var is_gun := def != null and def.kind == ItemDefinition.Kind.GUN
+	var tier := held.tier if is_gun else -1
+	var cost := ItemCatalog.upgrade_cost(tier) if is_gun and tier < ItemCatalog.MAX_TIER else -1
+	var afford := holder != null and cost >= 0 and holder.scrap >= cost
+	var key := "%d|%d|%s|%s" % [tier, cost, afford, held.id if is_gun else ""]
+	if key == _upgrade_readout_key:
+		return
+	_upgrade_readout_key = key
+	if not is_gun:
+		_upgrade_readout.text = "BENCH"
+		_upgrade_readout.modulate = CYAN.darkened(0.1)
+	elif tier >= ItemCatalog.MAX_TIER:
+		_upgrade_readout.text = "MAX"
+		_upgrade_readout.modulate = ItemCatalog.TIER_COLORS[ItemCatalog.MAX_TIER] as Color
+	else:
+		_upgrade_readout.text = "%02d" % cost
+		_upgrade_readout.modulate = AMBER if afford else Color("#ff6b6b")
+	for i in _upgrade_pips.size():
+		if is_gun and i < tier:
+			_upgrade_pips[i].albedo_color = ItemCatalog.tier_color(held.id, i + 1)
+		elif is_gun and i == tier and tier < ItemCatalog.MAX_TIER:
+			_upgrade_pips[i].albedo_color = (AMBER if afford else Color("#5e2828")).darkened(0.2)
+		else:
+			_upgrade_pips[i].albedo_color = Color("#18333a")
 
 func _build_pallet() -> void:
 	_box(_frame, Vector3(0, 0.20, 0), Vector3(1.70, 0.40, 1.38), Color("#354b53"))
@@ -357,16 +451,32 @@ func _label(caption: String, at: Vector3, color: Color, size: int) -> Label3D:
 	return label
 
 func reveal(id: String, tier: int, caption: String) -> void:
-	if not Net.dedicated:
-		_show_queue.append([id, tier, caption])
+	if Net.dedicated:
+		return
+	var is_upgrade := caption.begins_with("UPGRADED")
+	if is_upgrade:
+		_play_upgrade_fx(id, tier)
+		_show_queue.append([id, tier, ItemCatalog.tier_name(id, tier), true])
+	else:
+		_show_queue.append([id, tier, caption, false])
+
+func _play_upgrade_fx(id: String, tier: int) -> void:
+	var pad_world := to_global(UPGRADE_PAD)
+	var outward := (-global_basis.z + Vector3.UP * 0.45).normalized()
+	Sound.play_at("gun_upgrade", pad_world, -2.0)
+	ShotFX.sparks(self, pad_world, outward, 10, AMBER)
+	ShotFX.sparks(self, pad_world, outward, 8, ItemCatalog.tier_color(id, tier))
+	_upgrade_flash = 0.55
 
 func _tick_reveal(delta: float) -> void:
 	if _active.is_empty():
 		if _show_queue.is_empty():
 			return
 		_active.assign(_show_queue.pop_front())
-		_show_clock = 0.0
-		Sound.play_at("crate_open", global_position, -8.0)
+		var instant := _active.size() > 3 and bool(_active[3])
+		_show_clock = 0.64 if instant else 0.0
+		if not instant:
+			Sound.play_at("crate_open", global_position, -8.0)
 	var before := _show_clock
 	_show_clock += delta
 	if _show_clock < 0.65:
@@ -380,7 +490,8 @@ func _tick_reveal(delta: float) -> void:
 		var target := item.scale
 		item.scale *= 0.12
 		item.create_tween().tween_property(item, "scale", target, 0.25)
-		Sound.play_at("reel_land", global_position, -10.0)
+		if not (_active.size() > 3 and bool(_active[3])):
+			Sound.play_at("reel_land", global_position, -10.0)
 	_spin_root.rotate_y(delta * 2.4)
 	if _show_clock >= 1.45:
 		for item: Node in _spin_root.get_children():

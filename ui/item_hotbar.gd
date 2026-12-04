@@ -203,8 +203,14 @@ func _draw() -> void:
 			draw_line(at + Vector2(26.0, 32.0), at + Vector2(42.0, 32.0), Color(BroadcastUI.HELMET_CYAN_DIM, 0.4), 1.0)
 			continue
 
-		# Crisp tier bar at bottom of cell.
+		# Crisp tier bar at bottom of cell + tier pips in upper-right for upgraded guns.
 		draw_rect(Rect2(at + Vector2(6.0, CELL.y - 5.0), Vector2(CELL.x - 12.0, 2.0)), color)
+		var tier_val := int(item[1])
+		if tier_val > 0:
+			var pip_col: Color = ItemCatalog.TIER_COLORS[ItemCatalog.clamp_tier(tier_val)]
+			for p in mini(tier_val, ItemCatalog.MAX_TIER):
+				var px := at.x + CELL.x - 8.0 - float(p) * 5.0
+				draw_rect(Rect2(px, at.y + 5.0, 3.0, 4.0), pip_col)
 		var definition := ItemCatalog.definition(item[0])
 		var alpha := 1.0 if selected else 0.72
 		if definition.icon:

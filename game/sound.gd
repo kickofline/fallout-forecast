@@ -10,7 +10,7 @@ const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley", 
 const DISPATCH_DUCK_DB := {&"Music": -8.0, &"Weapons": -4.5, &"Threats": -6.0, &"Ambience": -7.0, &"Foley": -4.0}
 const UI_CUES := ["pickup", "lever", "reel_land", "crate_open", "decon", "revive", "storm_countdown",
 	"storm_arrival", "storm_clear", "incoming_group", "suit_beep", "kill_confirm", "multikill",
-	"vhs_glitch", "gun_supply_drop", "eas_siren", "radio_squelch", "decon_hiss"]
+	"vhs_glitch", "gun_supply_drop", "gun_upgrade", "eas_siren", "radio_squelch", "decon_hiss"]
 const AMBIENCE_CUES := ["downpour", "decon_spray", "dome_deploy", "dome_collapse",
 	"gun_dome_expand", "gun_bleach_burst", "gun_field_deploy", "gun_flare"]
 const FOLEY_CUES := ["reload", "rifle_reload", "shotgun_pump", "jam",
@@ -22,7 +22,7 @@ const NON_FIRE_GUN_CUES := [
 	"gun_umbrella", "gun_umbrella_open", "gun_bleach_bomb", "gun_bleach_burst",
 	"gun_bait_radio", "gun_bait_activate", "gun_sandbag", "gun_lightning_rod",
 	"gun_med_tin", "gun_suit_patch", "gun_flare", "gun_field_deploy",
-	"gun_supply_drop", "gun_bait_loop", "gun_disruptor_charge",
+	"gun_supply_drop", "gun_upgrade", "gun_bait_loop", "gun_disruptor_charge",
 ]
 const ATTACK_TELLS := ["drip_windup", "gutter_windup", "mister_windup", "sleet_leap",
 	"hailstone_charge", "smog_spit", "static_shock", "undertow_emerge", "thunderhead_fuse"]
