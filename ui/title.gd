@@ -388,6 +388,7 @@ func _build_settings_terminal(parent: Control) -> void:
 	_settings.add_child(FrontEndTheme.RockerSwitch.new("SEND DIAGNOSTICS", Settings.telemetry_enabled, func(on: bool):
 		Settings.telemetry_enabled = on
 		Settings.save()))
+	_settings.add_child(FrontEndTheme.RockerSwitch.new("REPLAY TRAINING", not Settings.onboarding_done, Settings.set_replay_training))
 
 	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22)))
 
