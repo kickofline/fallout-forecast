@@ -50,6 +50,13 @@ const ENEMY_CUES := {
 	"Thunderhead": "enemy_thunderhead", "Undertow": "enemy_undertow",
 	"Mister": "enemy_mister", "Gutter": "enemy_gutter",
 }
+const MUTATION_CUES := {
+	"spores": "mut_spores", "armor": "mut_armor", "swarm": "mut_swarm",
+	"runners": "mut_runners", "splitters": "mut_splitters", "conductors": "mut_conductors",
+	"molting": "mut_molting", "undertow": "mut_undertow", "static_charge": "mut_static_charge",
+	"pressure_front": "mut_pressure_front", "false_clearing": "mut_false_clearing",
+	"blackout": "mut_blackout",
+}
 
 var _catalog: Dictionary
 var _queue: Array[Dictionary] = []
@@ -156,6 +163,7 @@ func _ready() -> void:
 	GameManager.decon_changed.connect(_on_decon_changed)
 	GameManager.mutations.cards_dealt.connect(_on_draft)
 	GameManager.mutations.vote_cast.connect(_on_vote)
+	GameManager.mutations.mutations_changed.connect(_on_mutations_changed)
 
 
 ## Local callers (including onboarding) can request any published cue ID.
@@ -533,6 +541,7 @@ func _reset_run() -> void:
 	_revive_target = 0
 	_revive_until = -1.0
 	_voted_wave = 0
+	_announced_mut_wave.clear()
 	_needs_decon = false
 	_decon_until = -1.0
 
@@ -876,9 +885,38 @@ func _on_decon_changed(charges: int) -> void:
 	_decon_charges = charges
 
 
-func _on_draft(_enemy: String, _cards: Array) -> void:
-	if is_instance_valid(_player):
+var _announced_mut_wave := {}
+
+
+func _on_draft(enemy: String, _cards: Array) -> void:
+	if not is_instance_valid(_player):
+		return
+	var mut_id := enemy
+	if mut_id.is_empty() and WeatherManager.wave_modifier() == WeatherManager.WavePlan.BLACKOUT:
+		mut_id = "blackout"
+	var called := _cue_enemy_mutation(mut_id)
+	if not called or not _learned("mutation_draft"):
 		cue(&"mutation_draft", {"phase": WeatherManager.phase})
+
+
+func _on_mutations_changed(active: Array) -> void:
+	if not is_instance_valid(_player) or active.is_empty():
+		return
+	for mut_id in active:
+		if _cue_enemy_mutation(str(mut_id)):
+			return
+
+
+func _cue_enemy_mutation(mut_id: String) -> bool:
+	var cue_name: String = MUTATION_CUES.get(mut_id, "")
+	if cue_name.is_empty():
+		return false
+	var key := "%d:%s" % [WeatherManager.wave, mut_id]
+	if _announced_mut_wave.has(key):
+		return false
+	_announced_mut_wave[key] = true
+	cue(StringName(cue_name), {"wave": WeatherManager.wave})
+	return true
 
 
 func _on_vote(_index: int) -> void:

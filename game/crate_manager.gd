@@ -184,8 +184,10 @@ func _drop_point() -> Vector3:
 
 	var best := Vector3.INF
 	var best_score := INF
+	var fallback := Vector3.INF
+	var fallback_score := INF
 
-	# Build candidates: curated crate_spawn markers plus open-sky rings right near active players.
+	# Build candidates: curated crate_spawn markers plus open-sky rings around active players.
 	var candidates := PackedVector3Array()
 	for marker: Node3D in get_tree().get_nodes_in_group("crate_spawn"):
 		candidates.append(marker.global_position)
@@ -195,11 +197,13 @@ func _drop_point() -> Vector3:
 		if at.distance_to(centroid) > 6.0:
 			anchors.append(at)
 	for anchor: Vector3 in anchors:
-		for radius: float in [9.0, 11.0, 16.0, 20.0]:
+		for radius: float in [9.0, 13.0, 17.0, 22.0]:
 			for step in 12:
 				var angle := float(step) * TAU / 12.0 + 0.25 * radius
 				var probe := anchor + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 				candidates.append(probe)
+
+	var showers := get_tree().get_nodes_in_group("decon_shower")
 
 	for index in candidates.size():
 		var raw := candidates[index]
@@ -214,21 +218,26 @@ func _drop_point() -> Vector3:
 				break
 		if too_close:
 			continue
-		var blocked_station := false
+		var blocked_fixture := false
 		for station: SupplyStation in stations.values():
-			if is_instance_valid(station) and at.distance_to(station.global_position) < 3.5:
-				blocked_station = true
+			if is_instance_valid(station) and at.distance_to(station.global_position) < 4.8:
+				blocked_fixture = true
 				break
-		if blocked_station:
-			continue
-		var sky := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.UP * 45.0, 1)
-		if not space.intersect_ray(sky).is_empty():
-			continue
-		shelter.position = at + Vector3.UP * 1.5
-		if not space.intersect_point(shelter, 1).is_empty():
+		if not blocked_fixture:
+			for shower: Node3D in showers:
+				if is_instance_valid(shower) and at.distance_to(shower.global_position) < 4.2:
+					blocked_fixture = true
+					break
+		if blocked_fixture:
 			continue
 		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at - Vector3.UP * 2.0, 1))
-		if floor_hit.is_empty() or (floor_hit.normal as Vector3).y < 0.85:
+		if floor_hit.is_empty() or (floor_hit.normal as Vector3).y < 0.88:
+			continue
+		var ground: Vector3 = floor_hit.position
+		if not _open_sky_footprint(space, shelter, ground, 2.0):
+			continue
+		var clearance := _horizontal_clearance(space, ground, 5.0)
+		if clearance < 1.8:
 			continue
 		var nearest_route := INF
 		for player_index in origins.size():
@@ -241,14 +250,52 @@ func _drop_point() -> Vector3:
 			nearest_route = minf(nearest_route, length)
 		if not is_finite(nearest_route):
 			continue
-		# Prefer landing ~11m from the nearest player and close to the squad centroid.
-		var score := absf(nearest_route - 11.0) + maxf(0.0, at.distance_to(centroid) - 16.0) * 0.35
-		if curated and nearest_route <= 20.0:
-			score -= 2.0
-		if score < best_score:
-			best_score = score
-			best = floor_hit.position
-	return best
+		# Strongly prefer wide-open ground (streets, intersections, plazas, clearings)
+		# well away from buildings, awnings, cars, and props.
+		var score := absf(nearest_route - 13.0) * 0.8 + maxf(0.0, at.distance_to(centroid) - 18.0) * 0.35 - minf(clearance, 5.0) * 2.2
+		if curated and nearest_route <= 22.0:
+			score -= 1.5
+		if clearance >= 3.0:
+			if score < best_score:
+				best_score = score
+				best = ground
+		elif score < fallback_score:
+			fallback_score = score
+			fallback = ground
+	return best if best != Vector3.INF else fallback
+
+
+## Verify center and perimeter ring have completely open sky (no roofs/awnings/branches)
+## and sit outside any shelter Area3D footprint.
+func _open_sky_footprint(space: PhysicsDirectSpaceState3D, shelter: PhysicsPointQueryParameters3D, ground: Vector3, ring_r: float) -> bool:
+	var probes: Array[Vector3] = [ground]
+	for step in 6:
+		var a := float(step) * TAU / 6.0
+		probes.append(ground + Vector3(cos(a) * ring_r, 0.0, sin(a) * ring_r))
+	for p: Vector3 in probes:
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.4, p + Vector3.UP * 45.0, 1)).is_empty():
+			return false
+		shelter.position = p + Vector3.UP * 1.5
+		if not space.intersect_point(shelter, 1).is_empty():
+			return false
+	return true
+
+
+## Measure the minimum horizontal distance from `ground` to any static building, wall,
+## vehicle, or world prop on layer 1 across 12 bearings and 3 heights.
+func _horizontal_clearance(space: PhysicsDirectSpaceState3D, ground: Vector3, max_dist: float) -> float:
+	var min_d := max_dist
+	for y_off: float in [0.45, 1.25, 2.3]:
+		var origin := ground + Vector3.UP * y_off
+		for step in 12:
+			var a := float(step) * TAU / 12.0
+			var target := origin + Vector3(cos(a) * max_dist, 0.0, sin(a) * max_dist)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, target, 1))
+			if not hit.is_empty():
+				min_d = minf(min_d, origin.distance_to(hit.position as Vector3))
+				if min_d < 1.8:
+					return min_d
+	return min_d
 
 func _make_airdrop(at: Vector3, descent: float) -> void:
 	if is_instance_valid(airdrop):
