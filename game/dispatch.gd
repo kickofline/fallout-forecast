@@ -1,40 +1,725 @@
 extends Node
-## Autoload "Dispatch": the squad's radio dispatcher.
-##
-## Gameplay asks for a radio moment with Dispatch.cue(id, context). For now a
-## cue only emits cue_requested and plays a short squelch click: no voice and
-## no on-screen text. The planned voiced dispatcher will listen to
-## cue_requested (or fill in cue()) and speak the line for each id.
-##
-## Everything here is local to this client. Cues never cross the network.
-##
-## Cue ids in use (game/onboarding.gd, first-run training):
-## - seek_cover:  first storm, the emergency siren begins while the player is
-##                exposed. context: {"target": Vector3 nearest cover}
-## - cover_ok:    the player reached cover after seek_cover.
-## - decon_hint:  the suit dropped below 50% for the first time this run.
-##                context: {"target": Vector3 nearest decon shower}
-## - puddle_hint: the player stepped into an acid puddle while it rains.
+## Station 03 receives the same world state as the local visor.
+## Radio timing and lesson progress belong to this client.
 
 signal cue_requested(id: StringName, context: Dictionary)
 
-const SQUELCH := "radio_squelch"
-## The same cue id can't fire twice inside this window (doubled triggers).
-const REPEAT_GAP_MS := 600
+const BANK := "res://assets/audio/dispatch/"
+const CRITICAL := 3
+const QUEUE_LIMIT := 5
+const GLOBAL_GAP := 1.15
+const POLL_INTERVAL := 0.12
+const STALE_AFTER := [6.0, 20.0, 10.0, 8.0]
+const COOLDOWN := {
+	"run_intro": 0.0, "seek_cover": 16.0, "cover_ok": 15.0, "first_exposure": 0.0,
+	"puddle_hint": 24.0, "decon_hint": 35.0, "suit_low": 20.0, "suit_critical": 16.0,
+	"revive_teammate": 15.0, "you_downed": 10.0, "you_revived": 10.0, "turned": 15.0,
+	"you_out": 10.0, "teammate_turned": 18.0, "wipe_risk": 24.0, "airdrop_inbound": 22.0,
+	"vending": 32.0, "mutation_draft": 28.0, "wave_clear": 18.0, "downpour": 30.0,
+	"lightning_near": 30.0, "district_flavor": 76.0, "calm_chatter": 55.0,
+}
+const URGENCY := {"you_downed": 2, "turned": 2, "acid_storm": 2, "cumulus_spawn": 2,
+	"run_won": 4, "run_lost": 4}
+const WAVE_CUES := [&"wave1_advisory", &"wave2_start", &"wave3_start", &"wave4_leak", &"wave5_start"]
+const LESSON_GOALS := {
+	"seek_cover": 3, "cover_ok": 3, "first_exposure": 3, "puddle_hint": 3,
+	"decon_hint": 2, "suit_low": 2, "vending": 2, "airdrop_inbound": 2,
+	"mutation_draft": 2, "revive_teammate": 2, "shield_dome": 1, "umbrella": 1, "lightning_rod": 1,
+}
+const GEAR := {
+	"shield_dome": "shield_dome", "umbrella": "umbrella", "lightning_rod": "lightning_rod",
+}
 
-## Last time each cue fired (msec), and every cue this session, oldest first.
-var _last_ms := {}
-var history: Array[StringName] = []
+var _catalog: Dictionary
+var _queue: Array[Dictionary] = []
+var _last_take := {}
+var _next_allowed := {}
+var _rng := RandomNumberGenerator.new()
+var _debug := false
+var _clock := 0.0
+var _poll_left := 0.0
+var _gap_until := 0.0
+var _current: Dictionary = {}
+var _line_left := 0.0
+var _line_length := 0.0
+var _crackle_left := 0.0
+var _crackle_ready := 0.0
+var _voice: AudioStreamPlayer
+var _static: AudioStreamPlayer
+var _crackle: AudioStreamPlayer
+var _squelch: AudioStreamPlayer
+var _caption: Label
+var _caption_panel: PanelContainer
+var _caption_parts: Array[String] = []
+var _caption_weights: Array[int] = []
+var _caption_weight := 0
+
+var _player: Player
+var _phase := Vector2i(-1, -1)
+var _first_run := false
+var _ending := false
+var _rain := false
+var _cover_window := 0.0
+var _puddle := false
+var _puddle_window := 0.0
+var _exposure_announced := false
+var _suit := 100.0
+var _self_revives := 1
+var _states := {}
+var _wipe_risk := false
+var _acid := false
+var _miniboss := false
+var _boss := false
+var _boss_defeated := false
+var _signal_out := false
+var _endless := false
+var _signal_due := INF
+var _flavor_due := INF
+var _drop_id := 0
+var _drop_open := false
+var _scrap := 0
+var _near_vending := false
+var _revive_target := 0
+var _revive_until := -1.0
+var _voted_wave := 0
+var _needs_decon := false
+var _decon_charges := 0
+var _decon_until := -1.0
+var _gear_announced := {}
 
 
+func _ready() -> void:
+	if Net.dedicated:
+		set_process(false)
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "catalog.json"))
+	if data is not Dictionary:
+		push_error("Dispatch cue catalog is missing or invalid.")
+		set_process(false)
+		return
+	_catalog = data
+	_debug = OS.is_debug_build() and OS.get_environment("FALLOUT_DISPATCH_LOG") == "1"
+	_rng.randomize()
+	_voice = _make_player()
+	_static = _make_player()
+	_crackle = _make_player()
+	_squelch = _make_player()
+	_make_caption()
+	WeatherManager.phase_changed.connect(_on_phase)
+	WeatherManager.lightning_struck.connect(_on_lightning)
+	WeatherManager.ambient_lightning_struck.connect(_on_ambient_lightning)
+	GameManager.run_finished.connect(_on_finished)
+	GameManager.decon_changed.connect(_on_decon_changed)
+	GameManager.mutations.cards_dealt.connect(_on_draft)
+	GameManager.mutations.vote_cast.connect(_on_vote)
+
+
+## Local callers (including onboarding) can request any published cue ID.
 func cue(id: StringName, context := {}) -> void:
 	if Net.dedicated:
 		return
-	var now := Time.get_ticks_msec()
-	if now - int(_last_ms.get(id, -100000)) < REPEAT_GAP_MS:
+	cue_requested.emit(id, context.duplicate(true))
+	_log("request %s" % id)
+	var key := String(id)
+	if not _catalog.has(key) or (not is_instance_valid(_player) and not _ending):
+		_log("drop %s (unavailable)" % id)
 		return
-	_last_ms[id] = now
-	history.append(id)
-	Perf.mark("dispatch " + String(id))
-	Sound.play(SQUELCH, -14.0, randf_range(0.96, 1.04))
-	cue_requested.emit(id, context)
+	if _signal_out and key not in ["signal_lost", "signal_restored", "run_won", "run_lost"]:
+		_log("drop %s (signal out)" % id)
+		return
+	if _learned(key):
+		_log("drop %s (learned)" % id)
+		return
+	if _clock < float(_next_allowed.get(key, 0.0)) or _current.get("id") == key:
+		_log("drop %s (cooldown)" % id)
+		return
+	for pending in _queue:
+		if pending.id == key:
+			_log("drop %s (already queued)" % id)
+			return
+	var priority: int = int(_catalog[key].priority)
+	var request := {
+		"id": key, "priority": priority,
+		"rank": priority * 10 + int(URGENCY.get(key, 0)),
+		"expires": _clock + STALE_AFTER[priority],
+		"context": context.duplicate(true),
+	}
+	# Insert ahead of lower priority, preserving FIFO order among equal ranks.
+	var at := _queue.size()
+	while at > 0 and _queue[at - 1].rank < request.rank:
+		at -= 1
+	_queue.insert(at, request)
+	if _queue.size() > QUEUE_LIMIT:
+		var displaced: Dictionary = _queue.pop_back()
+		_log("drop %s (queue full)" % displaced.id)
+
+
+func _process(delta: float) -> void:
+	var paused := get_tree().paused
+	for channel in [_voice, _static, _crackle, _squelch]:
+		if channel.playing and channel.stream_paused != paused:
+			channel.stream_paused = paused
+	_caption_panel.visible = not paused and Settings.dispatch_subtitles and not _current.is_empty()
+	if paused:
+		return
+
+	var real := delta / maxf(Engine.time_scale, 0.001)
+	_clock += real
+	_update_run()
+	if is_instance_valid(_player) and not _ending:
+		_cover_window = maxf(0.0, _cover_window - delta)
+		_puddle_window = maxf(0.0, _puddle_window - delta)
+		_poll_left -= delta
+		if _poll_left <= 0.0:
+			_poll_left = POLL_INTERVAL
+			_poll_world()
+		if _clock >= _signal_due:
+			_signal_due = INF
+			if not _boss_defeated:
+				cue(&"signal_lost")
+				_signal_out = true
+		if _clock >= _flavor_due:
+			_flavor_due = _clock + 83.0
+			cue(&"district_flavor")
+
+	if not _current.is_empty():
+		_line_left -= real
+		if _line_left <= 0.0:
+			_log("finish %s" % _current.id)
+			_stop_line(false)
+		else:
+			_mix_radio(real)
+			_update_caption()
+	_play_next()
+
+
+func _play_next() -> void:
+	while not _queue.is_empty():
+		var request := _queue[0]
+		if _clock >= request.expires or not _still_relevant(request):
+			_queue.pop_front()
+			_log("drop %s (stale)" % request.id)
+			continue
+		if _current.is_empty():
+			if request.priority < CRITICAL and _clock < _gap_until:
+				return
+		elif (
+			request.priority < CRITICAL
+			or request.rank <= _current.rank
+			or (_ending and request.id == "run_won" and _current.id == "signal_restored")
+		):
+			return
+		var take := _choose_take(request)
+		var stream := _stream(take.get("file", ""))
+		_queue.pop_front()
+		if stream == null:
+			_log("drop %s (no matching take or missing audio)" % request.id)
+			continue
+		if not _current.is_empty():
+			_log("interrupt %s by %s" % [_current.id, request.id])
+			_stop_line(true)
+		_start_line(request, take, stream)
+		return
+
+
+func _still_relevant(request: Dictionary) -> bool:
+	if _signal_out and request.id not in ["signal_lost", "signal_restored", "run_won", "run_lost"]:
+		return false
+	var context: Dictionary = request.context
+	if _learned(request.id) or int(context.get("wave", WeatherManager.wave)) != WeatherManager.wave:
+		return false
+	if context.has("phase") and int(context.phase) != WeatherManager.phase:
+		return false
+	if not is_instance_valid(_player):
+		return _ending
+	match request.id:
+		"seek_cover", "first_exposure":
+			return not _dry()
+		"cover_ok":
+			return _dry()
+		"puddle_hint":
+			return _player.in_puddle
+		"decon_hint":
+			return _player.suit_integrity <= 70.0 and not WeatherManager.is_storm_active() and GameManager.decon_charges > 0
+	return true
+
+
+func _choose_take(request: Dictionary) -> Dictionary:
+	var context: Dictionary = request.context
+	var district := str(context.get("district", GameManager.map_id))
+	var coop := bool(context.get("coop", not GameManager.is_solo()))
+	var candidates: Array[Dictionary] = []
+	for take: Dictionary in _catalog[request.id].takes:
+		var condition: String = take["when"]
+		if (
+			condition == ""
+			or condition == "district=" + district
+			or (condition == "coop" if coop else condition == "solo")
+			or (condition == "first_run" and _first_run)
+		):
+			candidates.append(take)
+	if candidates.size() > 1:
+		candidates = candidates.filter(func(t: Dictionary): return t.file != _last_take.get(request.id))
+	return {} if candidates.is_empty() else candidates[_rng.randi_range(0, candidates.size() - 1)]
+
+
+func _start_line(request: Dictionary, take: Dictionary, stream: AudioStreamOggVorbis) -> void:
+	_current = request
+	_last_take[request.id] = take.file
+	_next_allowed[request.id] = _clock + float(COOLDOWN.get(request.id, 12.0))
+	_line_length = stream.get_length()
+	_line_left = _line_length
+	_crackle_left = 0.0
+	_voice.volume_db = 0.0
+	_voice.stream = stream
+	if not _static.stream:
+		var bed := _stream("static_bed")
+		if bed:
+			bed.loop = true
+			_static.stream = bed
+	_mix_radio(0.0)
+	_static.play()
+	_voice.play()
+	_prepare_caption(take.text)
+	_update_caption()
+	Sound.set_dispatch_active(true)
+	_log("play %s take=%s priority=%s wave=%s" % [request.id, take.file, request.priority, WeatherManager.wave])
+
+
+func _stop_line(interrupted: bool) -> void:
+	_voice.stop()
+	_voice.stream = null
+	_static.stop()
+	_crackle.stop()
+	_caption_panel.hide()
+	_current.clear()
+	_gap_until = _clock + GLOBAL_GAP
+	Sound.set_dispatch_active(false)
+	if interrupted:
+		if not _squelch.stream:
+			_squelch.stream = _stream("squelch_out")
+		_squelch.volume_db = -6.0
+		_squelch.play()
+
+
+func _stream(stem: String) -> AudioStreamOggVorbis:
+	if stem.is_empty():
+		return null
+	return ResourceLoader.load(BANK + stem + ".ogg") as AudioStreamOggVorbis
+
+
+func _make_player() -> AudioStreamPlayer:
+	var channel := AudioStreamPlayer.new()
+	channel.bus = &"Voice"
+	if OS.has_feature("web"):
+		channel.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	add_child(channel)
+	return channel
+
+
+func _mix_radio(real: float) -> void:
+	_static.volume_db = lerpf(-23.0, -10.0, WeatherManager.storm_intensity)
+	if _crackle_left > 0.0:
+		_crackle_left = maxf(0.0, _crackle_left - real)
+		var recover := 1.0 - exp(-(0.29 - _crackle_left) / 0.145)
+		_voice.volume_linear = lerpf(0.071, 1.0, recover * recover)
+		if _crackle_left <= 0.0:
+			_voice.volume_db = 0.0
+
+
+func _on_lightning(at: Vector3, _seed: int) -> void:
+	if not is_instance_valid(_player) or _ending or get_tree().paused:
+		return
+	if not _current.is_empty():
+		if _clock < _crackle_ready or _line_left < 0.17:
+			return
+		if not _crackle.stream:
+			_crackle.stream = _stream("lightning_crackle")
+		_crackle.volume_db = -3.0
+		_voice.volume_db = -23.0
+		_crackle_left = 0.29
+		_crackle_ready = _clock + 1.8
+		_crackle.play()
+		_log("lightning breakup %s" % _current.id)
+	elif _player.global_position.distance_squared_to(at) <= 24.0 * 24.0:
+		cue(&"lightning_near")
+
+
+func _on_ambient_lightning(at: Vector3, seed: int) -> void:
+	if is_instance_valid(_player) and _player.global_position.distance_squared_to(at) < 45.0 * 45.0:
+		_on_lightning(at, seed)
+
+
+func _update_run() -> void:
+	var player := get_tree().get_first_node_in_group("local_player") as Player
+	if player != null and WeatherManager.running:
+		if player != _player:
+			_begin(player)
+	elif _ending:
+		var scene := get_tree().current_scene
+		if _current.is_empty() and _queue.is_empty() or (scene and scene.scene_file_path == "res://ui/title.tscn"):
+			_ending = false
+			_reset_run()
+	elif _phase.x != -1 or is_instance_valid(_player):
+		_reset_run()
+
+
+func _begin(player: Player) -> void:
+	_reset_run()
+	_player = player
+	_first_run = Settings.dispatch_runs == 0
+	Settings.dispatch_runs += 1
+	Settings.queue_save()
+	_suit = player.suit_integrity
+	_self_revives = player.self_revives
+	_states[player.get_instance_id()] = player.state
+	_scrap = RunLoot.holder(player).scrap
+	_decon_charges = GameManager.decon_charges
+	_flavor_due = _clock + 16.0
+	cue(&"run_intro")
+	_on_phase(WeatherManager.phase, WeatherManager.wave)
+
+
+func _reset_run() -> void:
+	_stop_line(false)
+	_squelch.stop()
+	_queue.clear()
+	_next_allowed.clear()
+	_states.clear()
+	_gear_announced.clear()
+	_ending = false
+	_player = null
+	_phase = Vector2i(-1, -1)
+	_gap_until = _clock
+	_poll_left = 0.0
+	_rain = false
+	_puddle = false
+	_cover_window = 0.0
+	_puddle_window = 0.0
+	_exposure_announced = false
+	_wipe_risk = false
+	_acid = false
+	_miniboss = false
+	_boss = false
+	_boss_defeated = false
+	_signal_out = false
+	_endless = false
+	_signal_due = INF
+	_drop_id = 0
+	_drop_open = false
+	_near_vending = false
+	_revive_target = 0
+	_revive_until = -1.0
+	_voted_wave = 0
+	_needs_decon = false
+	_decon_until = -1.0
+
+
+func _on_phase(phase: int, wave: int) -> void:
+	if not is_instance_valid(_player) or _phase == Vector2i(phase, wave) or _ending:
+		return
+	_phase = Vector2i(phase, wave)
+	match phase:
+		WeatherManager.Phase.CALM:
+			if wave >= 2 and GameManager.is_voting():
+				cue(&"mutation_draft", {"phase": phase})
+			elif wave > 1:
+				cue(&"calm_chatter", {"phase": phase})
+		WeatherManager.Phase.DRIZZLE:
+			if wave <= WAVE_CUES.size():
+				cue(WAVE_CUES[wave - 1], {"wave": wave})
+			else:
+				cue(&"endless_wave", {"wave": wave})
+		WeatherManager.Phase.DOWNPOUR:
+			if wave != WeatherManager.FINAL_WAVE:
+				cue(&"downpour", {"phase": phase})
+		WeatherManager.Phase.CLEARING:
+			if not _boss_defeated:
+				cue(&"wave_clear", {"wave": wave})
+
+
+func _poll_world() -> void:
+	_poll_hazards()
+	_poll_players()
+	_poll_supplies()
+	var acid := WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM
+	if acid and not _acid:
+		cue(&"acid_storm")
+	_acid = acid
+	var boss := get_tree().get_first_node_in_group("boss") != null
+	if boss and not _boss:
+		cue(&"cumulus_spawn")
+		_signal_due = _clock + 10.0
+	_boss = boss
+	if GameManager.victory_locked and not _boss_defeated:
+		_boss_defeated = true
+		_signal_out = false
+		cue(&"signal_restored")
+	var miniboss := get_tree().get_first_node_in_group("miniboss") != null
+	if miniboss != _miniboss:
+		cue(&"cloudburst_warning" if miniboss else &"cloudburst_down")
+	_miniboss = miniboss
+	if GameManager.endless and not _endless:
+		cue(&"endless_start")
+	_endless = GameManager.endless
+
+
+func _poll_hazards() -> void:
+	var rain := WeatherManager.is_raining()
+	if _player.state == "ok":
+		if rain and not _rain:
+			_cover_window = 5.0
+			if not _dry():
+				cue(&"seek_cover", {"phase": WeatherManager.phase})
+		if rain and _cover_window > 0.0 and _dry():
+			_cover_window = 0.0
+			if _rain:
+				cue(&"cover_ok")
+			_practice("seek_cover")
+			_practice("cover_ok")
+			_practice("first_exposure")
+		if rain and not _dry() and not _exposure_announced:
+			_exposure_announced = true
+			cue(&"first_exposure", {"phase": WeatherManager.phase})
+		if _player.in_puddle and not _puddle:
+			_puddle_window = 3.0
+			cue(&"puddle_hint")
+		if _puddle and not _player.in_puddle and _puddle_window > 0.0:
+			_practice("puddle_hint")
+		if _suit > 25.0 and _player.suit_integrity <= 25.0:
+			cue(&"suit_critical")
+		elif _suit > 50.0 and _player.suit_integrity <= 50.0:
+			cue(&"suit_low")
+		if _player.suit_integrity >= 99.0 and _suit < 99.0 and _clock < _decon_until:
+			_decon_until = -1.0
+			_practice("decon_hint")
+			if _suit <= 55.0:
+				_practice("suit_low")
+		var needs_decon := _player.suit_integrity <= 65.0 and not rain and GameManager.decon_charges > 0
+		if needs_decon and not _needs_decon:
+			cue(&"decon_hint")
+		_needs_decon = needs_decon
+	_suit = _player.suit_integrity
+	_rain = rain
+	_puddle = _player.in_puddle
+
+
+func _poll_players() -> void:
+	var states := {}
+	var standing := 0
+	var downed := 0
+	var target: Node = _player.get("_hold_target")
+	if is_instance_valid(target) and target.get_script() == Player.ReviveSpot and _player.interact_progress >= 0.9:
+		_revive_target = target.get_parent().get_instance_id()
+		_revive_until = _clock + 0.85
+	for player: Player in GameManager.players():
+		var key := player.get_instance_id()
+		var state := player.state
+		var before: String = _states.get(key, "ok")
+		states[key] = state
+		standing += int(state == "ok")
+		downed += int(state == "downed")
+		if state == before:
+			continue
+		if player == _player:
+			match state:
+				"downed":
+					cue(&"you_downed" if not GameManager.is_solo() or player.can_self_revive() else &"wipe_risk")
+				"ok":
+					if before == "downed":
+						cue(&"you_revived")
+				"turned":
+					cue(&"turned")
+				"out":
+					cue(&"you_out")
+		else:
+			match state:
+				"downed":
+					cue(&"revive_teammate")
+				"turned":
+					cue(&"teammate_turned")
+				"ok":
+					if before == "downed" and key == _revive_target and _clock < _revive_until:
+						_practice("revive_teammate")
+	_states = states
+	var risk := not GameManager.is_solo() and standing == 1 and downed > 0 and _player.state == "ok"
+	if (risk and not _wipe_risk) or (_player.self_revives == 0 and _self_revives > 0 and GameManager.is_solo()):
+		cue(&"wipe_risk")
+	_wipe_risk = risk
+	_self_revives = _player.self_revives
+
+
+func _poll_supplies() -> void:
+	var holder := RunLoot.holder(_player)
+	var vending: bool = _player.targeted_item_info().get("source") == "vending"
+	if vending and not _near_vending:
+		cue(&"vending")
+	if (vending or _near_vending) and holder.scrap < _scrap:
+		_practice("vending")
+	_scrap = holder.scrap
+	_near_vending = vending
+	var drop := GameManager.crates.airdrop as SupplyStation
+	if is_instance_valid(drop):
+		var id := drop.get_instance_id()
+		if id != _drop_id and not drop.opened:
+			cue(&"airdrop_inbound")
+		elif (
+			id == _drop_id
+			and drop.opened
+			and not _drop_open
+			and _player.global_position.distance_squared_to(drop.global_position) < 3.0 * 3.0
+		):
+			_practice("airdrop_inbound")
+		_drop_id = id
+		_drop_open = drop.opened
+	for id: String in GEAR:
+		var available := holder.pouch_count(id)
+		for item in holder.slots:
+			if item and item.id == id:
+				available += item.count
+		var had: int = _gear_announced.get(id, 0)
+		if available > 0 and had == 0:
+			cue(StringName(GEAR[id]))
+		elif available < had:
+			_practice(GEAR[id])
+		_gear_announced[id] = available
+
+
+func _on_decon_changed(charges: int) -> void:
+	if is_instance_valid(_player) and charges < _decon_charges:
+		_decon_until = _clock + 0.95
+	_decon_charges = charges
+
+
+func _on_draft(_enemy: String, _cards: Array) -> void:
+	if is_instance_valid(_player):
+		cue(&"mutation_draft", {"phase": WeatherManager.phase})
+
+
+func _on_vote(_index: int) -> void:
+	if is_instance_valid(_player) and WeatherManager.wave != _voted_wave:
+		_voted_wave = WeatherManager.wave
+		_practice("mutation_draft")
+
+
+func _on_finished(won: bool, _results: Dictionary) -> void:
+	if not is_instance_valid(_player):
+		return
+	_ending = true
+	_queue.clear()
+	cue(&"run_won" if won else &"run_lost")
+
+
+func _dry() -> bool:
+	return _player.sheltered and not _player.in_puddle
+
+
+func _learned(id: String) -> bool:
+	return LESSON_GOALS.has(id) and int(Settings.dispatch_lessons.get(id, 0)) >= int(LESSON_GOALS[id])
+
+
+func _practice(id: String) -> void:
+	if _learned(id):
+		return
+	Settings.dispatch_lessons[id] = int(Settings.dispatch_lessons.get(id, 0)) + 1
+	Settings.queue_save()
+	if _learned(id):
+		_log("retire %s lesson=%d" % [id, Settings.dispatch_lessons[id]])
+
+
+func _make_caption() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 12
+	add_child(layer)
+	var anchor := CenterContainer.new()
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(anchor)
+	anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	anchor.offset_top = -134
+	anchor.offset_bottom = -102
+	_caption_panel = PanelContainer.new()
+	_caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.054, 0.064, 0.89)
+	style.border_color = Color(0.39, 0.87, 0.85, 0.57)
+	style.border_width_left = 2
+	style.content_margin_left = 9
+	style.content_margin_right = 10
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	_caption_panel.add_theme_stylebox_override("panel", style)
+	anchor.add_child(_caption_panel)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption_panel.add_child(row)
+	row.add_theme_constant_override("separation", 10)
+	var callsign := Label.new()
+	callsign.text = "03 / MARGE"
+	BroadcastUI.text(callsign, 19, Color("#6ae1dc"), 0)
+	row.add_child(callsign)
+	_caption = Label.new()
+	BroadcastUI.text(_caption, 19, Color("#ffd289"), 0)
+	row.add_child(_caption)
+	_caption_panel.hide()
+
+
+func _prepare_caption(line: String) -> void:
+	_caption_parts.clear()
+	_caption_weights.clear()
+	_caption_weight = 0
+	var font := _caption.get_theme_font("font")
+	var size := _caption.get_theme_font_size("font_size")
+	const MAX_WIDTH := 370.0
+	# Split into sentence/clause phrases first so lines never strand a dangling word.
+	var phrases: Array[String] = []
+	var cur := ""
+	for word in line.split(" ", false):
+		cur = word if cur.is_empty() else cur + " " + word
+		if word.ends_with(".") or word.ends_with("?") or word.ends_with("!") or word.ends_with("—") or word.ends_with(","):
+			phrases.append(cur)
+			cur = ""
+	if not cur.is_empty():
+		phrases.append(cur)
+	var part := ""
+	for phrase in phrases:
+		var combined := phrase if part.is_empty() else part + " " + phrase
+		if font.get_string_size(combined, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= MAX_WIDTH:
+			part = combined
+			continue
+		if not part.is_empty():
+			_add_caption_part(part)
+			part = ""
+		if font.get_string_size(phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= MAX_WIDTH:
+			part = phrase
+			continue
+		for word in phrase.split(" ", false):
+			var next := word if part.is_empty() else part + " " + word
+			if not part.is_empty() and font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > MAX_WIDTH:
+				_add_caption_part(part)
+				part = word
+			else:
+				part = next
+	if not part.is_empty():
+		_add_caption_part(part)
+
+
+func _add_caption_part(text: String) -> void:
+	_caption_parts.append(text)
+	_caption_weight += text.length()
+	_caption_weights.append(_caption_weight)
+
+
+func _update_caption() -> void:
+	var progress := clampf((_line_length - _line_left - 0.115) / maxf(_line_length - 0.277, 0.01), 0.0, 1.0)
+	var at := progress * _caption_weight
+	for i in _caption_parts.size():
+		if at <= _caption_weights[i]:
+			_caption.text = _caption_parts[i]
+			break
+	_caption_panel.visible = Settings.dispatch_subtitles
+
+
+func _log(message: String) -> void:
+	if _debug:
+		print("[dispatch %7.2f] %s" % [_clock, message])

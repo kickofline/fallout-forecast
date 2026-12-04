@@ -94,6 +94,22 @@ func _ready() -> void:
 	_glyph_bar.custom_minimum_size = Vector2(0, 24)
 	box.add_child(_glyph_bar)
 
+	var voice := FrontEndTheme.MeterSlider.new(
+		"DISPATCH GAIN", 0.0, 1.0, Settings.voice_volume,
+		func(value: float):
+			Settings.voice_volume = value
+			Settings.apply()
+			Settings.queue_save(),
+		func(value: float) -> String: return "%d%%" % roundi(value * 100.0)
+	)
+	box.add_child(voice)
+	box.add_child(FrontEndTheme.RockerSwitch.new("RADIO SUBTITLES", Settings.dispatch_subtitles,
+		func(enabled: bool):
+			Settings.dispatch_subtitles = enabled
+			Settings.queue_save()))
+	var reset_tips := _button(box, "RESET RADIO TIPS", Settings.reset_dispatch_lessons, RunTheme.CYAN, false, true)
+	reset_tips.pressed.connect(func(): reset_tips.text = "RADIO TIPS RESET")
+
 	visible = false
 
 	# Squad remote-pause overlay (layer 19).
