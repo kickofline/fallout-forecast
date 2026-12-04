@@ -331,7 +331,7 @@ def reports(bank: Path, raw: Path, out: Path, metrics: list[dict]) -> None:
         if name in ("seek_cover_1", "signal_lost_1"):
             sf.write(out / f"{name}_clean.wav", normalize(clean_take(raw / f"{name}.wav")), RATE)
     reel_audio = limit(np.concatenate(reel), db(-1.2))
-    write_ogg(out / "sample_reel_v3.ogg", reel_audio, compression=0.5)
+    write_ogg(out / "sample_reel_v4.ogg", reel_audio, compression=0.5)
     write_ogg(out / "sample_reel.ogg", reel_audio, compression=0.5)
 
 
