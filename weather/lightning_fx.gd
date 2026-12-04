@@ -46,18 +46,7 @@ func _ready() -> void:
 		_ring_mesh.outer_radius = 1.0
 		_ring_mesh.rings = 28
 		_ring_mesh.ring_segments = 4
-	if not Net.dedicated and DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
-		# Single pooled strike ground light — avoids dynamic light creation per strike.
-		_strike_light = OmniLight3D.new()
-		_strike_light.name = "StrikeLight"
-		_strike_light.light_color = Color(0.76, 0.94, 1.0)
-		_strike_light.light_energy = 0.0
-		_strike_light.omni_range = 24.0
-		_strike_light.omni_attenuation = 1.25
-		_strike_light.light_volumetric_fog_energy = 3.2
-		_strike_light.shadow_enabled = false
-		_strike_light.visible = false
-		add_child(_strike_light)
+	if not Net.dedicated and DisplayServer.get_name() != "headless":
 		if _core_mat == null:
 			_core_mat = StandardMaterial3D.new()
 			_core_mat.albedo_color = CORE_COLOR
@@ -74,6 +63,18 @@ func _ready() -> void:
 			_sheath_mat.albedo_color = Color(0.42, 0.88, 1.0, 0.42)
 			_sheath_mat.disable_fog = true
 			_sheath_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		if not OS.has_feature("web"):
+			# Single pooled strike ground light — avoids dynamic light creation per strike.
+			_strike_light = OmniLight3D.new()
+			_strike_light.name = "StrikeLight"
+			_strike_light.light_color = Color(0.76, 0.94, 1.0)
+			_strike_light.light_energy = 0.0
+			_strike_light.omni_range = 24.0
+			_strike_light.omni_attenuation = 1.25
+			_strike_light.light_volumetric_fog_energy = 3.2
+			_strike_light.shadow_enabled = false
+			_strike_light.visible = false
+			add_child(_strike_light)
 
 
 func _exit_tree() -> void:

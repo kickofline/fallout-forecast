@@ -133,13 +133,12 @@ func _build_viewport() -> void:
 	fill.light_energy = 0.65
 	_viewport.add_child(fill)
 
-	if not _web:
-		_rim_light = OmniLight3D.new()
-		_rim_light.position = Vector3(-0.35, 0.25, 0.45)
-		_rim_light.light_color = accent
-		_rim_light.light_energy = 1.5
-		_rim_light.omni_range = 2.4
-		_viewport.add_child(_rim_light)
+	_rim_light = OmniLight3D.new()
+	_rim_light.position = Vector3(-0.35, 0.25, 0.45)
+	_rim_light.light_color = accent
+	_rim_light.light_energy = 1.5
+	_rim_light.omni_range = 2.4
+	_viewport.add_child(_rim_light)
 
 	_pivot = Node3D.new()
 	_viewport.add_child(_pivot)

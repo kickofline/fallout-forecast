@@ -36,7 +36,7 @@ var _entrance_mat: ShaderMaterial
 var _drip_mat: ShaderMaterial
 var _wake_mat: ShaderMaterial
 var _wake: MeshInstance3D
-var _rain: GPUParticles3D
+var _rain: Node3D
 var _sac_material: ShaderMaterial
 var _core_material: ShaderMaterial
 var _shadow_material: ShaderMaterial
@@ -178,31 +178,54 @@ static func _build_meshes() -> void:
 
 
 func _build_atmosphere(body: Node3D) -> void:
-	_rain = GPUParticles3D.new()
-	_rain.amount = 84
-	_rain.lifetime = 0.95
-	_rain.preprocess = 0.45
-	_rain.fixed_fps = 30
-	_rain.local_coords = true
-	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rain.visibility_aabb = AABB(Vector3(-10, -23, -10), Vector3(20, 28, 20))
-	var fall := ParticleProcessMaterial.new()
-	fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	fall.emission_box_extents = Vector3(5.9, 0.8, 4.9)
-	fall.gravity = Vector3(1.25, -18.0, 0.4)
-	fall.direction = Vector3.DOWN
-	fall.spread = 7.0
-	fall.initial_velocity_min = 2.0
-	fall.initial_velocity_max = 6.0
-	_rain.process_material = fall
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.035, 0.63, 0.035)
 	var rain_mat := StandardMaterial3D.new()
 	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rain_mat.albedo_color = Color("#79894f")
 	streak.material = rain_mat
-	_rain.draw_pass_1 = streak
-	body.add_child(_rain)
+
+	var web_rain := OS.has_feature("web") or WebMaterials.emulate_web_look() \
+		or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if web_rain:
+		var cpu := CPUParticles3D.new()
+		cpu.amount = 48
+		cpu.lifetime = 0.95
+		cpu.preprocess = 0.45
+		cpu.fixed_fps = 24
+		cpu.local_coords = true
+		cpu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cpu.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		cpu.emission_box_extents = Vector3(5.9, 0.8, 4.9)
+		cpu.gravity = Vector3(1.25, -18.0, 0.4)
+		cpu.direction = Vector3.DOWN
+		cpu.spread = 7.0
+		cpu.initial_velocity_min = 2.0
+		cpu.initial_velocity_max = 6.0
+		cpu.mesh = streak
+		_rain = cpu
+		body.add_child(cpu)
+	else:
+		var gpu := GPUParticles3D.new()
+		gpu.amount = 84
+		gpu.lifetime = 0.95
+		gpu.preprocess = 0.45
+		gpu.fixed_fps = 30
+		gpu.local_coords = true
+		gpu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gpu.visibility_aabb = AABB(Vector3(-10, -23, -10), Vector3(20, 28, 20))
+		var fall := ParticleProcessMaterial.new()
+		fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		fall.emission_box_extents = Vector3(5.9, 0.8, 4.9)
+		fall.gravity = Vector3(1.25, -18.0, 0.4)
+		fall.direction = Vector3.DOWN
+		fall.spread = 7.0
+		fall.initial_velocity_min = 2.0
+		fall.initial_velocity_max = 6.0
+		gpu.process_material = fall
+		gpu.draw_pass_1 = streak
+		_rain = gpu
+		body.add_child(gpu)
 
 	var mist := QuadMesh.new()
 	mist.size = Vector2(17.0, 4.5)

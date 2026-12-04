@@ -356,7 +356,7 @@ func _build() -> void:
 	_st_glow = _new_st()
 	_st_sign = _new_st()
 	_st_metal = _new_st()
-	var desktop_lights := not OS.has_feature("web") and not WebMaterials.emulate_web_look()
+	var web_lights := OS.has_feature("web") or WebMaterials.emulate_web_look()
 	var seed_i := 0
 	for p: Dictionary in plans:
 		seed_i += 1
@@ -374,12 +374,11 @@ func _build() -> void:
 		p["seed"] = fseed
 		_add_fixture(p, kind, fseed)
 		_add_pool(p, fseed)
-	if desktop_lights:
-		for p: Dictionary in plans:
-			if _lights.size() >= MAX_LIGHTS:
-				break
-			if p.lamp_ok:
-				_add_light(p)
+	for p: Dictionary in plans:
+		if _lights.size() >= MAX_LIGHTS:
+			break
+		if p.lamp_ok:
+			_add_light(p, web_lights)
 	light_count = _lights.size()
 	_commit(_st_glow, _glow_mat, "Glow")
 	_commit(_st_sign, _sign_mat, "Signs")
@@ -514,7 +513,7 @@ func _add_pool(p: Dictionary, fseed: float) -> void:
 	_quad(_st_glow, mid, side * across * 0.5, n * along * 0.5, Vector3.UP, Color(tint * 0.2, fseed))
 
 
-func _add_light(p: Dictionary) -> void:
+func _add_light(p: Dictionary, web := false) -> void:
 	var light := OmniLight3D.new()
 	light.position = to_local((p.lamp as Vector3) - Vector3.UP * 0.25)
 	light.light_color = p.get("tint", WARM).lerp(WARM, 0.4)
@@ -523,8 +522,8 @@ func _add_light(p: Dictionary) -> void:
 	light.shadow_enabled = false
 	light.light_specular = 0.6
 	light.distance_fade_enabled = true
-	light.distance_fade_begin = 30.0
-	light.distance_fade_length = 10.0
+	light.distance_fade_begin = 18.0 if web else 30.0
+	light.distance_fade_length = 8.0 if web else 10.0
 	light.light_energy = 0.0
 	add_child(light)
 	_lights.append(light)
