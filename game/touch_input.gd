@@ -27,6 +27,7 @@ var _css_height := 0.0
 var _backing_scale := 1.0
 var _browser: JavaScriptObject
 var _browser_callback: JavaScriptObject
+var _interrupt_callback: JavaScriptObject
 
 
 func _ready() -> void:
@@ -36,9 +37,16 @@ func _ready() -> void:
 	if _browser == null:
 		return
 	_browser_callback = JavaScriptBridge.create_callback(_on_browser_change)
-	_browser.subscribe(_browser_callback)
-	get_window().focus_exited.connect(interrupt)
+	_interrupt_callback = JavaScriptBridge.create_callback(_on_browser_interrupt)
+	# Rely on browser window blur / pagehide / visibilitychange instead of
+	# get_window().focus_exited, which fires on in-page canvas blur when
+	# touching HTML side-bar controls or triggering iOS switch haptics.
+	_browser.subscribe(_browser_callback, _interrupt_callback)
 	get_viewport().size_changed.connect(layout_changed.emit)
+
+
+func _on_browser_interrupt(_args: Array) -> void:
+	interrupt()
 
 
 func _on_browser_change(args: Array) -> void:
@@ -105,6 +113,18 @@ func push_bar_hud(state: Dictionary) -> void:
 func reset_bars() -> void:
 	if _browser != null:
 		_browser.reset()
+
+
+## Tell the web shell whether a canvas finger is actively looking so side-bar
+## FIRE drags defer to it and hand off cleanly when it lifts.
+func set_canvas_look(active: bool) -> void:
+	if _browser != null:
+		_browser.setCanvasLook(active)
+
+
+## True while a dedicated look finger is active on the HTML right bar.
+func bar_look_active() -> bool:
+	return _browser != null and bars and bool(_browser.isLookActive())
 
 
 ## `_css_height` is the CSS height of the 4:3 content rect, not the canvas.

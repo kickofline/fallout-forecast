@@ -409,6 +409,7 @@
       box-sizing: border-box;
       display: grid;
       place-items: center;
+      touch-action: none;
       color: color-mix(in srgb, var(--ac) 82%, transparent);
       background: rgba(7, 11, 15, .6);
       border: 1px solid color-mix(in srgb, var(--ac) 26%, transparent);
@@ -444,6 +445,7 @@
       justify-content: center;
       gap: 6px;
       padding: 0 8px;
+      touch-action: none;
       color: var(--acid);
       background: rgba(18, 32, 8, .82);
       border: 1px solid rgba(155, 224, 74, .62);
@@ -474,6 +476,7 @@
       box-sizing: border-box;
       display: grid;
       place-items: center;
+      touch-action: none;
       border-radius: 50%;
       color: var(--ac);
       background: radial-gradient(circle at 50% 40%, rgba(16, 26, 34, .82), rgba(4, 7, 10, .82) 70%);
@@ -677,6 +680,7 @@
     } catch (_) {}
     let inRun = false;
     let browserCallback;
+    let interruptCallback;
     const installTip = document.getElementById("install-tip");
     const installApp = document.getElementById("install-app");
     const installInstructions = document.getElementById("install-instructions");
@@ -722,11 +726,16 @@
     const readyPill = document.getElementById("tc-ready");
     const fireOrb = rightBar.querySelector('[data-held="fire"]');
     const hapticSwitch = document.querySelector("#tc-haptic input");
+    if (hapticSwitch) {
+      hapticSwitch.parentElement.addEventListener("click", e => e.stopPropagation());
+    }
     const bars = {
       wide: false,      // the bars are wide enough for controls
       hud: { a: false },
       move: [0, 0], moveDirty: false,
       look: [0, 0],
+      fireLook: [0, 0],
+      canvasLook: false,
       held: {},         // action -> { down, presses, changed }
       taps: [],
       pointers: new Map(),
@@ -830,12 +839,13 @@
       bars.pointers.clear();
       for (const [id, p] of pointers) {
         p.el.classList.remove("on");
-        if (p.bar.hasPointerCapture(id)) p.bar.releasePointerCapture(id);
+        try { if (p.bar.hasPointerCapture(id)) p.bar.releasePointerCapture(id); } catch (_) {}
       }
       leftBar.classList.remove("moving");
       bars.move = [0, 0];
       bars.moveDirty = false;
       bars.look = [0, 0];
+      bars.fireLook = [0, 0];
       bars.taps = [];
       for (const h of Object.values(bars.held)) { h.down = false; h.presses = 0; h.changed = false; }
       bars.center = bars.home.slice();
@@ -847,16 +857,38 @@
       }
       return false;
     }
-    function lookPointerActive() {
+    function barLookActive() {
       for (const p of bars.pointers.values()) if (p.role === "look") return true;
       return false;
     }
-    function dragLook(p, e) {
+    function lookPointerActive() {
+      return bars.canvasLook || barLookActive();
+    }
+    function disarmFireLook() {
+      bars.fireLook = [0, 0];
+      for (const p of bars.pointers.values()) {
+        if (p.role === "held" && p.action === "fire") {
+          p.x0 = p.lx;
+          p.y0 = p.ly;
+          p.dragging = false;
+        }
+      }
+    }
+    function handoffLookToFire() {
+      for (const p of bars.pointers.values()) {
+        if (p.role === "held" && p.action === "fire") {
+          p.x0 = p.lx;
+          p.y0 = p.ly;
+          p.dragging = true;
+        }
+      }
+    }
+    function dragLook(p, e, target) {
       if (!p.dragging) {
-        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < LOOK_DEADZONE) return;
-        p.dragging = true;
         p.lx = e.clientX;
         p.ly = e.clientY;
+        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < LOOK_DEADZONE) return;
+        p.dragging = true;
         return;
       }
       let dx = e.clientX - p.lx, dy = e.clientY - p.ly;
@@ -864,8 +896,8 @@
       p.ly = e.clientY;
       const len = Math.hypot(dx, dy);
       if (len > MAX_LOOK_STEP) { dx *= MAX_LOOK_STEP / len; dy *= MAX_LOOK_STEP / len; }
-      bars.look[0] += dx;
-      bars.look[1] += dy;
+      target[0] += dx;
+      target[1] += dy;
     }
     function moveStick(e) {
       const rect = leftBar.getBoundingClientRect();
@@ -883,9 +915,18 @@
     function barDown(e) {
       if (!barsLive()) return;
       e.preventDefault();
-      const el = e.target.closest("[data-held], [data-tap], [data-look], [data-stick]");
-      if (!el || el.classList.contains("off")) return;
-      const p = { el, bar: e.currentTarget, x0: e.clientX, y0: e.clientY, dragging: false };
+      let el = e.target.closest("[data-held], [data-tap], [data-look], [data-stick]");
+      if (el && el.classList.contains("off")) el = e.currentTarget;
+      if (!el) return;
+      const p = {
+        el,
+        bar: e.currentTarget,
+        x0: e.clientX,
+        y0: e.clientY,
+        lx: e.clientX,
+        ly: e.clientY,
+        dragging: false,
+      };
       if (el.dataset.held) {
         p.role = "held";
         p.action = el.dataset.held;
@@ -902,7 +943,8 @@
         haptic(6);
       } else if (el.dataset.look !== undefined) {
         p.role = "look";
-        if (roleTaken("look")) return;
+        if (lookPointerActive()) return;
+        disarmFireLook();
       } else {
         p.role = "stick";
         if (roleTaken("stick") || bars.hud.s === "out") return;
@@ -918,27 +960,44 @@
         setMove(0, 0);
         leftBar.classList.add("moving");
       }
-      e.currentTarget.setPointerCapture(e.pointerId);
       bars.pointers.set(e.pointerId, p);
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
       if (p.role !== "look" && p.role !== "stick") el.classList.add("on");
     }
     function barMove(e) {
       const p = bars.pointers.get(e.pointerId);
       if (!p) return;
       e.preventDefault();
-      if (p.role === "stick") moveStick(e);
-      else if (p.role === "look" || (p.role === "held" && p.action === "fire" && !lookPointerActive())) dragLook(p, e);
+      if (p.role === "stick") {
+        moveStick(e);
+      } else if (p.role === "look") {
+        dragLook(p, e, bars.look);
+      } else if (p.role === "held" && p.action === "fire") {
+        if (lookPointerActive()) {
+          // Keep live anchor fresh for zero-jump handoff when the look finger lifts.
+          p.x0 = e.clientX;
+          p.y0 = e.clientY;
+          p.lx = e.clientX;
+          p.ly = e.clientY;
+          p.dragging = false;
+        } else {
+          dragLook(p, e, bars.fireLook);
+        }
+      }
     }
     function barUp(e) {
       const p = bars.pointers.get(e.pointerId);
       if (!p) return;
       bars.pointers.delete(e.pointerId);
+      try { if (p.bar.hasPointerCapture(e.pointerId)) p.bar.releasePointerCapture(e.pointerId); } catch (_) {}
       p.el.classList.remove("on");
       if (p.role === "stick") {
         bars.center = bars.home.slice();
         placeStick(...bars.home, ...bars.home);
         setMove(0, 0);
         leftBar.classList.remove("moving");
+      } else if (p.role === "look") {
+        if (!lookPointerActive()) handoffLookToFire();
       } else if (p.role === "held") {
         const h = heldState(p.action);
         h.down = false;
@@ -949,14 +1008,17 @@
             e.clientY >= box.top - 16 && e.clientY <= box.bottom + 16) bars.taps.push(p.action);
       }
     }
+    const blockBarDefault = e => { if (barsLive()) e.preventDefault(); };
     for (const bar of document.querySelectorAll(".tc-bar")) {
       bar.addEventListener("pointerdown", barDown);
-      bar.addEventListener("pointermove", barMove);
-      bar.addEventListener("pointerup", barUp);
-      bar.addEventListener("pointercancel", barUp);
-      bar.addEventListener("lostpointercapture", barUp);
+      bar.addEventListener("touchstart", blockBarDefault, { passive: false });
+      bar.addEventListener("touchmove", blockBarDefault, { passive: false });
+      bar.addEventListener("mousedown", blockBarDefault);
       bar.addEventListener("contextmenu", e => e.preventDefault());
     }
+    window.addEventListener("pointermove", barMove, { passive: false });
+    window.addEventListener("pointerup", barUp);
+    window.addEventListener("pointercancel", barUp);
 
     function renderBars() {
       const live = barsLive();
@@ -1022,13 +1084,27 @@
     }
 
     window.falloutTouch = {
-      subscribe(callback) {
+      subscribe(callback, onInterrupt) {
         browserCallback = callback;
+        if (typeof onInterrupt === "function") interruptCallback = onInterrupt;
         updateLayout();
       },
       setRunVisible(value) {
         inRun = value;
         updateLayout();
+      },
+      setCanvasLook(active) {
+        const next = Boolean(active);
+        if (next === bars.canvasLook) return;
+        bars.canvasLook = next;
+        if (next) {
+          disarmFireLook();
+        } else if (!lookPointerActive()) {
+          handoffLookToFire();
+        }
+      },
+      isLookActive() {
+        return barLookActive();
       },
       // Godot drains pending input and sends back the visible actions and captions.
       poll() {
@@ -1037,6 +1113,7 @@
         let any = false;
         if (bars.moveDirty) { out.m = bars.move; bars.moveDirty = false; any = true; }
         if (bars.look[0] || bars.look[1]) { out.l = bars.look; bars.look = [0, 0]; any = true; }
+        if (bars.fireLook[0] || bars.fireLook[1]) { out.fl = bars.fireLook; bars.fireLook = [0, 0]; any = true; }
         for (const [action, h] of Object.entries(bars.held)) {
           if (!h.changed) continue;
           (out.h ||= {})[action] = [h.down ? 1 : 0, h.presses];
@@ -1052,6 +1129,7 @@
         renderBars();
       },
       reset() {
+        bars.canvasLook = false;
         clearBars();
       },
     };
@@ -1110,7 +1188,13 @@
     if (screen.orientation && typeof screen.orientation.addEventListener === "function") {
       screen.orientation.addEventListener("change", resizeCanvas);
     }
-    window.addEventListener("blur", updateLayout);
+    const handleWindowBlur = () => {
+      clearBars();
+      if (interruptCallback) interruptCallback();
+      updateLayout();
+    };
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("pagehide", handleWindowBlur);
     window.addEventListener("focus", updateLayout);
     document.addEventListener("visibilitychange", () => { updateLayout(); updateAudio(); });
     coarse.addEventListener("change", updateLayout);
