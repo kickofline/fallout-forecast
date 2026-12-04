@@ -21,12 +21,11 @@ from scipy import signal
 ROOT = Path(__file__).resolve().parents[2]
 RATE = 22050
 METER = pyln.Meter(RATE)
-TARGET_LUFS = -16.0
-TRUE_PEAK_DB = -1.5  # headroom for Vorbis reconstruction
+TARGET_LUFS = -16.2
+TRUE_PEAK_DB = -1.6  # headroom for Vorbis reconstruction
 REEL = (
-    "run_intro_1", "wave1_advisory_2", "seek_cover_1", "cover_ok_1",
-    "puddle_hint_2", "district_flavor_5", "district_flavor_7",
-    "wave4_leak_1", "cumulus_spawn_2", "signal_lost_1", "signal_restored_1",
+    "run_intro_1", "wave1_advisory_1", "seek_cover_1", "district_flavor_1",
+    "wave4_leak_3", "cumulus_spawn_2", "signal_lost_1", "run_won_2",
 )
 
 
@@ -101,29 +100,33 @@ def noise(rng: np.random.Generator, duration: float, low=340, high=3450, order=3
 
 def squelch(rng: np.random.Generator, opening: bool) -> np.ndarray:
     if opening:
-        # Desk-mic PTT kerchunk: tactile switch click, short carrier-open hiss, relay settle.
-        duration = 0.115
+        # Unmistakable 1987 Civil Defense desk-mic PTT kerchunk: tactile switch click,
+        # punchy VHF carrier-open hiss rush, and repeater relay thump.
+        duration = 0.135
         t = np.arange(samples(duration)) / RATE
-        hiss = noise(rng, duration, 360, 3450, 3) * np.exp(-t / 0.036)
+        hiss = noise(rng, duration, 420, 2950, 4) * (0.28 + 0.72 * np.exp(-t / 0.044))
         click = (
-            np.sin(2 * np.pi * 1350 * t) * np.exp(-t / 0.0032)
-            + 0.72 * np.sin(2 * np.pi * 420 * t) * np.exp(-t / 0.0045)
+            np.sin(2 * np.pi * 1850 * t) * np.exp(-t / 0.0028)
+            + 0.85 * np.sin(2 * np.pi * 640 * t) * np.exp(-t / 0.0042)
         )
-        delayed = np.maximum(t - 0.036, 0.0)
-        settle = 0.58 * (t >= 0.036) * np.sin(2 * np.pi * 490 * delayed) * np.exp(-delayed / 0.006)
-        return fade(0.072 * hiss + 0.175 * (click + settle), 0.0012, 0.016)
+        delayed = np.maximum(t - 0.034, 0.0)
+        settle = (t >= 0.034) * (
+            0.78 * np.sin(2 * np.pi * 490 * delayed) * np.exp(-delayed / 0.0068)
+            + 0.52 * np.sin(2 * np.pi * 1180 * delayed) * np.exp(-delayed / 0.0040)
+        )
+        return fade(0.145 * hiss + 0.24 * (click + settle), 0.001, 0.014)
 
-    # VHF/CB squelch tail: open-carrier hiss that snaps cleanly shut with a mute click.
-    duration = 0.160
+    # Classic VHF FM squelch tail: brief open-carrier crash before receiver gate clamps shut.
+    duration = 0.185
     t = np.arange(samples(duration)) / RATE
-    gate = np.where(t < 0.082, 0.85 + 0.25 * (t / 0.082), np.exp(-(t - 0.082) / 0.0055))
-    hiss = noise(rng, duration, 380, 3450, 3) * gate
-    snap_t = np.maximum(t - 0.082, 0.0)
-    snap = (t >= 0.082) * (
-        0.95 * np.sin(2 * np.pi * 880 * snap_t) * np.exp(-snap_t / 0.0035)
-        + 0.65 * np.sin(2 * np.pi * 340 * snap_t) * np.exp(-snap_t / 0.005)
+    gate = np.where(t < 0.096, 0.78 + 0.42 * (t / 0.096), np.exp(-(t - 0.096) / 0.0048))
+    hiss = noise(rng, duration, 420, 2950, 4) * gate
+    snap_t = np.maximum(t - 0.096, 0.0)
+    snap = (t >= 0.096) * (
+        1.05 * np.sin(2 * np.pi * 1140 * snap_t) * np.exp(-snap_t / 0.0032)
+        + 0.80 * np.sin(2 * np.pi * 440 * snap_t) * np.exp(-snap_t / 0.0050)
     )
-    return fade(0.070 * hiss + 0.145 * snap, 0.002, 0.012)
+    return fade(0.155 * hiss + 0.21 * snap, 0.002, 0.012)
 
 
 def lightning(rng: np.random.Generator) -> np.ndarray:
@@ -132,39 +135,61 @@ def lightning(rng: np.random.Generator) -> np.ndarray:
     bursts = np.exp(-t / 0.035)
     for center, width, gain in ((0.036, 0.014, 0.90), (0.102, 0.024, 0.60), (0.184, 0.030, 0.30)):
         bursts += gain * np.exp(-0.5 * ((t - center) / width) ** 2)
-    raw = np.tanh(0.24 * noise(rng, duration, 380, 3600, 3) * bursts)
-    return fade(band(raw, 340, 3600, 3), 0.002, 0.038)
+    raw = np.tanh(0.28 * noise(rng, duration, 420, 3100, 3) * bursts)
+    return fade(band(raw, 400, 3000, 4), 0.002, 0.038)
 
 
 def master(clean: np.ndarray, row: dict, rng: np.random.Generator) -> np.ndarray:
-    # Pre-saturation CB/VHF shaping: 300-3400 Hz band, low-mid mud trim, 2.05 kHz presence bump.
-    voice = band(clean, 300, 3400, 4)
-    voice = peak_eq(voice, 420.0, -2.0, 1.1)
-    voice = peak_eq(voice, 2050.0, 4.8, 1.05)
+    # Steep 1987 VHF/CB handset bandpass (380-2850 Hz) + carbon-mic nasal midrange resonance.
+    voice = band(clean, 380, 2850, 5)
+    voice = peak_eq(voice, 480.0, -3.5, 1.0)
+    voice = peak_eq(voice, 1450.0, 5.5, 1.55)
+    voice = peak_eq(voice, 2150.0, 4.5, 1.35)
 
-    # Tight radio AGC keeps consonants clear over storm rain while capping pause noise.
-    envelope = rms_envelope(voice, 0.048)
-    voice *= np.clip((0.082 / (envelope + 0.016)) ** 0.56, 0.45, 1.85)
+    # Stronger transceiver AGC/compander pumping keeps consonants hot and radio-forward.
+    envelope = rms_envelope(voice, 0.032)
+    agc_gain = np.clip((0.092 / (envelope + 0.011)) ** 0.72, 0.35, 2.55)
+    voice = voice * agc_gain
 
-    # Warm asymmetric handset overdrive + subtle receiver grit, then post-IF bandpass
-    # so clipping adds crisp in-band presence harmonics without sub-300 Hz IM or >3.4 kHz fizz.
-    voice = np.tanh(2.15 * voice + 0.07 * voice * voice) / 1.65
-    voice = 0.84 * voice + 0.16 * (np.round(voice * 384) / 384)
-    voice = band(voice, 300, 3400, 4)
-
-    bed = noise(rng, len(voice) / RATE, 340, 3400, 3) * rng.uniform(0.0046, 0.0068)
+    # Gritty asymmetric transistor/RF overdrive + subtle receiver grit & stormy-air flutter,
+    # then steep 6th-order post-IF bandpass (400-2800 Hz) so all harmonics stay strictly in-band.
+    voice = np.tanh(3.2 * voice + 0.16 * voice * voice) / 1.55
+    voice = 0.78 * voice + 0.22 * (np.round(voice * 160) / 160)
     t = np.arange(len(voice)) / RATE
+    flutter = 1.0 + 0.055 * np.sin(2 * np.pi * rng.uniform(3.8, 7.5) * t + rng.uniform(0, 2 * np.pi))
+    voice = band(voice * flutter, 400, 2800, 6)
+    voice = peak_eq(voice, 1750.0, 1.8, 1.6)
+
+    # Noticeable band-limited VHF static floor that breathes gently up in pauses like an FM limiter.
+    pause_lift = 0.72 + 0.28 * np.clip(agc_gain / 2.2, 0.0, 1.0)
+    bed = noise(rng, len(voice) / RATE, 420, 2950, 4) * rng.uniform(0.015, 0.022) * pause_lift
     phase = rng.uniform(0, 2 * np.pi)
-    bed += 0.0009 * np.sin(2 * np.pi * 60 * t + phase) + 0.0005 * np.sin(2 * np.pi * 180 * t + 3 * phase)
-    if row["priority"] in ("story", "chatter") and len(t) > samples(2.4) and rng.random() < 0.48:
+    bed += 0.0016 * np.sin(2 * np.pi * 60 * t + phase) + 0.0012 * np.sin(2 * np.pi * 180 * t + 3 * phase)
+    if rng.random() < 0.42:
+        # Faint VHF crystal-drift carrier texture (subliminal RF color, never a loud whistle).
+        carrier_hz = rng.uniform(1680.0, 2060.0)
+        drift = 1.4 * np.sin(2 * np.pi * rng.uniform(0.4, 1.2) * t)
+        carrier_level = 0.0013 if row["priority"] in ("story", "chatter") else 0.0008
+        bed += carrier_level * np.sin(2 * np.pi * carrier_hz * t + drift + phase)
+
+    # Occasional atmospheric squelch chatter / static pops without sacrificing intelligibility.
+    if row["priority"] in ("story", "chatter") and len(t) > samples(2.0) and rng.random() < 0.68:
+        hits = 2 if len(t) > samples(5.5) and rng.random() < 0.45 else 1
+        for _ in range(hits):
+            start = rng.integers(samples(0.45), len(t) - samples(0.45))
+            width = samples(rng.uniform(0.016, 0.034))
+            voice[start:start + width] *= 1 - rng.uniform(0.45, 0.68) * signal.windows.hann(width)
+            bed[start:start + width] *= rng.uniform(4.2, 6.2)
+    elif row["priority"] == "critical" and len(t) > samples(2.0) and rng.random() < 0.45:
         start = rng.integers(samples(0.5), len(t) - samples(0.4))
-        width = samples(rng.uniform(0.016, 0.036))
-        voice[start:start + width] *= 1 - 0.64 * signal.windows.hann(width)
-        bed[start:start + width] *= 5.5
-    elif row["priority"] == "teaching" and rng.random() < 0.12:
+        width = samples(rng.uniform(0.014, 0.022))
+        voice[start:start + width] *= 1 - 0.25 * signal.windows.hann(width)
+        bed[start:start + width] *= 3.8
+    elif row["priority"] == "teaching" and len(t) > samples(1.8) and rng.random() < 0.25:
         start = len(t) // 2
         width = samples(0.014)
-        voice[start:start + width] *= 1 - 0.22 * signal.windows.hann(width)
+        voice[start:start + width] *= 1 - 0.18 * signal.windows.hann(width)
+        bed[start:start + width] *= 3.0
 
     tail = squelch(rng, False)
     cut = re.search(r"\[cut ([0-9.]+)\]", row["actor_note"])
@@ -172,18 +197,18 @@ def master(clean: np.ndarray, row: dict, rng: np.random.Generator) -> np.ndarray
         end = round(len(voice) * float(cut[1]))
         voice = voice[:end]
         bed = bed[:end]
-        width = samples(0.43)
-        burst = noise(rng, 0.43, 340, 3500, 3)
-        swell = np.linspace(0.006, 0.115, width)
-        voice[-width:] *= np.linspace(1, 0.34, width)
+        width = min(len(voice), samples(0.46))
+        burst = noise(rng, (width + 4) / RATE, 420, 2950, 4)[:width]
+        swell = np.linspace(0.012, 0.165, width)
+        voice[-width:] *= np.linspace(1, 0.28, width)
         bed[-width:] += burst * swell
-        # Open carrier takes over mid-word, then drops out cleanly.
-        burst = noise(rng, 0.68, 340, 3500, 3)
-        arc = np.exp(-np.arange(len(burst)) / samples(0.31))
-        tail = fade(0.145 * burst * arc, 0.003, 0.035)
+        # Open VHF carrier takes over mid-word, then snaps out cleanly.
+        burst = noise(rng, 0.72, 420, 2950, 4)
+        arc = np.exp(-np.arange(len(burst)) / samples(0.32))
+        tail = fade(0.19 * burst * arc, 0.002, 0.030)
         fade(voice, 0, 0.0025)
     else:
-        fade(voice, 0.010, 0.028)
+        fade(voice, 0.008, 0.024)
     return np.concatenate((squelch(rng, True), voice + bed, tail))
 
 
@@ -201,7 +226,7 @@ def limit(audio: np.ndarray, ceiling: float) -> np.ndarray:
     )
 
 
-def write_ogg(path: Path, audio: np.ndarray, compression=0.73) -> None:
+def write_ogg(path: Path, audio: np.ndarray, compression=0.83) -> None:
     with sf.SoundFile(path, "w", RATE, 1, format="OGG", subtype="VORBIS", compression_level=compression) as file:
         for start in range(0, len(audio), RATE):
             file.write(audio[start:start + RATE])
@@ -211,11 +236,15 @@ def normalize(audio: np.ndarray) -> np.ndarray:
     gain = db(TARGET_LUFS - METER.integrated_loudness(audio))
     ceiling = db(TRUE_PEAK_DB)
     mastered = audio
-    for _ in range(5):
-        mastered = limit(audio * gain, ceiling)
+    for _ in range(6):
+        mastered = limit(audio * gain, ceiling * 0.94)
+        tp = max(true_peak(mastered), 1e-12)
+        if tp > ceiling:
+            mastered = mastered * (ceiling / tp)
         lufs_err = TARGET_LUFS - METER.integrated_loudness(mastered)
         gain *= db(lufs_err)
-    return mastered * min(1.0, ceiling / max(true_peak(mastered), 1e-12))
+    tp = max(true_peak(mastered), 1e-12)
+    return mastered * min(1.0, ceiling / tp)
 
 
 def render_take(path: Path, audio: np.ndarray) -> dict:
@@ -247,10 +276,10 @@ def render_effects(out: Path) -> None:
     write_ogg(out / "lightning_crackle.ogg", lightning(rng))
     # Filter repeated noise and keep the middle period to avoid a loop seam.
     period = rng.normal(size=samples(1.2))
-    bed = band(np.tile(period, 3), 380, 3450, 3)[len(period):2 * len(period)]
+    bed = band(np.tile(period, 3), 420, 2950, 4)[len(period):2 * len(period)]
     bed /= np.sqrt(np.mean(bed**2))
     t = np.arange(len(period)) / RATE
-    write_ogg(out / "static_bed.ogg", 0.048 * bed + 0.0025 * np.sin(2 * np.pi * 60 * t))
+    write_ogg(out / "static_bed.ogg", 0.062 * bed + 0.0028 * np.sin(2 * np.pi * 60 * t))
 
 
 def reports(bank: Path, raw: Path, out: Path, metrics: list[dict]) -> None:

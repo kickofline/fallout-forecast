@@ -11,7 +11,7 @@ BANK = ROOT / "assets/audio/dispatch"
 PRIORITIES = ("chatter", "story", "teaching", "critical")
 DISTRICTS = ("district=pinecrest", "district=harbor", "district=maple_hollow")
 CONDITIONS = {"", "solo", "coop", "first_run", *DISTRICTS}
-PET_NAMES = re.compile(r"\b(hon|hun|honey|sweetie|sweetheart|darling|dear|pumpkin)\b", re.I)
+PET_NAMES = re.compile(r"\b(hon|hun|honey|sweetie|sweetheart|darling|dear|kid|kiddo|pumpkin)\b", re.I)
 
 
 def main() -> None:
