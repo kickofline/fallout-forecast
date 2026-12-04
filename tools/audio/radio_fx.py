@@ -1,4 +1,7 @@
-"""Master dispatcher WAVs offline into the game's 22.05 kHz mono Vorbis bank.
+"""Master dispatcher WAVs offline into the game's 16 kHz mono Vorbis bank.
+
+The chain is band-limited to ~380-2850 Hz, so 16 kHz loses nothing audible and
+keeps the web download small.
 
 Requires numpy, scipy, soundfile and pyloudnorm. Run with --reports <outside
 repo> to save the listening reel, A/B pairs and decoded loudness measurements.
@@ -19,13 +22,22 @@ import soundfile as sf
 from scipy import signal
 
 ROOT = Path(__file__).resolve().parents[2]
-RATE = 22050
+RATE = 16000
 METER = pyln.Meter(RATE)
 TARGET_LUFS = -16.2
 TRUE_PEAK_DB = -1.6  # headroom for Vorbis reconstruction
+# Listening reel: (take, storm 0-1, lightning breakup at seconds or None, gap after).
 REEL = (
-    "run_intro_1", "wave1_advisory_1", "seek_cover_1", "district_flavor_1",
-    "wave4_leak_3", "cumulus_spawn_2", "signal_lost_1", "run_won_2",
+    ("run_intro_8", 0.0, None, 0.6),
+    ("seek_cover_1", 0.3, None, 0.5),
+    ("cover_ok_1", 0.3, None, 0.7),
+    ("puddle_hint_2", 0.4, None, 0.7),
+    ("decon_hint_1", 0.0, None, 0.7),
+    ("downpour_1", 0.8, 1.55, 0.7),
+    ("wave4_leak_1", 0.5, None, 0.8),
+    ("cumulus_spawn_1", 1.0, 2.6, 0.4),
+    ("signal_lost_1", 1.0, None, 1.5),
+    ("signal_restored_1", 0.0, None, 0.0),
 )
 
 
@@ -86,7 +98,7 @@ def clean_take(path: Path) -> np.ndarray:
     audio = fade(audio[start:end], 0.008, 0.014)
 
     # Duck the sibilant band only when it dominates the local speech energy.
-    sibilants = band(audio, 3900, 8200)
+    sibilants = band(audio, 3900, 7600)
     ratio = rms_envelope(sibilants, 0.012) / (0.005 + rms_envelope(audio, 0.025))
     audio -= sibilants * np.clip((ratio - 0.32) * 1.3, 0, 0.48)
     envelope = rms_envelope(audio, 0.048)
@@ -153,24 +165,31 @@ def master(clean: np.ndarray, row: dict, rng: np.random.Generator) -> np.ndarray
 
     # Gritty asymmetric transistor/RF overdrive + subtle receiver grit & stormy-air flutter,
     # then steep 6th-order post-IF bandpass (400-2800 Hz) so all harmonics stay strictly in-band.
-    voice = np.tanh(3.2 * voice + 0.16 * voice * voice) / 1.55
-    voice = 0.78 * voice + 0.22 * (np.round(voice * 160) / 160)
+    voice = np.tanh(3.4 * voice + 0.18 * voice * voice) / 1.55
+    voice = 0.76 * voice + 0.24 * (np.round(voice * 150) / 150)
     t = np.arange(len(voice)) / RATE
-    flutter = 1.0 + 0.055 * np.sin(2 * np.pi * rng.uniform(3.8, 7.5) * t + rng.uniform(0, 2 * np.pi))
+    flutter = 1.0 + 0.04 * np.sin(2 * np.pi * rng.uniform(3.8, 7.5) * t + rng.uniform(0, 2 * np.pi))
     voice = band(voice * flutter, 400, 2800, 6)
     voice = peak_eq(voice, 1750.0, 1.8, 1.6)
 
-    # Noticeable band-limited VHF static floor that breathes gently up in pauses like an FM limiter.
-    pause_lift = 0.72 + 0.28 * np.clip(agc_gain / 2.2, 0.0, 1.0)
-    bed = noise(rng, len(voice) / RATE, 420, 2950, 4) * rng.uniform(0.015, 0.022) * pause_lift
+    # Audible band-limited static floor. It pumps up in pauses as the AGC opens and
+    # fades slowly like a weak carrier, never loud enough to mask a consonant.
+    pause_lift = 0.55 + 0.45 * np.clip(agc_gain / 2.2, 0.0, 1.0)
+    fading = signal.sosfiltfilt(signal.butter(2, 1.6, fs=RATE, output="sos"), rng.normal(size=len(t)))
+    fading = 1.0 + 0.2 * fading / max(float(np.std(fading)), 1e-9)
+    bed = noise(rng, len(voice) / RATE, 420, 2950, 4) * rng.uniform(0.019, 0.025)
+    bed *= pause_lift * np.clip(fading, 0.55, 1.45)
     phase = rng.uniform(0, 2 * np.pi)
     bed += 0.0016 * np.sin(2 * np.pi * 60 * t + phase) + 0.0012 * np.sin(2 * np.pi * 180 * t + 3 * phase)
-    if rng.random() < 0.42:
-        # Faint VHF crystal-drift carrier texture (subliminal RF color, never a loud whistle).
-        carrier_hz = rng.uniform(1680.0, 2060.0)
-        drift = 1.4 * np.sin(2 * np.pi * rng.uniform(0.4, 1.2) * t)
-        carrier_level = 0.0013 if row["priority"] in ("story", "chatter") else 0.0008
-        bed += carrier_level * np.sin(2 * np.pi * carrier_hz * t + drift + phase)
+    # Carrier texture: a drifting heterodyne whine plus sparse receiver crackle ticks.
+    carrier_hz = rng.uniform(1680.0, 2060.0)
+    drift = 1.6 * np.sin(2 * np.pi * rng.uniform(0.4, 1.2) * t)
+    carrier_level = 0.0024 if row["priority"] in ("story", "chatter") else 0.0016
+    bed += carrier_level * np.sin(2 * np.pi * carrier_hz * t + drift + phase)
+    ticks = np.zeros(len(t))
+    count = rng.poisson(7.0 * len(t) / RATE)
+    ticks[rng.integers(0, len(t), count)] = rng.choice((-1.0, 1.0), count) * rng.uniform(0.05, 0.16, count)
+    bed += band(ticks, 600, 2900, 2)
 
     # Occasional atmospheric squelch chatter / static pops without sacrificing intelligibility.
     if row["priority"] in ("story", "chatter") and len(t) > samples(2.0) and rng.random() < 0.68:
@@ -192,9 +211,10 @@ def master(clean: np.ndarray, row: dict, rng: np.random.Generator) -> np.ndarray
         bed[start:start + width] *= 3.0
 
     tail = squelch(rng, False)
-    cut = re.search(r"\[cut ([0-9.]+)\]", row["actor_note"])
+    # [cut] means gen_tts already stopped the take mid-word; [cut 0.84] is a fraction.
+    cut = re.search(r"\[cut(?: ([0-9.]+))?\]", row["actor_note"])
     if cut:
-        end = round(len(voice) * float(cut[1]))
+        end = round(len(voice) * float(cut[1] or 1.0))
         voice = voice[:end]
         bed = bed[:end]
         width = min(len(voice), samples(0.46))
@@ -282,29 +302,35 @@ def render_effects(out: Path) -> None:
     write_ogg(out / "static_bed.ogg", 0.062 * bed + 0.0028 * np.sin(2 * np.pi * 60 * t))
 
 
+def breakup(audio: np.ndarray, crack: np.ndarray, at: float) -> np.ndarray:
+    """Mirror Dispatch._on_lightning: duck the voice to -23 dB, recover over 0.29 s."""
+    begin = samples(at)
+    channel = audio[begin:begin + len(crack)]
+    recover = 1 - np.exp(-np.arange(len(channel)) / samples(0.145))
+    channel *= db(-23) + (1 - db(-23)) * recover**2
+    channel += crack[:len(channel)] * db(-3)
+    return audio
+
+
 def reports(bank: Path, raw: Path, out: Path, metrics: list[dict]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     with (out / "radio_metrics.csv").open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=list(metrics[0]))
         writer.writeheader()
         writer.writerows(metrics)
+    bed, _ = sf.read(bank / "static_bed.ogg")
+    crack, _ = sf.read(bank / "lightning_crackle.ogg")
     reel = []
-    for name in REEL:
+    for name, storm, strike, gap in REEL:
         radio, _ = sf.read(bank / f"{name}.ogg")
-        clean = clean_take(raw / f"{name}.wav")
-        sf.write(out / f"{name}_clean.wav", normalize(clean), RATE)
-        shutil.copyfile(bank / f"{name}.ogg", out / f"{name}_radio.ogg")
-        bed, _ = sf.read(bank / "static_bed.ogg")
-        radio += np.resize(bed, len(radio)) * db(-13 if name.startswith("cumulus") else -21)
-        if name == "cumulus_spawn_2":
-            crack, _ = sf.read(bank / "lightning_crackle.ogg")
-            channel = radio[samples(2.3):samples(2.3) + len(crack)]
-            strength = np.exp(-np.arange(len(crack)) / samples(0.145))
-            channel *= db(-23) + (1 - db(-23)) * (1 - strength)**2
-            channel += crack * db(-3)
-        reel.extend((radio, np.zeros(samples(0.56))))
-    full_reel = limit(np.concatenate(reel), db(-1.2))
-    write_ogg(out / "sample_reel.ogg", full_reel, compression=0.38)
+        # The game loops static_bed under every line at -23 dB (calm) to -10 dB (storm).
+        radio = radio + np.resize(bed, len(radio)) * db(-23 + 13 * storm)
+        if strike is not None:
+            radio = breakup(radio, crack, strike)
+        reel.extend((radio, np.zeros(samples(gap))))
+        if name in ("seek_cover_1", "signal_lost_1"):
+            sf.write(out / f"{name}_clean.wav", normalize(clean_take(raw / f"{name}.wav")), RATE)
+    write_ogg(out / "sample_reel_v2.ogg", limit(np.concatenate(reel), db(-1.2)), compression=0.3)
 
 
 def main() -> None:

@@ -16,12 +16,17 @@ Usage:
 Writes <out>/<cue>_<take>.wav (24 kHz mono float). Feed that folder to
 tools/audio/radio_fx.py, which writes the game's OGG takes.
 
+Columns: `text` is the subtitle and must stay clean. `tts`, when set, is what
+gets spoken instead: pronunciation ("Station oh-three", "dee-con"), extra
+"..." beats, or a signal_lost line spoken past its cut so the cut word is real.
+Any subtitle containing digits needs a `tts` spelling.
+
 Actor-note tags understood here:
     [speed 0.9]      per-line speaking rate (default depends on priority)
-    [pause 0.55]     per-line pause duration for written "..." beats (default 0.38s)
-    [tts: ...]       text to synthesize instead of the subtitle text
-                     (pronunciation like "Station oh-three" / "nine o'clock",
-                     or signal_lost speaking past the cut so the word is real)
+    [pause 0.55]     per-line pause duration for written "..." beats (default 0.35s)
+    [cut]            the subtitle ends in "—": the spoken take is truncated a
+                     little way into the first word past the subtitle, so the
+                     carrier drops mid-word (radio_fx.py adds the dropout)
 """
 from __future__ import annotations
 
@@ -51,19 +56,27 @@ def tag(note: str, name: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+CUT_INTO_WORD_S = 0.11
+
+
 def rows(only: set[str] | None):
     with SCRIPT.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            if re.search(r"\d", row["text"]) and not row["tts"].strip():
+                raise ValueError(f"{row['cue']}_{row['take']}: digits in subtitle need a tts spelling")
             if only and row["cue"] not in only:
                 continue
             yield row
 
 
-def spoken(row: dict) -> str:
-    text = tag(row["actor_note"], "tts") or row["text"]
+def speakable(text: str) -> str:
     text = re.sub(r"\s*—\s*", ", ", text)
     text = re.sub(r"\s{2,}", " ", text)
     return text.strip(" ,")
+
+
+def spoken(row: dict) -> str:
+    return speakable(row["tts"].strip() or row["text"])
 
 
 def segments(text: str) -> list[str]:
@@ -88,18 +101,45 @@ def _init_worker(models_dir: str, threads: int) -> None:
     _WORKER_STYLE = sum(_WORKER_KOKORO.get_voice_style(v) * w for v, w in VOICE_MIX.items())
 
 
-def _render_one(args: tuple[dict, str]) -> tuple[str, float, float]:
-    row, out_dir = args
-    speed = float(tag(row["actor_note"], "speed") or SPEED.get(row["priority"], 1.0))
-    pause_s = float(tag(row["actor_note"], "pause") or PAUSE_S)
+def _speak(text: str, speed: float, pause_s: float) -> tuple[np.ndarray, int]:
     pieces: list[np.ndarray] = []
     sr = 24000
-    for i, seg in enumerate(segments(spoken(row))):
+    for i, seg in enumerate(segments(text)):
         audio, sr = _WORKER_KOKORO.create(seg, voice=_WORKER_STYLE, speed=speed, lang="en-us")
         if i:
             pieces.append(np.zeros(int(pause_s * sr), dtype=np.float32))
         pieces.append(audio.astype(np.float32))
-    audio = np.concatenate(pieces)
+    return np.concatenate(pieces), sr
+
+
+def _voiced_end(audio: np.ndarray) -> int:
+    active = np.flatnonzero(np.abs(audio) > np.max(np.abs(audio)) * 10 ** (-40 / 20))
+    return int(active[-1]) if active.size else len(audio)
+
+
+def _cut_point(audio: np.ndarray, boundary: int, sr: int) -> int:
+    """Find the word gap nearest the prefix length, then stop inside the next word."""
+    hop = int(0.01 * sr)
+    frames = np.sqrt(np.convolve(audio**2, np.ones(2 * hop) / (2 * hop), "same"))[::hop]
+    floor = np.max(frames) * 10 ** (-28 / 20)
+    at = boundary // hop
+    near = slice(max(0, at - 12), min(len(frames), at + 12))
+    gap = near.start + int(np.argmin(frames[near]))
+    onset = next((i for i in range(gap, len(frames)) if frames[i] > floor), gap)
+    return min(len(audio), onset * hop + int(CUT_INTO_WORD_S * sr))
+
+
+def _render_one(args: tuple[dict, str]) -> tuple[str, float, float]:
+    row, out_dir = args
+    speed = float(tag(row["actor_note"], "speed") or SPEED.get(row["priority"], 1.0))
+    pause_s = float(tag(row["actor_note"], "pause") or PAUSE_S)
+    text = spoken(row)
+    audio, sr = _speak(text, speed, pause_s)
+    if re.search(r"\[cut\]", row["actor_note"]):
+        # Time the subtitle's words on their own, then stop just inside the next word.
+        words = len(row["text"].rstrip("—").split())
+        prefix, _ = _speak(" ".join(text.split()[:words]), speed, pause_s)
+        audio = audio[: _cut_point(audio, _voiced_end(prefix), sr)]
     path = Path(out_dir) / f"{row['cue']}_{row['take']}.wav"
     sf.write(path, audio, sr, subtype="FLOAT")
     return path.name, len(audio) / sr, speed

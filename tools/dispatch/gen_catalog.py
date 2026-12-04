@@ -11,6 +11,8 @@ BANK = ROOT / "assets/audio/dispatch"
 PRIORITIES = ("chatter", "story", "teaching", "critical")
 DISTRICTS = ("district=pinecrest", "district=harbor", "district=maple_hollow")
 CONDITIONS = {"", "solo", "coop", "first_run", *DISTRICTS}
+# Subtitles stay clean; pronunciation spellings belong in the tts column.
+PHONETIC = re.compile(r"\b(oh-three|dee-con|o'clock\s+\d)", re.I)
 PET_NAMES = re.compile(r"\b(hon|hun|honey|sweetie|sweetheart|darling|dear|kid|kiddo|pumpkin)\b", re.I)
 
 
@@ -31,6 +33,8 @@ def main() -> None:
             # A literal Halloween parade float, never a form of address.
             if PET_NAMES.search(text.replace("the pumpkin", "the parade float")):
                 raise ValueError(f"Pet name in {name}")
+            if PHONETIC.search(text) or re.search(r"\[(tts|speed|pause|cut)\b", text):
+                raise ValueError(f"TTS spelling or tag in subtitle {name}")
             if not (BANK / f"{name}.ogg").is_file():
                 raise FileNotFoundError(f"Missing radio master: {name}.ogg")
             seen.add(name)
