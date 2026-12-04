@@ -3,7 +3,7 @@ extends Control
 ## Left-edge visor co-op squad telemetry strip.
 ## Draws each teammate with a thin suit-color bracket, callsign, state glyph
 ## (pulsing medical cross when downed, acid skull when turned), and twin thin
-## vital/filter bars — no PanelContainers, no opaque boxes.
+## health and suit integrity bars.
 
 const ROW_W := 118.0
 const ROW_H := 36.0
@@ -63,14 +63,15 @@ func _draw() -> void:
 			var gcol := Color(BroadcastUI.HELMET_RED, pulse) if state == "downed" else (Color(BroadcastUI.HELMET_ACID, alpha) if state == "turned" else Color(BroadcastUI.HELMET_AMBER_DIM, alpha))
 			GameIcon.helmet_draw_glyph(self, Vector2(ROW_W - 11.0, y + 10.0), gkind, gcol, 13.0)
 
-		# Twin thin phosphor bars: health (amber/red) + suit filter (cyan/acid).
+		# Twin thin phosphor bars for health and suit integrity.
 		var bw := ROW_W - 14.0
 		var hp_bar := Rect2(7.0, y + 21.0, bw, 4.0)
-		var hp_col := BroadcastUI.HELMET_RED if (e.hp <= 0.3 or state == "downed") else BroadcastUI.HELMET_AMBER
 		draw_rect(hp_bar, Color(BroadcastUI.HELMET_RIM, 0.55 * alpha))
-		draw_rect(Rect2(hp_bar.position, Vector2(bw * e.hp, hp_bar.size.y)), Color(hp_col, alpha))
+		draw_rect(Rect2(hp_bar.position, Vector2(bw * e.hp, hp_bar.size.y)), Color(BroadcastUI.HELMET_RED, alpha))
 
 		var st_bar := Rect2(7.0, y + 28.0, bw, 3.0)
-		var st_col := BroadcastUI.HELMET_RED if e.suit < 0.25 else BroadcastUI.HELMET_CYAN
+		var st_col := Color(HelmetVitalsCluster.readable_suit_color(suit_col), alpha)
+		if e.suit < 0.25:
+			st_col = Color(BroadcastUI.HELMET_RED, alpha * lerpf(0.3, 1.0, pulse))
 		draw_rect(st_bar, Color(BroadcastUI.HELMET_RIM, 0.55 * alpha))
-		draw_rect(Rect2(st_bar.position, Vector2(bw * e.suit, st_bar.size.y)), Color(st_col, alpha))
+		draw_rect(Rect2(st_bar.position, Vector2(bw * e.suit, st_bar.size.y)), st_col)
