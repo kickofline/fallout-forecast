@@ -14,6 +14,10 @@ extends Node
 ##   run_end also carries this player's combat counters: shots sent vs shots
 ##   the host confirmed, downs, Turned, damage dealt to each Cumulus part, the
 ##   peak squad size and this client's round-trip time (avg / max).
+##   run_end also carries first-run training measures (game/onboarding.gd):
+##   first_run, and onboarding {first_run, siren, drizzle1_exposed_s,
+##   wave1_suit_lost, siren_to_shelter_s (-1 = never), decon_used,
+##   decon_before_25, wave_reached}. Older servers can ignore the new keys.
 ## No names, chat, IPs in the payload or input data. The server sees the IP
 ## as any web server does and does not store it.
 
@@ -36,6 +40,8 @@ var _seq := 0
 var _run := {}
 var _sample_left := 0.0
 var _last_state := "ok"
+## This run's training measures, filled live by game/onboarding.gd.
+var _onboarding := {}
 
 
 func _ready() -> void:
@@ -129,9 +135,15 @@ func run_started(map_id: String) -> void:
 	_run = {"shots_sent": 0, "shots_confirmed": 0, "downs": 0, "turned": 0,
 		"boss_damage": [0, 0, 0, 0], "peak_players": 0, "rtt_sum": 0.0, "rtt_n": 0, "rtt_max": 0.0}
 	_last_state = "ok"
+	_onboarding = {}
 	if _active():
 		var players := Net.roster.size() if Net.is_online() and not Net.roster.is_empty() else GameManager.player_count()
 		_enqueue("run_start", {"map": map_id, "online": Net.is_online(), "players": players})
+
+
+## Onboarding hands over its live stats dictionary at the start of a run.
+func set_onboarding(stats: Dictionary) -> void:
+	_onboarding = stats
 
 
 ## Count a combat event for this run's run_end (e.g. "shots_sent").
@@ -195,6 +207,17 @@ func _on_run_finished(won: bool, results: Dictionary) -> void:
 			"boss_damage": _run.get("boss_damage", [0, 0, 0, 0]),
 			"rtt_avg_ms": roundi(float(_run.get("rtt_sum", 0.0)) / maxi(1, int(_run.get("rtt_n", 0)))),
 			"rtt_max_ms": roundi(float(_run.get("rtt_max", 0.0))),
+		},
+		"first_run": bool(_onboarding.get("first_run", false)),
+		"onboarding": {
+			"first_run": bool(_onboarding.get("first_run", false)),
+			"siren": bool(_onboarding.get("siren", false)),
+			"drizzle1_exposed_s": snappedf(float(_onboarding.get("drizzle1_exposed_s", 0.0)), 0.1),
+			"wave1_suit_lost": snappedf(float(_onboarding.get("wave1_suit_lost", 0.0)), 0.1),
+			"siren_to_shelter_s": snappedf(float(_onboarding.get("siren_to_shelter_s", -1.0)), 0.1),
+			"decon_used": bool(_onboarding.get("decon_used", false)),
+			"decon_before_25": bool(_onboarding.get("decon_before_25", false)),
+			"wave_reached": int(results.get("wave_reached", 0)),
 		},
 	})
 

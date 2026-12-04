@@ -6,6 +6,8 @@ var using_gamepad := false
 
 const PATH := "user://settings.cfg"
 const HUD_SCALE_LARGE := 1.15
+## Training beats: the first storm, the decon shower, acid puddles.
+const ONBOARDING_BEATS := ["storm", "decon", "puddle"]
 
 var mouse_sensitivity := 0.0025
 var master_volume := 0.8
@@ -34,6 +36,34 @@ var perf_overlay := false
 var telemetry_enabled := true
 ## Random anonymous id for this install (no personal data), made on first launch.
 var install_id := ""
+## First-run training beats this player has learned (game/onboarding.gd).
+## Empty = a new player; Settings > REPLAY TRAINING clears it.
+var onboarding_learned: Array = []
+
+## True once every training beat is learned.
+var onboarding_done: bool:
+	get:
+		for beat: String in ONBOARDING_BEATS:
+			if beat not in onboarding_learned:
+				return false
+		return true
+
+
+func has_learned(beat: String) -> bool:
+	return beat in onboarding_learned
+
+
+func learn(beat: String) -> void:
+	if beat in ONBOARDING_BEATS and beat not in onboarding_learned:
+		onboarding_learned.append(beat)
+		queue_save()
+
+
+## Settings > REPLAY TRAINING: on = forget every beat, off = mark them learned.
+func set_replay_training(replay: bool) -> void:
+	onboarding_learned = [] if replay else ONBOARDING_BEATS.duplicate()
+	save()
+
 
 func unlock_gun(path: String) -> void:
 	if path not in unlocked_guns:
@@ -76,6 +106,11 @@ func _ready() -> void:
 		perf_overlay = bool(cfg.get_value("debug", "perf_overlay", perf_overlay))
 		telemetry_enabled = bool(cfg.get_value("debug", "telemetry", telemetry_enabled))
 		install_id = str(cfg.get_value("debug", "install_id", install_id))
+		var learned: Variant = cfg.get_value("progress", "onboarding", [])
+		if learned is Array:
+			for beat: Variant in learned:
+				if str(beat) in ONBOARDING_BEATS and str(beat) not in onboarding_learned:
+					onboarding_learned.append(str(beat))
 	# A look whose feat isn't earned on this machine falls back to a free one.
 	if not Feats.color_unlocked(suit_color):
 		suit_color = 0
@@ -112,6 +147,7 @@ func save() -> void:
 	cfg.set_value("debug", "perf_overlay", perf_overlay)
 	cfg.set_value("debug", "telemetry", telemetry_enabled)
 	cfg.set_value("debug", "install_id", install_id)
+	cfg.set_value("progress", "onboarding", onboarding_learned)
 	cfg.save(PATH)
 	apply()
 

@@ -101,6 +101,12 @@ func _ready() -> void:
 	pings.name = "Pings"
 	add_child(pings)
 	if not Net.dedicated:
+		# First-run training beats (siren, cover and decon blips, radio cues).
+		var onboarding := Node.new()
+		onboarding.name = "Onboarding"
+		onboarding.set_script(preload("res://game/onboarding.gd"))
+		add_child(onboarding)
+	if not Net.dedicated:
 		var ping_hud := preload("res://ui/ping_hud.gd").new()
 		ping_hud.system = pings
 		$HUD.add_child(ping_hud)

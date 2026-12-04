@@ -8,3 +8,4 @@
 - Cassette transport sounds synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_vcr_sfx.py`.
 - Team ping radio cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_ping_sfx.py`.
 - Weather infected and incoming-group cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_weather_enemy_sfx.py`.
+- First-run training cues (emergency-broadcast siren, dispatcher radio squelch, decon shower hiss) synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_onboarding_sfx.py`.
