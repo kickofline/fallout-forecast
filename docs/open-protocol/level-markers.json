@@ -1343,9 +1343,9 @@
           "name": "Grate",
           "path": "Main/Level/StormDrains/Grate",
           "pos": [
-            -39.0,
+            -33.0,
             0.06,
-            -34.0
+            -30.5
           ],
           "yaw": 0.0
         },
@@ -1363,9 +1363,9 @@
           "name": "Grate3",
           "path": "Main/Level/StormDrains/Grate3",
           "pos": [
-            -39.0,
+            -31.5,
             0.06,
-            30.0
+            42.5
           ],
           "yaw": 0.0
         },
@@ -1373,9 +1373,9 @@
           "name": "Grate4",
           "path": "Main/Level/StormDrains/Grate4",
           "pos": [
-            -46.75,
+            -46.2,
             -2.76,
-            -28.0
+            -21.0
           ],
           "yaw": 0.0
         },
@@ -1383,9 +1383,9 @@
           "name": "Grate5",
           "path": "Main/Level/StormDrains/Grate5",
           "pos": [
-            -46.75,
+            -46.2,
             -2.76,
-            5.5
+            9.0
           ],
           "yaw": 0.0
         },
@@ -1403,9 +1403,9 @@
           "name": "Grate7",
           "path": "Main/Level/StormDrains/Grate7",
           "pos": [
-            4.5,
+            6.0,
             0.06,
-            28.0
+            17.0
           ],
           "yaw": 0.0
         },
@@ -1413,9 +1413,9 @@
           "name": "Grate8",
           "path": "Main/Level/StormDrains/Grate8",
           "pos": [
-            38.0,
+            41.0,
             0.06,
-            17.5
+            12.0
           ],
           "yaw": 0.0
         }
@@ -1455,9 +1455,9 @@
           "name": "EnemySpawn4",
           "path": "Main/Level/EnemySpawns/EnemySpawn4",
           "pos": [
-            -59.0,
+            -56.5,
             0.08,
-            -58.0
+            -59.5
           ],
           "yaw": 0.0
         },
@@ -1821,13 +1821,13 @@
           "path": "Main/Level/Geometry/MillCreek/Culvert",
           "pos": [
             -46.75,
-            -1.58,
+            -1.4,
             -34.0
           ],
           "shape": "box",
           "size": [
             8.2,
-            2.42,
+            2.1,
             7.6
           ],
           "yaw": 0.0
@@ -1837,13 +1837,13 @@
           "path": "Main/Level/Geometry/MillCreek/Culvert2",
           "pos": [
             -46.75,
-            -1.58,
+            -1.4,
             32.0
           ],
           "shape": "box",
           "size": [
             8.2,
-            2.42,
+            2.1,
             7.6
           ],
           "yaw": 0.0
@@ -2026,12 +2026,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@123",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@123",
+          "name": "@Area3D@217",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@217",
           "pos": [
-            -36.971,
+            -33.983,
             1.9,
-            -57.908
+            -29.109
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2039,12 +2039,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@125",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@125",
+          "name": "@Area3D@219",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@219",
           "pos": [
-            -36.128,
+            -34.132,
             1.9,
-            -53.325
+            -13.271
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2052,12 +2052,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@127",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@127",
+          "name": "@Area3D@221",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@221",
           "pos": [
-            -35.312,
+            -32.283,
             1.9,
-            -28.108
+            -59.479
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2065,12 +2065,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@129",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@129",
+          "name": "@Area3D@223",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@223",
           "pos": [
-            -38.212,
+            -30.45,
             1.9,
-            -18.231
+            -53.985
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2078,12 +2078,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@131",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@131",
+          "name": "@Area3D@225",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@225",
           "pos": [
-            -37.837,
+            -29.097,
             1.9,
-            -9.876
+            -28.459
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2091,12 +2091,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@133",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@133",
+          "name": "@Area3D@227",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@227",
           "pos": [
-            -29.978,
+            -29.009,
             1.9,
-            -60.421
+            -22.636
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2104,25 +2104,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@135",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@135",
-          "pos": [
-            -28.459,
-            1.9,
-            -55.711
-          ],
-          "radius": 1.8,
-          "shape": "cylinder",
-          "yaw": 0.0
-        },
-        {
-          "height": 4.4,
-          "name": "@Area3D@137",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@137",
+          "name": "@Area3D@229",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@229",
           "pos": [
             -30.759,
             1.9,
-            -28.558
+            -10.558
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2130,12 +2117,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@139",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@139",
+          "name": "@Area3D@231",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@231",
           "pos": [
-            -29.177,
+            -26.117,
             1.9,
-            -22.704
+            -53.919
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2143,12 +2130,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@141",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@141",
+          "name": "@Area3D@233",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@233",
           "pos": [
-            -31.704,
+            -25.583,
             1.9,
-            -11.047
+            -25.76
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2156,12 +2143,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@143",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@143",
+          "name": "@Area3D@235",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@235",
           "pos": [
-            -23.175,
+            -22.415,
             1.9,
-            -59.422
+            -17.245
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2169,12 +2156,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@145",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@145",
+          "name": "@Area3D@237",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@237",
           "pos": [
-            -24.65,
+            -25.521,
             1.9,
-            -25.521
+            -13.079
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2182,12 +2169,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@147",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@147",
+          "name": "@Area3D@239",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@239",
           "pos": [
-            -24.577,
+            -19.732,
             1.9,
-            -16.709
+            -61.494
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2195,12 +2182,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@149",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@149",
+          "name": "@Area3D@241",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@241",
           "pos": [
-            -26.246,
+            -17.858,
             1.9,
-            -12.337
+            -53.103
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2208,12 +2195,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@151",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@151",
+          "name": "@Area3D@243",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@243",
           "pos": [
-            -15.738,
+            -10.802,
             1.9,
-            -60.293
+            -58.387
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2221,12 +2208,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@153",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@153",
+          "name": "@Area3D@245",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@245",
           "pos": [
-            -20.253,
+            -13.686,
             1.9,
-            -53.494
+            -54.307
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2234,12 +2221,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@155",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@155",
+          "name": "@Area3D@247",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@247",
           "pos": [
-            -18.63,
+            -5.648,
             1.9,
-            -24.914
+            -59.376
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2247,12 +2234,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@157",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@157",
+          "name": "@Area3D@249",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@249",
           "pos": [
-            -18.765,
+            -5.453,
             1.9,
-            -18.892
+            -24.933
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2260,12 +2247,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@159",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@159",
+          "name": "@Area3D@251",
+          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@251",
           "pos": [
-            -9.831,
+            -4.451,
             1.9,
-            -59.596
+            -20.278
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2273,12 +2260,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@161",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@161",
+          "name": "@Area3D@253",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@253",
           "pos": [
-            -10.029,
+            0.831,
             1.9,
-            -54.011
+            -61.163
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2286,12 +2273,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@163",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@163",
+          "name": "@Area3D@255",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@255",
           "pos": [
-            -6.142,
+            0.268,
             1.9,
-            -17.129
+            -19.844
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2299,12 +2286,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@165",
-          "path": "Main/Level/Geometry/ForestNW/WorldCollision/@Area3D@165",
+          "name": "@Area3D@257",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@257",
           "pos": [
-            -1.915,
+            1.95,
             1.9,
-            -60.76
+            -4.143
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2312,12 +2299,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@167",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@167",
+          "name": "@Area3D@259",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@259",
           "pos": [
-            1.137,
+            3.943,
             1.9,
-            -24.426
+            -30.238
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2325,12 +2312,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@169",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@169",
+          "name": "@Area3D@261",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@261",
           "pos": [
-            1.658,
+            5.15,
             1.9,
-            -18.976
+            -25.636
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2338,12 +2325,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@171",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@171",
+          "name": "@Area3D@263",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@263",
           "pos": [
-            7.296,
+            6.911,
             1.9,
-            -60.383
+            -6.745
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2351,12 +2338,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@173",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@173",
+          "name": "@Area3D@265",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@265",
           "pos": [
-            6.62,
+            10.738,
             1.9,
-            -22.683
+            -59.161
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2364,12 +2351,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@175",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@175",
+          "name": "@Area3D@267",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@267",
           "pos": [
-            6.123,
+            10.478,
             1.9,
-            -3.862
+            -52.027
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2377,12 +2364,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@177",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@177",
+          "name": "@Area3D@269",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@269",
           "pos": [
-            13.017,
+            10.166,
             1.9,
-            -58.464
+            -45.78
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2390,12 +2377,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@179",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@179",
+          "name": "@Area3D@271",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@271",
           "pos": [
-            12.23,
+            11.633,
             1.9,
-            -47.058
+            -10.34
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2403,12 +2390,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@181",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@181",
+          "name": "@Area3D@273",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@273",
           "pos": [
-            13.596,
+            18.198,
             1.9,
-            -42.367
+            -59.598
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2416,12 +2403,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@183",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@183",
+          "name": "@Area3D@275",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@275",
           "pos": [
-            23.273,
+            23.808,
             1.9,
-            -60.271
+            -59.004
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2429,12 +2416,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@185",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@185",
+          "name": "@Area3D@277",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@277",
           "pos": [
-            25.38,
+            31.621,
             1.9,
-            -1.643
+            -60.478
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2442,12 +2429,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@187",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@187",
+          "name": "@Area3D@279",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@279",
           "pos": [
-            34.741,
+            28.466,
             1.9,
-            -60.52
+            -1.696
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2455,12 +2442,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@189",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@189",
+          "name": "@Area3D@281",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@281",
           "pos": [
-            35.992,
+            37.624,
             1.9,
-            -54.144
+            -56.043
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2468,12 +2455,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@191",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@191",
+          "name": "@Area3D@283",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@283",
           "pos": [
-            44.186,
+            41.881,
             1.9,
-            -58.523
+            -59.996
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2481,12 +2468,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@193",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@193",
+          "name": "@Area3D@285",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@285",
           "pos": [
-            50.24,
+            43.834,
             1.9,
-            -53.796
+            -55.457
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2494,12 +2481,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@195",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@195",
+          "name": "@Area3D@287",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@287",
           "pos": [
-            54.51,
+            47.256,
             1.9,
-            -60.459
+            -61.402
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2507,8 +2494,34 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@197",
-          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@197",
+          "name": "@Area3D@289",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@289",
+          "pos": [
+            49.296,
+            1.9,
+            -55.899
+          ],
+          "radius": 1.8,
+          "shape": "cylinder",
+          "yaw": 0.0
+        },
+        {
+          "height": 4.4,
+          "name": "@Area3D@291",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@291",
+          "pos": [
+            51.833,
+            1.9,
+            -60.046
+          ],
+          "radius": 1.8,
+          "shape": "cylinder",
+          "yaw": 0.0
+        },
+        {
+          "height": 4.4,
+          "name": "@Area3D@293",
+          "path": "Main/Level/Geometry/ForestNE/WorldCollision/@Area3D@293",
           "pos": [
             58.627,
             1.9,
@@ -2520,12 +2533,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@199",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@199",
+          "name": "@Area3D@295",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@295",
           "pos": [
-            -37.65,
+            -36.426,
             1.9,
-            42.221
+            19.395
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2533,12 +2546,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@201",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@201",
+          "name": "@Area3D@297",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@297",
           "pos": [
-            -35.726,
+            -37.569,
             1.9,
-            48.483
+            40.386
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2546,12 +2559,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@203",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@203",
+          "name": "@Area3D@299",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@299",
           "pos": [
-            -36.136,
+            -34.733,
             1.9,
-            53.334
+            60.95
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2559,12 +2572,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@205",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@205",
+          "name": "@Area3D@301",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@301",
           "pos": [
-            -36.591,
+            -30.027,
             1.9,
-            58.725
+            42.745
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2572,12 +2585,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@207",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@207",
+          "name": "@Area3D@303",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@303",
           "pos": [
-            -29.669,
+            -29.546,
             1.9,
-            43.802
+            48.541
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2585,12 +2598,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@209",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@209",
+          "name": "@Area3D@305",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@305",
           "pos": [
-            -29.643,
+            -28.069,
             1.9,
-            48.752
+            52.455
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2598,12 +2611,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@211",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@211",
+          "name": "@Area3D@307",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@307",
           "pos": [
-            -29.815,
+            -29.457,
             1.9,
-            57.973
+            59.053
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2611,12 +2624,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@213",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@213",
+          "name": "@Area3D@309",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@309",
           "pos": [
-            -25.732,
+            -22.327,
             1.9,
-            46.506
+            60.898
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2624,12 +2637,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@215",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@215",
+          "name": "@Area3D@311",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@311",
           "pos": [
-            -23.858,
+            -18.63,
             1.9,
-            54.897
+            11.086
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2637,12 +2650,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@217",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@217",
+          "name": "@Area3D@313",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@313",
           "pos": [
-            -19.923,
+            -18.765,
             1.9,
-            11.992
+            17.108
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2650,12 +2663,25 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@219",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@219",
+          "name": "@Area3D@315",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@315",
+          "pos": [
+            -18.415,
+            1.9,
+            25.594
+          ],
+          "radius": 1.8,
+          "shape": "cylinder",
+          "yaw": 0.0
+        },
+        {
+          "height": 4.4,
+          "name": "@Area3D@317",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@317",
           "pos": [
             -16.839,
             1.9,
-            17.893
+            53.893
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2663,12 +2689,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@221",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@221",
+          "name": "@Area3D@319",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@319",
           "pos": [
             -18.166,
             1.9,
-            22.335
+            58.335
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2676,12 +2702,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@223",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@223",
+          "name": "@Area3D@321",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@321",
           "pos": [
-            -17.059,
+            -13.028,
             1.9,
-            53.623
+            58.584
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2689,12 +2715,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@225",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@225",
+          "name": "@Area3D@323",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@323",
           "pos": [
-            -18.299,
+            -5.443,
             1.9,
-            60.661
+            54.773
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2702,12 +2728,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@227",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@227",
+          "name": "@Area3D@325",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@325",
           "pos": [
-            -13.393,
+            -7.174,
             1.9,
-            55.781
+            60.022
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2715,12 +2741,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@229",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@229",
+          "name": "@Area3D@327",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@327",
           "pos": [
-            -4.265,
+            -1.925,
             1.9,
-            54.084
+            13.31
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2728,25 +2754,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@231",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@231",
-          "pos": [
-            -4.494,
-            1.9,
-            59.631
-          ],
-          "radius": 1.8,
-          "shape": "cylinder",
-          "yaw": 0.0
-        },
-        {
-          "height": 4.4,
-          "name": "@Area3D@233",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@233",
+          "name": "@Area3D@329",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@329",
           "pos": [
             -1.093,
             1.9,
-            4.946
+            22.946
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2754,12 +2767,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@235",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@235",
+          "name": "@Area3D@331",
+          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@331",
           "pos": [
-            -0.252,
+            -1.192,
             1.9,
-            10.062
+            53.308
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2767,12 +2780,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@237",
-          "path": "Main/Level/Geometry/ForestSW/WorldCollision/@Area3D@237",
+          "name": "@Area3D@333",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@333",
           "pos": [
-            -1.702,
+            0.535,
             1.9,
-            47.72
+            0.935
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2780,12 +2793,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@239",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@239",
+          "name": "@Area3D@335",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@335",
           "pos": [
-            0.125,
+            0.53,
             1.9,
-            18.53
+            47.256
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2793,12 +2806,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@241",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@241",
+          "name": "@Area3D@337",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@337",
           "pos": [
-            0.864,
+            0.593,
             1.9,
-            22.808
+            57.903
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2806,12 +2819,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@243",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@243",
+          "name": "@Area3D@339",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@339",
           "pos": [
-            1.853,
+            6.25,
             1.9,
-            59.21
+            2.161
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2819,12 +2832,25 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@245",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@245",
+          "name": "@Area3D@341",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@341",
+          "pos": [
+            6.123,
+            1.9,
+            14.138
+          ],
+          "radius": 1.8,
+          "shape": "cylinder",
+          "yaw": 0.0
+        },
+        {
+          "height": 4.4,
+          "name": "@Area3D@343",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@343",
           "pos": [
             7.489,
             1.9,
-            4.338
+            22.338
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2832,12 +2858,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@247",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@247",
+          "name": "@Area3D@345",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@345",
           "pos": [
-            5.411,
+            7.138,
             1.9,
-            10.963
+            48.035
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2845,12 +2871,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@249",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@249",
+          "name": "@Area3D@347",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@347",
           "pos": [
-            6.263,
+            6.183,
             1.9,
-            19.138
+            52.331
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2858,12 +2884,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@251",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@251",
+          "name": "@Area3D@349",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@349",
           "pos": [
             5.605,
             1.9,
-            43.365
+            61.365
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2871,12 +2897,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@253",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@253",
+          "name": "@Area3D@351",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@351",
           "pos": [
-            4.738,
+            11.216,
             1.9,
-            48.839
+            4.411
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2884,12 +2910,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@255",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@255",
+          "name": "@Area3D@353",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@353",
           "pos": [
-            6.296,
+            9.721,
             1.9,
-            59.587
+            37.232
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2897,12 +2923,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@257",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@257",
+          "name": "@Area3D@355",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@355",
           "pos": [
-            11.336,
+            13.264,
             1.9,
-            43.251
+            39.832
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2910,12 +2936,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@259",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@259",
+          "name": "@Area3D@357",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@357",
           "pos": [
-            10.49,
+            11.069,
             1.9,
-            49.472
+            45.931
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2923,12 +2949,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@261",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@261",
+          "name": "@Area3D@359",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@359",
           "pos": [
-            10.221,
+            11.686,
             1.9,
-            55.511
+            53.414
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2936,12 +2962,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@263",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@263",
+          "name": "@Area3D@361",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@361",
           "pos": [
-            12.402,
+            16.981,
             1.9,
-            61.204
+            42.07
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2949,12 +2975,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@265",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@265",
+          "name": "@Area3D@363",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@363",
           "pos": [
-            18.07,
+            18.905,
             1.9,
-            35.331
+            48.736
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2962,12 +2988,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@267",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@267",
+          "name": "@Area3D@365",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@365",
           "pos": [
-            18.736,
+            17.472,
             1.9,
-            43.007
+            55.866
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2975,12 +3001,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@269",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@269",
+          "name": "@Area3D@367",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@367",
           "pos": [
-            19.947,
+            25.84,
             1.9,
-            54.549
+            5.305
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -2988,12 +3014,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@271",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@271",
+          "name": "@Area3D@369",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@369",
           "pos": [
-            18.996,
+            24.382,
             1.9,
-            59.727
+            16.141
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3001,12 +3027,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@273",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@273",
+          "name": "@Area3D@371",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@371",
           "pos": [
-            24.441,
+            24.57,
             1.9,
-            6.914
+            43.68
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3014,12 +3040,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@275",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@275",
+          "name": "@Area3D@373",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@373",
           "pos": [
-            24.17,
+            26.292,
             1.9,
-            16.481
+            48.73
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3027,12 +3053,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@277",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@277",
+          "name": "@Area3D@375",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@375",
           "pos": [
-            26.0,
+            22.062,
             1.9,
-            48.461
+            56.0
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3040,12 +3066,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@279",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@279",
+          "name": "@Area3D@377",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@377",
           "pos": [
-            23.522,
+            31.215,
             1.9,
-            58.766
+            13.694
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3053,12 +3079,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@281",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@281",
+          "name": "@Area3D@379",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@379",
           "pos": [
-            28.274,
+            31.669,
             1.9,
-            4.72
+            47.84
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3066,21 +3092,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@283",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@283",
-          "pos": [
-            31.578,
-            1.9,
-            11.15
-          ],
-          "radius": 1.8,
-          "shape": "cylinder",
-          "yaw": 0.0
-        },
-        {
-          "height": 4.4,
-          "name": "@Area3D@285",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@285",
+          "name": "@Area3D@381",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@381",
           "pos": [
             31.732,
             1.9,
@@ -3092,8 +3105,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@287",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@287",
+          "name": "@Area3D@383",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@383",
           "pos": [
             28.167,
             1.9,
@@ -3105,12 +3118,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@289",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@289",
+          "name": "@Area3D@385",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@385",
           "pos": [
-            37.902,
+            37.565,
             1.9,
-            5.708
+            7.605
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3118,12 +3131,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@291",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@291",
+          "name": "@Area3D@387",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@387",
           "pos": [
-            34.517,
+            42.783,
             1.9,
-            50.085
+            43.533
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3131,12 +3144,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@293",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@293",
+          "name": "@Area3D@389",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@389",
           "pos": [
-            36.567,
+            39.886,
             1.9,
-            55.297
+            53.579
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3144,12 +3157,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@295",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@295",
+          "name": "@Area3D@391",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@391",
           "pos": [
-            41.579,
+            41.484,
             1.9,
-            49.459
+            61.029
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3157,12 +3170,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@297",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@297",
+          "name": "@Area3D@393",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@393",
           "pos": [
-            43.029,
+            48.26,
             1.9,
-            55.619
+            46.813
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3170,12 +3183,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@299",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@299",
+          "name": "@Area3D@395",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@395",
           "pos": [
-            40.598,
+            48.374,
             1.9,
-            60.702
+            53.333
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3183,12 +3196,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@301",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@301",
+          "name": "@Area3D@397",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@397",
           "pos": [
-            46.398,
+            49.191,
             1.9,
-            47.352
+            59.158
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3196,12 +3209,12 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@303",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@303",
+          "name": "@Area3D@399",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@399",
           "pos": [
-            49.669,
+            56.102,
             1.9,
-            54.984
+            7.963
           ],
           "radius": 1.8,
           "shape": "cylinder",
@@ -3209,21 +3222,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@305",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@305",
-          "pos": [
-            49.653,
-            1.9,
-            60.433
-          ],
-          "radius": 1.8,
-          "shape": "cylinder",
-          "yaw": 0.0
-        },
-        {
-          "height": 4.4,
-          "name": "@Area3D@307",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@307",
+          "name": "@Area3D@401",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@401",
           "pos": [
             56.057,
             1.9,
@@ -3235,8 +3235,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@309",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@309",
+          "name": "@Area3D@403",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@403",
           "pos": [
             53.547,
             1.9,
@@ -3248,8 +3248,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@311",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@311",
+          "name": "@Area3D@405",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@405",
           "pos": [
             53.339,
             1.9,
@@ -3261,8 +3261,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@313",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@313",
+          "name": "@Area3D@407",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@407",
           "pos": [
             54.173,
             1.9,
@@ -3274,8 +3274,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@315",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@315",
+          "name": "@Area3D@409",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@409",
           "pos": [
             54.472,
             1.9,
@@ -3287,8 +3287,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@317",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@317",
+          "name": "@Area3D@411",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@411",
           "pos": [
             57.714,
             1.9,
@@ -3300,8 +3300,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@319",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@319",
+          "name": "@Area3D@413",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@413",
           "pos": [
             61.389,
             1.9,
@@ -3313,8 +3313,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@321",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@321",
+          "name": "@Area3D@415",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@415",
           "pos": [
             59.224,
             1.9,
@@ -3326,8 +3326,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@323",
-          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@323",
+          "name": "@Area3D@417",
+          "path": "Main/Level/Geometry/ForestSE/WorldCollision/@Area3D@417",
           "pos": [
             60.922,
             1.9,
@@ -3339,8 +3339,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@325",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple/WorldCollision/@Area3D@325",
+          "name": "@Area3D@419",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple/WorldCollision/@Area3D@419",
           "pos": [
             8.0,
             1.9,
@@ -3352,8 +3352,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@327",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple2/WorldCollision/@Area3D@327",
+          "name": "@Area3D@421",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple2/WorldCollision/@Area3D@421",
           "pos": [
             31.0,
             1.9,
@@ -3365,8 +3365,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@329",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple3/WorldCollision/@Area3D@329",
+          "name": "@Area3D@423",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple3/WorldCollision/@Area3D@423",
           "pos": [
             10.0,
             1.9,
@@ -3378,8 +3378,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@331",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple4/WorldCollision/@Area3D@331",
+          "name": "@Area3D@425",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple4/WorldCollision/@Area3D@425",
           "pos": [
             -3.0,
             1.9,
@@ -3391,8 +3391,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@333",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple5/WorldCollision/@Area3D@333",
+          "name": "@Area3D@427",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple5/WorldCollision/@Area3D@427",
           "pos": [
             -22.0,
             1.9,
@@ -3404,8 +3404,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@335",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple6/WorldCollision/@Area3D@335",
+          "name": "@Area3D@429",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple6/WorldCollision/@Area3D@429",
           "pos": [
             -24.0,
             1.9,
@@ -3417,8 +3417,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@337",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple7/WorldCollision/@Area3D@337",
+          "name": "@Area3D@431",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple7/WorldCollision/@Area3D@431",
           "pos": [
             26.0,
             1.9,
@@ -3430,8 +3430,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@339",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple8/WorldCollision/@Area3D@339",
+          "name": "@Area3D@433",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple8/WorldCollision/@Area3D@433",
           "pos": [
             50.0,
             1.9,
@@ -3443,8 +3443,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@341",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple9/WorldCollision/@Area3D@341",
+          "name": "@Area3D@435",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple9/WorldCollision/@Area3D@435",
           "pos": [
             -56.0,
             1.9,
@@ -3456,8 +3456,8 @@
         },
         {
           "height": 4.4,
-          "name": "@Area3D@343",
-          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple10/WorldCollision/@Area3D@343",
+          "name": "@Area3D@437",
+          "path": "Main/Level/Geometry/AutumnMaples/OctoberMaple10/WorldCollision/@Area3D@437",
           "pos": [
             -56.0,
             1.9,
