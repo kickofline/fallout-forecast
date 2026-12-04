@@ -105,6 +105,7 @@ var _sheet_flash := 0.0
 var _sheet_timer := 3.5
 var _sheet_dir := Vector3(0.5, 0.45, -0.74).normalized()
 var _puddle_sync_acc := 0.0
+var _blackout_blend := 0.0
 
 const WET_TEXTURES := [
 	"asphalt.png", "sidewalk.png", "pavers.png", "shingles_teal.png",
@@ -184,7 +185,10 @@ func _process(delta: float) -> void:
 				_mist_sheet.global_position = Vector3(cam_pos.x, cam_pos.y + 4.5, cam_pos.z)
 
 	var flare_cover := camera and preload("res://weapons/projectile.gd").protects(cam_pos, get_tree())
+	# The hazard ends at Clearing, but the local rain follows the easing storm.
 	var rain_intensity := intensity * (0.25 if flare_cover else 1.0)
+	var emitting := rain_intensity > 0.0 or _warming_rain
+	var rain_opacity := 1.0 if _warming_rain else smoothstep(0.0, 0.12, intensity)
 	var color := rain_color.lerp(acid_color, acid)
 	var wind_gust := intensity * (0.65 + 0.35 * sin(_wind_clock * 1.35))
 	var slant_x := 0.07 + 0.16 * wind_gust
@@ -192,13 +196,12 @@ func _process(delta: float) -> void:
 
 	if _web_mode:
 		var player := get_tree().get_first_node_in_group("local_player") as Player
-		var emitting := intensity > 0.01 or _warming_rain
 		var active_ratio := maxf(rain_intensity, 0.04 if _warming_rain else 0.0)
 		if _web_rain_mm:
 			_web_rain_mm.visible = emitting
 			if emitting:
 				var w_col := color
-				w_col.a = clampf(color.a * 1.48, 0.0, 0.86)
+				w_col.a = clampf(color.a * 1.48, 0.0, 0.86) * rain_opacity
 				_web_rain_material.set_shader_parameter("rain_color", w_col)
 				_web_rain_material.set_shader_parameter("cam_pos", cam_pos)
 				_web_rain_material.set_shader_parameter("wind_vel", Vector3(slant_x * fall_speed, -fall_speed, slant_z * fall_speed))
@@ -211,36 +214,27 @@ func _process(delta: float) -> void:
 				var sp_downpour := Color(0.70, 0.88, 0.78, lerpf(0.46, 0.72, storm_t))
 				var sp_acid := Color(0.68, 1.0, 0.38, 0.82)
 				var ground_y := (player.global_position.y + 0.04) if player else (cam_pos.y - 1.62)
-				_web_splash_material.set_shader_parameter("splash_color", sp_downpour.lerp(sp_acid, acid))
+				var sp_col := sp_downpour.lerp(sp_acid, acid)
+				sp_col.a *= rain_opacity
+				_web_splash_material.set_shader_parameter("splash_color", sp_col)
 				_web_splash_material.set_shader_parameter("cam_pos", cam_pos)
 				_web_splash_material.set_shader_parameter("ground_y", ground_y)
 				_web_splash_material.set_shader_parameter("active_ratio", active_ratio)
 				_web_splash_material.set_shader_parameter("acid_amount", acid)
 				_web_splash_material.set_shader_parameter("lightning_boost", glow)
 				_web_splash_material.set_shader_parameter("clock", _sky_clock)
-		if _mist_sheet and _mist_material:
-			var mist_i := clampf((rain_intensity - 0.12) / 0.88, 0.0, 1.0)
-			_mist_sheet.visible = mist_i > 0.01 or _warming_rain
-			if _mist_sheet.visible:
-				var mist_col := Color(0.24, 0.36, 0.32, 0.24).lerp(Color(0.26, 0.58, 0.20, 0.32), acid)
-				_mist_material.set_shader_parameter("sheet_color", mist_col)
-				_mist_material.set_shader_parameter("intensity", 0.02 if _warming_rain and mist_i <= 0.01 else mist_i)
-				_mist_material.set_shader_parameter("wind_slant", slant_x)
-				_mist_material.set_shader_parameter("lightning_boost", glow)
-				_mist_material.set_shader_parameter("clock", _sky_clock)
 		_update_web_shelter_hole(player)
 	else:
-		var emitting := intensity > 0.01 or _warming_rain
 		_rain_process.direction = Vector3(slant_x, -1.0, slant_z).normalized()
 		_near_rain_process.direction = Vector3(slant_x * 1.15, -1.0, slant_z).normalized()
 
 		_rain.amount_ratio = maxf(rain_intensity, 0.03 if _warming_rain else 0.0)
 		_rain.emitting = emitting
-		_rain_material.set_shader_parameter("rain_color", color)
+		_rain_material.set_shader_parameter("rain_color", Color(color, color.a * rain_opacity))
 		_rain_material.set_shader_parameter("lightning_boost", glow * 1.2)
 
 		var near_color := color
-		near_color.a = clampf(color.a * 0.55, 0.0, 0.34)
+		near_color.a = clampf(color.a * 0.55, 0.0, 0.34) * rain_opacity
 		_near_rain.amount_ratio = maxf(rain_intensity, 0.05 if _warming_rain else 0.0)
 		_near_rain.emitting = emitting
 		_near_rain_material.set_shader_parameter("rain_color", near_color)
@@ -252,23 +246,25 @@ func _process(delta: float) -> void:
 			var sp_downpour := Color(0.62, 0.80, 0.70, lerpf(0.36, 0.60, storm_t))
 			var sp_acid := Color(0.64, 1.0, 0.34, 0.74)
 			var sp_col := sp_downpour.lerp(sp_acid, acid)
+			sp_col.a *= rain_opacity
 			_splash_material.set_shader_parameter("splash_color", sp_col)
 			_splash_material.set_shader_parameter("acid_amount", acid)
 			_splash_material.set_shader_parameter("lightning_boost", glow)
 
-		if _mist_sheet and _mist_material:
-			var mist_i := clampf((rain_intensity - 0.12) / 0.88, 0.0, 1.0)
-			_mist_sheet.visible = mist_i > 0.01 or _warming_rain
-			if _mist_sheet.visible:
-				var mist_col := Color(0.24, 0.36, 0.32, 0.24).lerp(Color(0.26, 0.58, 0.20, 0.32), acid)
-				_mist_material.set_shader_parameter("sheet_color", mist_col)
-				_mist_material.set_shader_parameter("intensity", 0.02 if _warming_rain and mist_i <= 0.01 else mist_i)
-				_mist_material.set_shader_parameter("wind_slant", slant_x)
-				_mist_material.set_shader_parameter("lightning_boost", glow)
-				_mist_material.set_shader_parameter("clock", _sky_clock)
+	if _mist_sheet and _mist_material:
+		var mist_i := maxf(clampf((rain_intensity - 0.12) / 0.88, 0.0, 1.0), 0.02 if _warming_rain else 0.0)
+		_mist_sheet.visible = mist_i > 0.01
+		if _mist_sheet.visible:
+			var mist_col := Color(0.24, 0.36, 0.32, 0.24).lerp(Color(0.26, 0.58, 0.20, 0.32), acid)
+			_mist_material.set_shader_parameter("sheet_color", mist_col)
+			_mist_material.set_shader_parameter("intensity", mist_i)
+			_mist_material.set_shader_parameter("wind_slant", slant_x)
+			_mist_material.set_shader_parameter("lightning_boost", glow)
+			_mist_material.set_shader_parameter("clock", _sky_clock)
 
 	var blackout := WeatherManager.wave_modifier() == WeatherManager.WavePlan.BLACKOUT and WeatherManager.is_storm_active()
-	var darken := 0.60 if blackout else 1.0
+	_blackout_blend = move_toward(_blackout_blend, 1.0 if blackout else 0.0, delta * 1.15)
+	var darken := lerpf(1.0, 0.60, _blackout_blend)
 
 	# Phase-graded atmospheric colors (cold blue Calm -> moody acid-slate Downpour -> toxic Acid Storm -> warm Clearing).
 	var calm_fog := fog_color
@@ -304,9 +300,8 @@ func _process(delta: float) -> void:
 
 	if _environment:
 		# Never toggle fog_enabled or volumetric_fog_enabled at runtime: vary density only.
-		var fog := _sample_fog(intensity)
-		if blackout:
-			fog = fog * 1.35 + minf(intensity, 0.3) * 0.032
+		var fog := _sample_fog(intensity) * lerpf(1.0, 1.35, _blackout_blend)
+		fog += minf(intensity, 0.3) * 0.032 * _blackout_blend
 		if _web_mode:
 			# Match desktop's stacked exponential + volumetric fog haze depth in storms.
 			fog *= lerpf(1.02, 1.32, storm_t)
@@ -319,8 +314,7 @@ func _process(delta: float) -> void:
 			var vfog := lerpf(0.007, 0.028, storm_t)
 			vfog = lerpf(vfog, 0.036, acid)
 			vfog = lerpf(vfog, 0.012, _clearing_blend * (1.0 - storm_t * 0.5))
-			if blackout:
-				vfog *= 1.35
+			vfog *= lerpf(1.0, 1.35, _blackout_blend)
 			if flare_cover:
 				vfog *= 0.52
 			_environment.volumetric_fog_density = vfog * (1.0 - glow * 0.32)
@@ -352,8 +346,7 @@ func _process(delta: float) -> void:
 	# Update streetlamp volumetric shaft cones (desktop + batched Web).
 	if not _shaft_materials.is_empty():
 		var shaft_boost := lerpf(0.45, 1.08, storm_t) + acid * 0.12 + _clearing_blend * 0.10
-		if blackout:
-			shaft_boost *= 0.22
+		shaft_boost *= lerpf(1.0, 0.22, _blackout_blend)
 		for mat in _shaft_materials:
 			mat.set_shader_parameter("storm_boost", shaft_boost)
 			mat.set_shader_parameter("clock", _sky_clock)
