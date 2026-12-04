@@ -26,18 +26,18 @@ RATE = 16000
 METER = pyln.Meter(RATE)
 TARGET_LUFS = -16.2
 TRUE_PEAK_DB = -1.6  # headroom for Vorbis reconstruction
-# Listening reel: (take, storm 0-1, lightning breakup at seconds or None, gap after).
+# Listening reel (~75 s): (take, storm 0-1, lightning breakup at seconds or None, gap after).
 REEL = (
-    ("run_intro_8", 0.0, None, 0.6),
-    ("seek_cover_1", 0.3, None, 0.5),
-    ("cover_ok_1", 0.3, None, 0.7),
-    ("puddle_hint_2", 0.4, None, 0.7),
-    ("decon_hint_1", 0.0, None, 0.7),
-    ("downpour_1", 0.8, 1.55, 0.7),
-    ("wave4_leak_1", 0.5, None, 0.8),
-    ("cumulus_spawn_1", 1.0, 2.6, 0.4),
-    ("signal_lost_1", 1.0, None, 1.5),
-    ("signal_restored_1", 0.0, None, 0.0),
+    ("run_intro_8", 0.0, None, 0.55),
+    ("district_flavor_14", 0.0, None, 0.55),
+    ("enemy_sleet_1", 0.45, None, 0.50),
+    ("low_health_1", 0.65, None, 0.45),
+    ("calm_chatter_3", 0.0, None, 0.55),
+    ("wave4_leak_1", 0.55, None, 0.60),
+    ("acid_storm_1", 0.90, 1.80, 0.50),
+    ("signal_lost_1", 1.0, None, 1.25),
+    ("signal_restored_1", 0.0, None, 0.65),
+    ("run_lost_1", 0.15, None, 0.0),
 )
 
 
@@ -246,7 +246,7 @@ def limit(audio: np.ndarray, ceiling: float) -> np.ndarray:
     )
 
 
-def write_ogg(path: Path, audio: np.ndarray, compression=0.83) -> None:
+def write_ogg(path: Path, audio: np.ndarray, compression=0.89) -> None:
     with sf.SoundFile(path, "w", RATE, 1, format="OGG", subtype="VORBIS", compression_level=compression) as file:
         for start in range(0, len(audio), RATE):
             file.write(audio[start:start + RATE])
@@ -267,16 +267,16 @@ def normalize(audio: np.ndarray) -> np.ndarray:
     return mastered * min(1.0, ceiling / tp)
 
 
-def render_take(path: Path, audio: np.ndarray) -> dict:
+def render_take(path: Path, audio: np.ndarray, compression: float = 0.89) -> dict:
     mastered = normalize(audio)
-    write_ogg(path, mastered)
+    write_ogg(path, mastered, compression=compression)
     decoded, _ = sf.read(path)
     peak = true_peak(decoded)
     for _ in range(4):
         if peak <= db(-1.05):
             break
         mastered = mastered * (db(-1.25) / peak)
-        write_ogg(path, mastered)
+        write_ogg(path, mastered, compression=compression)
         decoded, _ = sf.read(path)
         peak = true_peak(decoded)
     return {
@@ -330,7 +330,9 @@ def reports(bank: Path, raw: Path, out: Path, metrics: list[dict]) -> None:
         reel.extend((radio, np.zeros(samples(gap))))
         if name in ("seek_cover_1", "signal_lost_1"):
             sf.write(out / f"{name}_clean.wav", normalize(clean_take(raw / f"{name}.wav")), RATE)
-    write_ogg(out / "sample_reel_v2.ogg", limit(np.concatenate(reel), db(-1.2)), compression=0.3)
+    reel_audio = limit(np.concatenate(reel), db(-1.2))
+    write_ogg(out / "sample_reel_v3.ogg", reel_audio, compression=0.5)
+    write_ogg(out / "sample_reel.ogg", reel_audio, compression=0.5)
 
 
 def main() -> None:
@@ -338,6 +340,7 @@ def main() -> None:
     parser.add_argument("--raw", required=True, type=Path)
     parser.add_argument("--out", default=ROOT / "assets/audio/dispatch", type=Path)
     parser.add_argument("--reports", type=Path)
+    parser.add_argument("--compression", type=float, default=0.89)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     metrics = []
@@ -346,7 +349,7 @@ def main() -> None:
             name = f"{row['cue']}_{row['take']}"
             clean = clean_take(args.raw / f"{name}.wav")
             rng = np.random.default_rng(zlib.crc32(name.encode()))
-            metrics.append(render_take(args.out / f"{name}.ogg", master(clean, row, rng)))
+            metrics.append(render_take(args.out / f"{name}.ogg", master(clean, row, rng), compression=args.compression))
     render_effects(args.out)
     if args.reports:
         reports(args.out, args.raw, args.reports, metrics)

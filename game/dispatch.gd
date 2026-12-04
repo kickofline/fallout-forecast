@@ -15,22 +15,36 @@ const STALE_AFTER := [6.0, 20.0, 10.0, 8.0]
 const COOLDOWN := {
 	"run_intro": 0.0, "seek_cover": 16.0, "cover_ok": 15.0, "first_exposure": 0.0,
 	"puddle_hint": 24.0, "decon_hint": 35.0, "suit_low": 20.0, "suit_critical": 16.0,
+	"low_health": 22.0, "med_tin_hint": 30.0, "suit_patch_hint": 30.0,
+	"decon_low": 45.0, "decon_empty": 60.0, "cursed_gun": 120.0, "legendary_gun": 180.0,
+	"bleach_bomb": 18.0, "bait_radio": 18.0, "sandbag": 18.0, "scrap_ready": 75.0,
 	"revive_teammate": 15.0, "you_downed": 10.0, "you_revived": 10.0, "turned": 15.0,
 	"you_out": 10.0, "teammate_turned": 18.0, "wipe_risk": 24.0, "airdrop_inbound": 22.0,
 	"vending": 32.0, "mutation_draft": 28.0, "wave_clear": 18.0, "downpour": 30.0,
 	"lightning_near": 30.0, "district_flavor": 76.0, "calm_chatter": 55.0,
 	"armor_flank": 240.0, "kill_streak": 48.0, "out_of_ammo": 40.0,
+	"enemy_sleet": 240.0, "enemy_smog": 240.0, "enemy_static": 240.0,
+	"enemy_thunderhead": 240.0, "enemy_undertow": 240.0, "enemy_mister": 240.0,
+	"enemy_gutter": 240.0,
 }
-const URGENCY := {"you_downed": 2, "turned": 2, "acid_storm": 2, "cumulus_spawn": 2,
-	"run_won": 4, "run_lost": 4}
+const URGENCY := {"low_health": 1, "you_downed": 2, "turned": 2, "acid_storm": 2,
+	"cumulus_spawn": 2, "run_won": 4, "run_lost": 4}
 const WAVE_CUES := [&"wave1_advisory", &"wave2_start", &"wave3_start", &"wave4_leak", &"wave5_start"]
 const LESSON_GOALS := {
 	"seek_cover": 3, "cover_ok": 3, "first_exposure": 3, "puddle_hint": 3,
 	"decon_hint": 2, "suit_low": 2, "vending": 2, "airdrop_inbound": 2,
-	"mutation_draft": 2, "revive_teammate": 2, "shield_dome": 1, "umbrella": 1, "lightning_rod": 1,
+	"mutation_draft": 2, "revive_teammate": 2, "shield_dome": 1, "umbrella": 1,
+	"lightning_rod": 1, "bleach_bomb": 1, "bait_radio": 1, "sandbag": 1,
+	"med_tin_hint": 1, "suit_patch_hint": 1, "scrap_ready": 2,
 }
 const GEAR := {
 	"shield_dome": "shield_dome", "umbrella": "umbrella", "lightning_rod": "lightning_rod",
+	"bleach_bomb": "bleach_bomb", "bait_radio": "bait_radio", "sandbag": "sandbag",
+}
+const ENEMY_CUES := {
+	"Sleet": "enemy_sleet", "Smog": "enemy_smog", "Static": "enemy_static",
+	"Thunderhead": "enemy_thunderhead", "Undertow": "enemy_undertow",
+	"Mister": "enemy_mister", "Gutter": "enemy_gutter",
 }
 
 var _catalog: Dictionary
@@ -97,6 +111,15 @@ var _gear_announced := {}
 var _streak_kills := 0
 var _streak_until := 0.0
 var _empty_gun_serial := 0
+var _health_ratio := 1.0
+var _enemies_announced := {}
+var _next_enemy_callout := 0.0
+var _seen_special_weapons := {}
+var _med_tin_count := 0
+var _suit_patch_count := 0
+var _needs_med_tin := false
+var _needs_suit_patch := false
+var _scrap_reminded_wave := 0
 
 
 func _ready() -> void:
@@ -261,6 +284,14 @@ func _still_relevant(request: Dictionary) -> bool:
 			return _player.in_puddle
 		"decon_hint":
 			return _player.suit_integrity <= 70.0 and not WeatherManager.is_storm_active() and GameManager.decon_charges > 0
+		"low_health":
+			return _player.state == "ok" and _player.health <= _player.max_health * 0.40
+		"med_tin_hint":
+			return _player.state == "ok" and _player.health < _player.max_health * 0.85 and _slot_count(RunLoot.holder(_player), "med_tin") > 0
+		"suit_patch_hint":
+			return _player.state == "ok" and _player.suit_integrity < 80.0 and _slot_count(RunLoot.holder(_player), "suit_patch") > 0
+		"scrap_ready":
+			return WeatherManager.phase == WeatherManager.Phase.CALM and RunLoot.holder(_player).scrap >= 12
 		"armor_flank":
 			return _sees_hailstone()
 		"out_of_ammo":
@@ -431,9 +462,13 @@ func _begin(player: Player) -> void:
 	_player = player
 	_first_run = true
 	_suit = player.suit_integrity
+	_health_ratio = player.health / maxf(player.max_health, 1.0)
 	_self_revives = player.self_revives
 	_states[player.get_instance_id()] = player.state
-	_scrap = RunLoot.holder(player).scrap
+	var holder := RunLoot.holder(player)
+	_scrap = holder.scrap
+	_med_tin_count = _slot_count(holder, "med_tin")
+	_suit_patch_count = _slot_count(holder, "suit_patch")
 	_decon_charges = GameManager.decon_charges
 	_flavor_due = _clock + 40.0
 	cue(&"run_intro")
@@ -449,6 +484,15 @@ func _reset_run() -> void:
 	_gear_announced.clear()
 	_heard_chatter.clear()
 	_run_lessons.clear()
+	_enemies_announced.clear()
+	_seen_special_weapons.clear()
+	_next_enemy_callout = 0.0
+	_health_ratio = 1.0
+	_med_tin_count = 0
+	_suit_patch_count = 0
+	_needs_med_tin = false
+	_needs_suit_patch = false
+	_scrap_reminded_wave = 0
 	_chatter_wave = -1
 	_chatter_count = 0
 	_streak_kills = 0
@@ -510,6 +554,7 @@ func _poll_world() -> void:
 	_poll_hazards()
 	_poll_players()
 	_poll_supplies()
+	_poll_enemies()
 	if _clock >= float(_next_allowed.get("armor_flank", 0.0)) and _sees_hailstone():
 		cue(&"armor_flank")
 		# Back off polling while the call is queued or if it expires.
@@ -545,6 +590,34 @@ func _sees_hailstone() -> bool:
 				and WeaponCombat.clear_path(camera.get_world_3d(), camera.global_position, core):
 			return true
 	return false
+
+
+func _poll_enemies() -> void:
+	if _player.state != "ok" or _clock < _next_enemy_callout:
+		return
+	var camera := RunLoot.holder(_player).camera
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as EnemyBase
+		if enemy == null or enemy.is_queued_for_deletion() or enemy.health <= 0.0 or enemy.data == null:
+			continue
+		if enemy.is_in_group("miniboss") or enemy.is_in_group("boss"):
+			continue
+		var cue_name: String = ENEMY_CUES.get(enemy.data.display_name, "")
+		if cue_name.is_empty() or _enemies_announced.has(cue_name):
+			continue
+		var core := enemy.global_position + Vector3.UP * 1.2
+		var sight := core - camera.global_position
+		var d2 := sight.length_squared()
+		var spotted := d2 <= 16.0 * 16.0 or (
+			d2 <= 28.0 * 28.0
+			and sight.normalized().dot(-camera.global_basis.z) > 0.55
+			and WeaponCombat.clear_path(camera.get_world_3d(), camera.global_position, core)
+		)
+		if spotted:
+			_enemies_announced[cue_name] = true
+			_next_enemy_callout = _clock + 14.0
+			cue(StringName(cue_name), {"wave": WeatherManager.wave})
+			return
 
 
 func _on_combat_hit(killed: bool, _critical: bool) -> void:
@@ -583,6 +656,10 @@ func _poll_hazards() -> void:
 			cue(&"suit_critical")
 		elif _suit > 50.0 and _player.suit_integrity <= 50.0:
 			cue(&"suit_low")
+		var hp_ratio := _player.health / maxf(_player.max_health, 1.0)
+		if _health_ratio > 0.35 and hp_ratio <= 0.35:
+			cue(&"low_health")
+		_health_ratio = hp_ratio
 		if _player.suit_integrity >= 99.0 and _suit < 99.0 and _clock < _decon_until:
 			_decon_until = -1.0
 			_practice("decon_hint")
@@ -653,8 +730,18 @@ func _poll_supplies() -> void:
 		cue(&"vending")
 	if (vending or _near_vending) and holder.scrap < _scrap:
 		_practice("vending")
+		_practice("scrap_ready")
 	_scrap = holder.scrap
 	_near_vending = vending
+	if (
+		WeatherManager.phase == WeatherManager.Phase.CALM
+		and WeatherManager.wave >= 2
+		and not GameManager.is_voting()
+		and holder.scrap >= 12
+		and _scrap_reminded_wave != WeatherManager.wave
+	):
+		_scrap_reminded_wave = WeatherManager.wave
+		cue(&"scrap_ready", {"phase": WeatherManager.Phase.CALM})
 	var drop := GameManager.crates.airdrop as SupplyStation
 	if is_instance_valid(drop):
 		var id := drop.get_instance_id()
@@ -680,6 +767,42 @@ func _poll_supplies() -> void:
 		elif available < had:
 			_practice(GEAR[id])
 		_gear_announced[id] = available
+	var med_tins := _slot_count(holder, "med_tin")
+	if med_tins < _med_tin_count:
+		_practice("med_tin_hint")
+	var needs_med_tin := med_tins > 0 and _player.state == "ok" and _player.health <= _player.max_health * 0.75
+	if needs_med_tin and not _needs_med_tin:
+		cue(&"med_tin_hint")
+	_needs_med_tin = needs_med_tin
+	_med_tin_count = med_tins
+	var patches := _slot_count(holder, "suit_patch")
+	if patches < _suit_patch_count:
+		_practice("suit_patch_hint")
+	var needs_suit_patch := patches > 0 and _player.state == "ok" and _player.suit_integrity <= 70.0
+	if needs_suit_patch and not _needs_suit_patch:
+		cue(&"suit_patch_hint")
+	_needs_suit_patch = needs_suit_patch
+	_suit_patch_count = patches
+	for item in holder.slots:
+		if item == null:
+			continue
+		var definition := ItemCatalog.definition(item.id)
+		if definition == null:
+			continue
+		if definition.legendary and not _seen_special_weapons.has("legendary_" + item.id):
+			_seen_special_weapons["legendary_" + item.id] = true
+			cue(&"legendary_gun")
+		elif definition.is_cursed() and not _seen_special_weapons.has("cursed_" + item.id):
+			_seen_special_weapons["cursed_" + item.id] = true
+			cue(&"cursed_gun")
+
+
+func _slot_count(holder: WeaponHolder, id: String) -> int:
+	var total := 0
+	for item in holder.slots:
+		if item and item.id == id:
+			total += item.count
+	return total
 
 
 func _empty_gun(holder: WeaponHolder) -> int:
@@ -695,6 +818,10 @@ func _empty_gun(holder: WeaponHolder) -> int:
 func _on_decon_changed(charges: int) -> void:
 	if is_instance_valid(_player) and charges < _decon_charges:
 		_decon_until = _clock + 0.95
+		if charges == 1:
+			cue(&"decon_low")
+		elif charges == 0:
+			cue(&"decon_empty")
 	_decon_charges = charges
 
 
