@@ -536,7 +536,7 @@ func _layout_touch_terminal(touch: bool, target: float) -> void:
 		elif row is Button:
 			row.custom_minimum_size.y = target if touch else (34.0 if row is FrontEndTheme.RockerSwitch else 38.0)
 	for meter: FrontEndTheme.MeterSlider in _settings_meters:
-		meter.set_track_height(target * 0.6 if touch else 22.0)
+		meter.set_track_height(target if touch else 22.0)
 	_suit_actions.columns = 2 if touch else 1
 	_suit_panel.custom_minimum_size.x = 540.0 if touch else 388.0
 	if _suit_aligner:

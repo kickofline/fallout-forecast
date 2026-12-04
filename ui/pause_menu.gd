@@ -189,7 +189,7 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if visible and _glyph_bar:
-		_glyph_bar.visible = not TouchInput.enabled
+		_glyph_bar.visible = not FrontEndTheme.touch_glyphs()
 		if _glyph_bar.visible:
 			_glyph_bar.items = [
 				[BroadcastUI.input_hint("inventory"), "RIG", RunTheme.CYAN],

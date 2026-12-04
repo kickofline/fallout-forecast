@@ -3,7 +3,7 @@ extends Node
 ## single mouse for GUI controls outside the live touch overlay.
 ##
 ## The game is always 4:3 (stretch aspect KEEP). On wide landscape phones the
-## web shell draws the move stick, look pad, action buttons and hotbar as HTML
+## web shell draws the move stick and action buttons as HTML
 ## over the black side bars, outside Godot's clipped content rect, and
 ## `bars` is true. TouchControls polls that input every frame.
 
@@ -90,7 +90,7 @@ func poll_bars() -> String:
 	return raw if raw is String else ""
 
 
-## Mirrors the in-run button set, captions and hotbar into the side bars.
+## Mirrors the visible in-run actions and captions into the side bars.
 func push_bar_hud(state: Dictionary) -> void:
 	if _browser != null:
 		_browser.setHud(JSON.stringify(state))

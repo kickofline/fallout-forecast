@@ -44,6 +44,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pad = Settings.using_gamepad
 	_build_ui()
+	TouchInput.layout_changed.connect(_refresh_hints)
 	_refresh_hints()
 	_apply_bay_styles(-1)
 	hide()
@@ -139,11 +140,12 @@ func _build_ui() -> void:
 
 
 func _refresh_hints() -> void:
+	var touch := TouchInput.enabled and not _pad
 	for i in _bays.size():
-		_bays[i].key_glyph = PAD_HINTS[i] if _pad else str(i + 1)
+		_bays[i].key_glyph = "" if touch else (PAD_HINTS[i] if _pad else str(i + 1))
 		_bays[i].queue_redraw()
 	if _glyph_bar:
-		if TouchInput.enabled and not _pad:
+		if touch:
 			_glyph_bar.items = [["TAP", "EQUIP", RunTheme.AMBER]]
 		elif _pad:
 			_glyph_bar.items = [
@@ -566,8 +568,9 @@ class _WeaponBay extends PanelContainer:
 			draw_rect(Rect2(2.0, 2.0, size.x - 4.0, 3.0), RunTheme.AMBER)
 
 		# Molded keycap at top-left.
-		RunTheme.draw_keycap(self, Vector2(14.0, 10.0), key_glyph,
-			RunTheme.AMBER if (_focused or _confirmed) else RunTheme.CYAN, 16, _focused or _confirmed)
+		if not key_glyph.is_empty():
+			RunTheme.draw_keycap(self, Vector2(14.0, 10.0), key_glyph,
+				RunTheme.AMBER if (_focused or _confirmed) else RunTheme.CYAN, 16, _focused or _confirmed)
 
 		# Role stamp + indicator LED at top-right.
 		var role := ItemStatCard.role_tag(kit_id)

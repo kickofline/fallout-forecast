@@ -48,6 +48,10 @@ var _chat_edit := LineEdit.new()
 var _leaving := false
 var _dragging_suit := false
 var _ordered_slots: Array[Dictionary] = []
+var _touch_targets: Array[Control] = []
+var _chat_heading_row: HBoxContainer
+var _chat_quick_row: HBoxContainer
+var _quick_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -125,6 +129,8 @@ void fragment() {
 		retro.get_node("VHS").hide()
 		add_child(retro)
 
+	for control in _touch_targets:
+		control.set_meta(&"desk_minimum", control.custom_minimum_size)
 	TouchInput.layout_changed.connect(_layout_touch_actions)
 	_layout_touch_actions()
 
@@ -178,9 +184,10 @@ func _build_top_bar(parent: Control) -> void:
 	BroadcastUI.focus_sound(_name_edit)
 	_name_edit.focus_exited.connect(func(): _on_name_commit(_name_edit.text))
 	row.add_child(_name_edit)
+	_touch_targets.append(_name_edit)
 
 	# Suit Gear Locker Toggle
-	_suit_toggle = _switch(row, "SUIT RIG", _toggle_suit_drawer, "system", 34, true)
+	_suit_toggle = _switch(row, "SUIT RIG", _toggle_suit_drawer, "system", 36, true)
 	_suit_toggle.custom_minimum_size.x = 96
 
 	var spacer := Control.new()
@@ -420,6 +427,7 @@ func _build_chat(parent: Control) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 5)
 	v.add_child(top)
+	_chat_heading_row = top
 	var led := FrontEndTheme.StatusLed.new(7.5, FrontEndTheme.CYAN, true)
 	led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(led)
@@ -429,6 +437,12 @@ func _build_chat(parent: Control) -> void:
 	for pair: Array in QUICK:
 		var b := _switch(top, str(pair[0]), func(): Net.send_chat(str(pair[1])), "channel", 24, true)
 		b.add_theme_font_size_override("font_size", 15)
+		_quick_buttons.append(b)
+
+	_chat_quick_row = HBoxContainer.new()
+	_chat_quick_row.add_theme_constant_override("separation", 5)
+	_chat_quick_row.hide()
+	v.add_child(_chat_quick_row)
 
 	var log_frame := PanelContainer.new()
 	log_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -452,6 +466,7 @@ func _build_chat(parent: Control) -> void:
 	_chat_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chat_edit.text_submitted.connect(_send_chat)
 	row.add_child(_chat_edit)
+	_touch_targets.append(_chat_edit)
 	var send := _switch(row, "TX", func(): _send_chat(_chat_edit.text, false), "system", 30, true)
 	send.custom_minimum_size.x = 56
 	send.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -711,9 +726,18 @@ func _on_suit_changed(color: int, skin: int) -> void:
 
 
 func _layout_touch_actions() -> void:
-	var height := maxf(36.0, 44.0 * TouchInput.units_per_css_pixel()) if TouchInput.enabled else 36.0
-	for button in [_ready_button, _force_button, _leave_button, _suit_toggle]:
-		button.custom_minimum_size.y = height
+	var target := FrontEndTheme.touch_target()
+	for control in _touch_targets:
+		var initial: Vector2 = control.get_meta(&"desk_minimum")
+		control.custom_minimum_size = Vector2(maxf(initial.x, target), maxf(initial.y, target))
+	_suit_rig.set_touch_target(target)
+	_suit_drawer.z_index = 1 if TouchInput.enabled else 0
+	_chat_quick_row.visible = TouchInput.enabled
+	var quick_parent := _chat_quick_row if TouchInput.enabled else _chat_heading_row
+	for button in _quick_buttons:
+		if button.get_parent() != quick_parent:
+			button.reparent(quick_parent, false)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if TouchInput.enabled else Control.SIZE_FILL
 
 
 func _is_ready(peer_id: int) -> bool:
@@ -729,6 +753,7 @@ func _switch(parent: Control, caption: String, action: Callable, role := "defaul
 	FrontEndTheme.wire_switch(b, "ui_click")
 	b.pressed.connect(action)
 	parent.add_child(b)
+	_touch_targets.append(b)
 	return b
 
 

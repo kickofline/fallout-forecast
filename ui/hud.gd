@@ -298,9 +298,9 @@ func _update_center(player: Player, delta: float) -> void:
 	_reticle.bleed = player.bleed_left / maxf(player.current_bleed_out_time(), 0.01) if player.state == "downed" else 0.0
 	_reticle.bleed_seconds = ceili(player.bleed_left)
 	if interacting:
-		_prompt.show_raw("USE" if TouchInput.enabled else key, prompt, BroadcastUI.HELMET_AMBER)
+		_prompt.show_raw("USE" if FrontEndTheme.touch_glyphs() else key, prompt, BroadcastUI.HELMET_AMBER)
 	elif player.state == "turned":
-		_prompt.show_glyph("BITE" if TouchInput.enabled else BroadcastUI.input_hint("fire"), "bite", "", BroadcastUI.HELMET_ACID)
+		_prompt.show_glyph("BITE" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("fire"), "bite", "", BroadcastUI.HELMET_ACID)
 	_prompt.visible = interacting or player.state == "turned"
 
 	var spectating := player.state == "out" and SpectatorView.has_target(get_tree(), player)
@@ -441,7 +441,7 @@ func _update_weapon(player: Player, delta: float) -> void:
 	_reticle.reload = reload_prog
 	_reticle.jammed = jammed
 	if is_gun and count == 0 and not reloading and not jammed and holder.selected_reserve() > 0 and not _prompt.visible:
-		_prompt.show_glyph(BroadcastUI.input_hint("reload"), "reload", "", BroadcastUI.HELMET_AMBER)
+		_prompt.show_glyph("RELOAD" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("reload"), "reload", "", BroadcastUI.HELMET_AMBER)
 		_prompt.visible = true
 
 	_armory_hot = maxf(0.0, _armory_hot - delta)

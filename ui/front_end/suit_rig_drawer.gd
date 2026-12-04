@@ -115,9 +115,9 @@ func _init(compact := false) -> void:
 ## Touch: chips and dial buttons at least `height` tall (0 restores them).
 func set_touch_target(height: float) -> void:
 	for swatch in _swatches:
-		swatch.custom_minimum_size.y = maxf(height * 0.8, _chip_h)
+		swatch.custom_minimum_size = Vector2(maxf(height, 40.0), maxf(height, _chip_h))
 	for button in _dial_buttons:
-		button.custom_minimum_size = Vector2(maxf(height, 38.0), maxf(height * 0.8, 34.0))
+		button.custom_minimum_size = Vector2(maxf(height, 38.0), maxf(height, 34.0))
 
 
 func focus_selected() -> void:

@@ -238,6 +238,7 @@
 
     #install-tip p { margin: 0 0 4px; }
     #install-tip button {
+      min-height: 44px;
       padding: 4px 10px;
       border: 1px solid var(--cyan);
       background: var(--panel);
@@ -456,9 +457,9 @@
     .tc-orb.on, .tc-key.on, #tc-ready.on {
       color: var(--paper);
       background: color-mix(in srgb, var(--ac, var(--acid)) 30%, rgba(4, 7, 10, .85));
-      transform: scale(.94);
+      scale: .94;
     }
-    .tc-key.on { transform: none; }
+    .tc-key.on, #tc-ready.on { scale: 1; }
     .tc-orb.off, .tc-key.off, #tc-ready.off { opacity: 0; pointer-events: none; }
     .tc-orb.off.on { opacity: .4; }
     .tc-fire { --ac: #ff424e; border-width: 2px; }
@@ -795,9 +796,13 @@
       return bars.held[action] || (bars.held[action] = { down: false, presses: 0, changed: false });
     }
     function clearBars() {
-      for (const p of bars.pointers.values()) p.el?.classList.remove("on");
-      leftBar.classList.remove("moving");
+      const pointers = [...bars.pointers];
       bars.pointers.clear();
+      for (const [id, p] of pointers) {
+        p.el.classList.remove("on");
+        if (p.bar.hasPointerCapture(id)) p.bar.releasePointerCapture(id);
+      }
+      leftBar.classList.remove("moving");
       bars.move = [0, 0];
       bars.moveDirty = false;
       bars.look = [0, 0];
@@ -835,8 +840,8 @@
     function moveStick(e) {
       const rect = leftBar.getBoundingClientRect();
       const r = bars.radius;
-      let sx = (e.clientX - rect.left - bars.center[0]) / r;
-      let sy = (e.clientY - rect.top - bars.center[1]) / r;
+      let sx = (e.clientX - rect.left - bars.stickOrigin[0]) / r;
+      let sy = (e.clientY - rect.top - bars.stickOrigin[1]) / r;
       const len = Math.hypot(sx, sy);
       if (len > 1) { sx /= len; sy /= len; }
       const l = Math.min(len, 1);
@@ -850,7 +855,7 @@
       e.preventDefault();
       const el = e.target.closest("[data-held], [data-tap], [data-look], [data-stick]");
       if (!el || el.classList.contains("off")) return;
-      const p = { el, x0: e.clientX, y0: e.clientY, dragging: false };
+      const p = { el, bar: e.currentTarget, x0: e.clientX, y0: e.clientY, dragging: false };
       if (el.dataset.held) {
         p.role = "held";
         p.action = el.dataset.held;
@@ -863,6 +868,7 @@
       } else if (el.dataset.tap) {
         p.role = "tap";
         p.action = el.dataset.tap;
+        if (roleTaken("tap", p.action)) return;
         haptic(6);
       } else if (el.dataset.look !== undefined) {
         p.role = "look";
@@ -873,9 +879,10 @@
         // Floating stick: it centres wherever the thumb lands, kept inside the bar.
         const rect = leftBar.getBoundingClientRect();
         const r = bars.radius;
+        bars.stickOrigin = [e.clientX - rect.left, e.clientY - rect.top];
         bars.center = [
-          clamp(e.clientX - rect.left, r * 0.7, Math.max(r * 0.7, rect.width - r * 0.7)),
-          clamp(e.clientY - rect.top, r * 0.7, Math.max(r * 0.7, rect.height - r * 0.7)),
+          clamp(bars.stickOrigin[0], r * 0.7, Math.max(r * 0.7, rect.width - r * 0.7)),
+          clamp(bars.stickOrigin[1], r * 0.7, Math.max(r * 0.7, rect.height - r * 0.7)),
         ];
         placeStick(...bars.center, ...bars.center);
         setMove(0, 0);
@@ -955,7 +962,7 @@
       const barW = (width - stageH * 4 / 3) / 2;
       bars.wide = touch && landscape && barW >= BAR_MIN;
       touchBars.style.setProperty("--bar-w", `${Math.floor(barW)}px`);
-      download.hidden = isMobile();
+      download.hidden = touch || isMobile();
       document.body.classList.toggle("touch-mode", touch);
       document.body.classList.toggle("in-run", inRun);
       rotate.hidden = !touch || landscape;
@@ -988,8 +995,7 @@
         inRun = value;
         updateLayout();
       },
-      // Side bars: Godot drains pending input each frame, mirrors the HUD
-      // (button set, captions, hotbar) and drops held contacts on interrupts.
+      // Godot drains pending input and sends back the visible actions and captions.
       poll() {
         if (!barsLive()) return "";
         const out = {};
@@ -1020,13 +1026,10 @@
       document.addEventListener(type, e => e.preventDefault(), { passive: false });
     }
     document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
-    document.addEventListener("selectstart", e => e.preventDefault());
-    let lastTouchEnd = -1000;
-    document.addEventListener("touchend", e => {
-      const quick = e.timeStamp - lastTouchEnd < 320;
-      lastTouchEnd = e.timeStamp;
-      if (quick && e.cancelable && !e.target.closest("button, a, input, label")) e.preventDefault();
-    }, { passive: false });
+    document.addEventListener("selectstart", e => {
+      if (!e.target.closest("input, textarea")) e.preventDefault();
+    });
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
     const cycleControls = () => {
       preference = modes[(modes.indexOf(preference) + 1) % modes.length];
       try { localStorage.setItem("fallout-controls", preference); } catch (_) {}
@@ -1046,7 +1049,7 @@
       installPrompt = null;
       installApp.disabled = true;
       try {
-        const choice = await prompt.prompt();
+        const choice = await prompt.prompt() || await prompt.userChoice;
         if (choice?.outcome === "accepted") installDismissed = true;
       } catch (_) {
         // Fall back to the browser menu if the saved prompt expired.
@@ -1104,9 +1107,12 @@
     fullscreen.addEventListener("click", async () => {
       try {
         const root = document.documentElement;
-        await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+        const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (!enter) return;
+        await enter.call(root);
         await lockGameKeys();
       } catch (error) {
+        if (touchMode()) fullscreen.hidden = true;
         console.warn("Fullscreen unavailable:", error.message);
       }
       canvas.focus();
@@ -1159,7 +1165,8 @@
         updateLayout();
         bezel.hidden = false;
         // iPhone Safari has no Fullscreen API; the bars work without it.
-        fullscreen.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+        fullscreen.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled) ||
+          !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
         updateAudio();
         canvas.focus();
       } catch (error) {

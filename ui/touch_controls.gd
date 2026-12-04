@@ -23,7 +23,7 @@ const TAP_ACTIONS := [&"pause", &"loadout", &"ready_up"]
 const BAR_BUTTONS := [&"pause", &"loadout", &"ready_up", &"fire", &"aim", &"reload", &"interact", &"jump", &"crouch"]
 ## Overlay sizes in CSS px.
 const KEY := 44.0
-const PILL := Vector2(112.0, 40.0)
+const PILL := Vector2(112.0, 44.0)
 const ORB := 46.0
 const ORB_GAP := 7.0
 
@@ -99,6 +99,8 @@ func _layout() -> void:
 		hot = Rect2(_css(hot_units.position), _css(hot_units.size)).grow(ORB_GAP)
 	var fire_d := clampf(w * 0.12, 66.0, 96.0)
 	var fire := Vector2(w - 10.0 - fire_d * 0.5, h - 14.0 - fire_d * 0.5)
+	if _circle_hits_rect(fire, fire_d * 0.5, hot):
+		fire.y = hot.position.y - fire_d * 0.5
 	_orbs = {&"fire": Vector3(fire.x, fire.y, fire_d * 0.5)}
 	var queue := ARC.duplicate()
 	var radius := fire_d * 0.5 + ORB * 0.5 + ORB_GAP
@@ -206,7 +208,7 @@ func _input(event: InputEvent) -> void:
 			_drag_look(event.index, event.position)
 		return
 	if event.is_canceled():
-		_end_contact(event.index, event.position)
+		_end_contact(event.index, event.position, true)
 	elif event.pressed:
 		Settings.using_gamepad = false
 		_begin_contact(event.index, event.position)
@@ -308,7 +310,7 @@ func _haptic(ms: int) -> void:
 	Input.vibrate_handheld(ms)
 
 
-func _end_contact(index: int, at: Vector2) -> void:
+func _end_contact(index: int, at: Vector2, canceled := false) -> void:
 	var role: Variant = _contacts.get(index)
 	var start_at: Vector2 = _start_pos.get(index, at)
 	_start_pos.erase(index)
@@ -327,7 +329,7 @@ func _end_contact(index: int, at: Vector2) -> void:
 			_release_action(role)
 		else:
 			_pending_releases.append(role)
-	elif role is StringName:
+	elif role is StringName and not canceled:
 		var box: Rect2 = _keys.get(role, Rect2())
 		var release_target: Variant = _target(at, 16.0)
 		var same_target: bool = release_target is StringName and release_target == role

@@ -23,6 +23,9 @@ static var _closed_frame := -1
 var starter_picker: Control
 
 var _console: _ConsoleFrame
+var _operator: Control
+var _reserves: Control
+var _portrait: Control
 var _cards: Array = []
 var _inspect := -1
 var _swap_from := -1
@@ -463,7 +466,10 @@ func _refresh_belt() -> void:
 
 
 func _refresh_input_hints() -> void:
-	_glyph_bar.visible = not TouchInput.enabled or Settings.using_gamepad
+	var touch := FrontEndTheme.touch_glyphs()
+	_glyph_bar.visible = not touch
+	_frag_key.visible = not touch
+	_dome_key.visible = not touch
 	if Settings.using_gamepad:
 		if _swap_from >= 0:
 			_glyph_bar.items = [
@@ -489,11 +495,16 @@ func _refresh_input_hints() -> void:
 
 
 func _layout_touch_buttons() -> void:
-	var height := 44.0 * TouchInput.units_per_css_pixel() if TouchInput.enabled else 0.0
+	var height := FrontEndTheme.touch_target()
 	_touch_close.visible = TouchInput.enabled
 	_touch_close.custom_minimum_size.y = height
 	_equip_button.custom_minimum_size.y = height
 	_drop_button.custom_minimum_size.y = height
+	_operator.custom_minimum_size.x = 200.0 if TouchInput.enabled else 228.0
+	_reserves.custom_minimum_size.x = 186.0 if TouchInput.enabled else 230.0
+	_portrait.custom_minimum_size.x = 176.0 if TouchInput.enabled else PREVIEW_SIZE.x
+	for card in _cards:
+		card.custom_minimum_size = Vector2(maxf(SLOT_SIZE.x, height), maxf(SLOT_SIZE.y, height))
 
 
 func _refresh_vitals() -> void:
@@ -607,9 +618,11 @@ func _build() -> void:
 	body.add_theme_constant_override("separation", 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(body)
-	body.add_child(_left_column())
+	_operator = _left_column()
+	body.add_child(_operator)
 	body.add_child(_center_column())
-	body.add_child(_right_column())
+	_reserves = _right_column()
+	body.add_child(_reserves)
 
 	_glyph_bar = RunTheme.KeyGlyphBar.new()
 	_glyph_bar.font_size = 15
@@ -851,6 +864,7 @@ func _build_preview_2d(parent: Control) -> void:
 	var frame := _preview_frame(parent)
 	var portrait := SuitPicker._SuitPreview2D.new()
 	portrait.custom_minimum_size = PREVIEW_SIZE
+	_portrait = portrait
 	frame.add_child(portrait)
 	_preview_2d = portrait
 
@@ -859,6 +873,7 @@ func _build_preview_3d(parent: Control) -> void:
 	var frame := _preview_frame(parent)
 	var container := SubViewportContainer.new()
 	container.custom_minimum_size = PREVIEW_SIZE
+	_portrait = container
 	container.stretch = true
 	container.mouse_filter = Control.MOUSE_FILTER_STOP
 	container.mouse_default_cursor_shape = Control.CURSOR_DRAG
