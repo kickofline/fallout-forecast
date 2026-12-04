@@ -7,7 +7,7 @@ extends Node
 ## (Settings.onboarding_learned, cleared by Settings > REPLAY TRAINING):
 ## - storm:  the first time the local player stands in the rain during wave 1
 ##           (from the first Drizzle on), an emergency-broadcast siren plays
-##           over ducked music, then Dispatch "seek_cover" fires and the compass
+##           over ducked music, Dispatch "seek_cover" fires, and the compass
 ##           pulses the nearest reachable cover until the player is under it,
 ##           then Dispatch "cover_ok". Learned on reaching cover.
 ## - decon:  the first time the suit drops below 50% in a run, a hiss plays,
@@ -17,7 +17,7 @@ extends Node
 ##           rains, Dispatch "puddle_hint" fires. Learned at once.
 ##
 ## Weather and balance stay host-authoritative. The only balance change is
-## offline solo for a player who hasn't learned the storm beat: wave 1 drains
+## offline solo for a player who hasn't learned the storm beat: Drizzle 1 drains
 ## the suit at GameManager.GENTLE_FIRST_STORM_DRAIN. Online runs (co-op or a
 ## dedicated server) are never changed, and nothing here crosses the network.
 ##
@@ -29,8 +29,6 @@ const HISS := "decon_hiss"
 ## Roof-cover search: a grid around the player snapped to the navmesh.
 const SCAN_RADIUS := 32.0
 const SCAN_STEP := 2.5
-## Path-check at most this many of the straight-line-nearest candidates.
-const PATH_CHECKS := 10
 const RETARGET_SECONDS := 2.0
 const RETARGET_MOVE := 3.0
 const SHELTER_LAYER := 1 << 3
@@ -139,7 +137,7 @@ func _process(delta: float) -> void:
 	var ok := player.state == "ok"
 	var hazard := player.acid_hazard() if ok else ""
 	var wave := WeatherManager.wave
-	if wave == 1 and WeatherManager.phase == WeatherManager.Phase.DRIZZLE and hazard == "rain":
+	if wave == 1 and WeatherManager.phase == WeatherManager.Phase.DRIZZLE and hazard in ["rain", "puddle"]:
 		stats.drizzle1_exposed_s = float(stats.drizzle1_exposed_s) + delta
 	_track_suit(player, wave)
 	_storm_beat(player, delta, hazard)
@@ -154,7 +152,7 @@ func _track_suit(player: Player, wave: int) -> void:
 	if _last_suit >= 0.0:
 		if suit < _last_suit and wave == 1:
 			stats.wave1_suit_lost = float(stats.wave1_suit_lost) + (_last_suit - suit)
-		if suit >= 99.0 and _last_suit < 95.0 and _near_shower(player):
+		if suit >= 99.0 and _last_suit < 99.0 and _near_shower(player):
 			_refill_ms = Time.get_ticks_msec()
 			_check_decon_used()
 	if suit < 25.0:
@@ -188,10 +186,9 @@ func _check_decon_used() -> void:
 
 # ------------------------------------------------------------------ storm beat
 func _storm_beat(player: Player, delta: float, hazard: String) -> void:
-	var covered := player.sheltered or hazard == "shelter"
 	match storm_stage:
 		"armed":
-			if hazard == "rain" and WeatherManager.wave == 1:
+			if hazard in ["rain", "puddle"] and WeatherManager.wave == 1:
 				storm_stage = "siren"
 				stats.siren = true
 				_siren_ms = Time.get_ticks_msec()
@@ -199,19 +196,16 @@ func _storm_beat(player: Player, delta: float, hazard: String) -> void:
 				Sound.play(SIREN, -7.0)
 				Juice.duck_music(-14.0, SIREN_SECONDS + 0.6)
 				_retarget(player, true)
-		"siren":
-			_siren_left -= delta
-			if covered:
-				_cover_reached()
-			elif _siren_left <= 0.0:
-				storm_stage = "seek"
-				_retarget(player, true)
 				Dispatch.cue(&"seek_cover", {"target": shelter_target})
 				_show(_shelter_marker, shelter_target)
-		"seek":
-			if covered:
+		"siren", "seek":
+			if hazard == "shelter":
 				_cover_reached()
 				return
+			if storm_stage == "siren":
+				_siren_left -= delta
+				if _siren_left <= 0.0:
+					storm_stage = "seek"
 			_retarget_left -= delta
 			if _retarget_left <= 0.0:
 				_retarget(player, false)
@@ -289,16 +283,18 @@ func nearest_cover(player: Player) -> Vector3:
 			if offset.length() > SCAN_RADIUS:
 				continue
 			_add_candidate(space, NavigationServer3D.map_get_closest_point(map, origin + offset), seen, candidates)
-	candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool:
-		return a.distance_squared_to(origin) < b.distance_squared_to(origin))
 	var start := NavigationServer3D.map_get_closest_point(map, origin)
+	candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(start) < b.distance_squared_to(start))
 	var best := Vector3.INF
 	var best_length := INF
-	for i in mini(candidates.size(), PATH_CHECKS):
-		var length := path_length(map, start, candidates[i])
+	for candidate in candidates:
+		if start.distance_to(candidate) >= best_length:
+			break
+		var length := path_length(map, start, candidate)
 		if length < best_length:
 			best_length = length
-			best = candidates[i]
+			best = candidate
 	return best
 
 

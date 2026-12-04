@@ -9,8 +9,8 @@ extends Node
 ## Everything here is local to this client. Cues never cross the network.
 ##
 ## Cue ids in use (game/onboarding.gd, first-run training):
-## - seek_cover:  first Drizzle, the player is out in the acid rain after the
-##                emergency siren. context: {"target": Vector3 nearest cover}
+## - seek_cover:  first storm, the emergency siren begins while the player is
+##                exposed. context: {"target": Vector3 nearest cover}
 ## - cover_ok:    the player reached cover after seek_cover.
 ## - decon_hint:  the suit dropped below 50% for the first time this run.
 ##                context: {"target": Vector3 nearest decon shower}

@@ -46,7 +46,7 @@ var _drafted_wave := 0
 var _run_id := 0
 var last_results := {}
 var map_id := Maps.DEFAULT_ID
-## Offline solo run by a new player (game/onboarding.gd): wave 1 drains the
+## Offline solo run by a new player (game/onboarding.gd): first Drizzle drains the
 ## suit more gently. Never set online, so co-op balance is untouched.
 var gentle_first_storm := false
 const GENTLE_FIRST_STORM_DRAIN := 0.6
@@ -300,7 +300,7 @@ func scrap_pickup_scale() -> float:
 
 func suit_drain_scale() -> float:
 	var scale := 0.65 if has_player_mutation("chitin_suit") else 1.0
-	if gentle_first_storm and WeatherManager.wave == 1:
+	if gentle_first_storm and WeatherManager.wave == 1 and WeatherManager.phase == WeatherManager.Phase.DRIZZLE:
 		scale *= GENTLE_FIRST_STORM_DRAIN
 	return scale
 
