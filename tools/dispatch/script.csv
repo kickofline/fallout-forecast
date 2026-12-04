@@ -126,3 +126,6 @@ district_flavor,9,chatter,district=maple_hollow,"The culverts under the road are
 calm_chatter,1,chatter,,"Nothing on the scope. Use it.","Brief."
 calm_chatter,2,chatter,,"Wind's down. Check your gear.","Brief."
 calm_chatter,3,chatter,,"I've got coffee and a weather map. You've got the hard part.","Dry, almost warm."
+wave5_start,1,story,,"Weather Service stopped sending warnings. The needle's still climbing. This one's going to be bad.","Quiet and direct."
+wave5_start,2,story,,"My roof is still dripping. The antenna's holding for now. Keep this channel clear.","Steady, measured."
+wave5_start,3,story,coop,"Station oh-three to all units. This front is the biggest yet. Keep your team in sight.","Formal warning, controlled."
