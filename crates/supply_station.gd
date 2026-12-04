@@ -5,8 +5,9 @@ extends Node3D
 const CYAN := Color("#64e4de")
 const AMBER := Color("#ffc365")
 const DESCENT := 2.4
-const OFFER_PADS := ["offer_1", "offer_2", "offer_3"]
-const BAY_CENTERS := [-0.62, 0.0, 0.62]
+const OFFER_PADS := ["offer_1", "offer_2", "offer_3", "offer_4"]
+const BAY_CENTERS := [-0.705, -0.235, 0.235, 0.705]
+const BAY_LABELS := ["STANDARD", "SPECIAL", "GEAR", "HEALS"]
 ## Always-stocked ammo refill on every vending cabinet.
 const AMMO_PRICE := 5
 const AMMO_PAD := Vector3(-0.68, 0.56, -0.58)
@@ -108,7 +109,7 @@ func set_offers(next: Array) -> void:
 		var id: String = offer[0]
 		var tint := ItemCatalog.tier_color(id, offer[1])
 		var title := ItemCatalog.definition(id).display_name.to_upper()
-		_offer_titles[i].text = "\n".join(title.split(" ", false, 1))
+		_offer_titles[i].text = "\n".join(title.split(" ", false))
 		_offer_titles[i].modulate = tint
 		_offer_prices[i].text = "%02d" % int(offer[2])
 		var mount := _offer_items[i]
@@ -116,7 +117,7 @@ func set_offers(next: Array) -> void:
 			mount.remove_child(child)
 			child.queue_free()
 		var item := ItemCatalog.model(id, true)
-		item.scale *= 0.46
+		item.scale *= 0.40
 		item.rotation_degrees = Vector3(0.0, -75.0, 6.0)
 		mount.add_child(item)
 
@@ -252,24 +253,25 @@ func _build_station() -> void:
 	for i in BAY_CENTERS.size():
 		var x: float = BAY_CENTERS[i]
 		# Outer steel bay bezel & recessed lit showcase backplate.
-		_box(_frame, Vector3(x, 1.23, -0.42), Vector3(0.59, 0.90, 0.052), Color("#0c1418"))
-		var back := _box(_frame, Vector3(x, 1.25, -0.452), Vector3(0.53, 0.46, 0.036), Color("#182f35"))
+		_box(_frame, Vector3(x, 1.23, -0.42), Vector3(0.445, 0.90, 0.052), Color("#0c1418"))
+		var back := _box(_frame, Vector3(x, 1.25, -0.452), Vector3(0.40, 0.46, 0.036), Color("#182f35"))
 		var back_mat := StandardMaterial3D.new()
 		back_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		back_mat.albedo_color = Color("#182f35")
 		back.material_override = back_mat
 		_offer_lights.append(back_mat)
 		# Subtle horizontal display shelf inside each bay.
-		_box(_frame, Vector3(x, 1.04, -0.475), Vector3(0.50, 0.02, 0.08), Color("#2c3b42"))
+		_box(_frame, Vector3(x, 1.04, -0.475), Vector3(0.39, 0.02, 0.08), Color("#2c3b42"))
 		# Recessed dark price counter window + glowing amber LED price strip.
 		_box(_frame, Vector3(x, 0.91, -0.462), Vector3(0.32, 0.14, 0.024), Color("#070b0e"))
-		var rim := _box(_frame, Vector3(x, 0.80, -0.468), Vector3(0.59, 0.028, 0.032), CYAN)
+		var rim := _box(_frame, Vector3(x, 0.80, -0.468), Vector3(0.445, 0.028, 0.032), CYAN)
 		var strip := StandardMaterial3D.new()
 		strip.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		strip.albedo_color = CYAN.darkened(0.57)
 		rim.material_override = strip
 		_offer_rims.append(strip)
-		var title := _label("", Vector3(x, 1.59, -0.49), Color.WHITE, 40)
+		_label(BAY_LABELS[i], Vector3(x, 1.65, -0.49), CYAN, 25)
+		var title := _label("", Vector3(x, 1.56, -0.49), Color.WHITE, 36)
 		title.pixel_size = 0.0022
 		title.line_spacing = -8.0
 		title.outline_size = 3

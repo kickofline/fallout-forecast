@@ -271,7 +271,7 @@ func _unlock_card(id: String, count: int) -> Control:
 	row.add_child(col)
 	var look: String = Cosmetics.COLOR_NAMES[int(feat.color)] if feat.has("color") else Cosmetics.SKINS[int(feat.skin)]
 	var head := Label.new()
-	head.text = "SUIT UNLOCKED · " + look
+	head.text = ("UNLOCKED · " if count > 1 else "SUIT UNLOCKED · ") + look
 	head.clip_text = true
 	head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	BroadcastUI.text(head, 20 if count == 1 else 18, RunTheme.ACID)

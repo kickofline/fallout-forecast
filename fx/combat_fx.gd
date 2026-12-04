@@ -555,13 +555,13 @@ func _impact_kind(at: Vector3, normal: Vector3, kind: String, small: bool) -> vo
 				var off := Vector3(randf_range(-0.18, 0.18), 0.06, randf_range(-0.18, 0.18))
 				_emit(SMOKE, at + off, Vector3.UP * randf_range(0.55, 0.95), 0.25, 1.4, NO_FLOOR, randf_range(0.65, 1.05),
 						0.18, randf_range(0.50, 0.74), F_STEAM + randi() % 4, 1, BILLBOARD, mist_col, 0.0, 0.0, i * 0.04)
-			# Subtle corrosive glint + expanding double acidic ripple ring.
+			# Corrosive glint over a broken patch of spray.
 			_emit(ADD, at + Vector3.UP * 0.06, Vector3.ZERO, 0, 0, NO_FLOOR, 0.08, 0.18, 0.34, F_SOFT, 1, BILLBOARD,
 					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.48 * fa))
-			_emit(DECALS, at + Vector3.UP * 0.02, Vector3.UP, 0, 0, 0, 0.65, 0.10, 0.88, F_RING, 1, RING,
-					Color(dark_body.lerp(acid_hi, 0.58), 0.78))
-			_emit(ADD, at + Vector3.UP * 0.025, Vector3.UP, 0, 0, 0, 0.42, 0.08, 0.56, F_RING, 1, RING,
-					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.52 * fa))
+			_emit(DECALS, at + Vector3.UP * 0.02, Vector3.UP, 0, 0, 0, 0.65, 0.18, 0.78, F_SPLAT + randi() % 4, 1, DECAL,
+					Color(dark_body.lerp(acid_hi, 0.58), 0.78), randf() * TAU)
+			_emit(ADD, at + Vector3.UP * 0.025, Vector3.UP, 0, 0, 0, 0.42, 0.12, 0.53, F_SPLAT + randi() % 4, 1, DECAL,
+					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.52 * fa), randf() * TAU)
 			return
 		"metal":
 			_emit(ADD, spot, Vector3.ZERO, 0, 0, NO_FLOOR, 0.07, 0.32, 0.46, F_GLINT, 1, BILLBOARD, Color(1.6, 1.4, 1.0, fa), randf() * TAU)
@@ -961,11 +961,11 @@ func _acid_burst(at: Vector3, radius: float, corrosive: bool, normal: Vector3) -
 				randf_range(1.05, 1.65), 0.40 * s, randf_range(1.15, 1.65) * s, F_STEAM + randi() % 4, 1, BILLBOARD,
 				mist, 0.0, 0.0, 0.03 + i * 0.04)
 
-	# Expanding corrosive ground ripple ring + brief bubbling splatter residue.
-	_emit(DECALS, base + gnorm * 0.02, gnorm, 0, 0, 0, 0.72, 0.25 * s, radius * 0.92, F_RING, 1, RING,
-			Color(body.lerp(glow, 0.55), 0.82))
-	_emit(ADD, base + gnorm * 0.025, gnorm, 0, 0, 0, 0.45, 0.20 * s, radius * 0.72, F_RING, 1, RING,
-			Color(glow.r, glow.g, glow.b, 0.58 * fa))
+	# Keep an irregular patch at the impact and scattered residue where droplets land.
+	_emit(DECALS, base + gnorm * 0.02, gnorm, 0, 0, 0, 0.72, 0.34 * s, radius * 0.80, F_SPLAT + randi() % 4, 1, DECAL,
+			Color(body.lerp(glow, 0.55), 0.82), randf() * TAU)
+	_emit(ADD, base + gnorm * 0.025, gnorm, 0, 0, 0, 0.45, 0.26 * s, radius * 0.64, F_SPLAT + randi() % 4, 1, DECAL,
+			Color(glow.r, glow.g, glow.b, 0.58 * fa), randf() * TAU)
 	for i in _n(3, d):
 		var off := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * randf_range(0.25, radius * 0.58)
 		_emit(DECALS, base + off, gnorm, 0, 0, 0, 3.8, 0.12 * s, randf_range(0.38, 0.62) * s, F_SPLAT + randi() % 4, 1, DECAL,

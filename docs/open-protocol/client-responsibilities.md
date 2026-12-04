@@ -63,7 +63,8 @@ The crouch flag drives remote presentation and does not change combat hitboxes.
 **Apply server movement overrides immediately.**
 
 - `ME._teleport(xf: Transform3D)`: snap to `xf.origin` and its yaw, zero your
-  velocity (used when Turned/out players respawn at Clearing).
+  velocity. This is used for Clearing respawns and when a player falls below
+  y = -20 m. Fall recovery preserves health, suit, and inventory.
 - `ME._receive_enemy_pull(impulse: Vector3)`: add `impulse` to your velocity
   as a decaying pull (it decays toward zero at 22 m/s²; Undertow drags players).
 
@@ -209,7 +210,9 @@ ignored; re-read `_private_state`.
   each sent shot that hasn't come back as your own `_shot_fx` yet (the game
   gives the round back after 1 s if no answer arrives).
 - Non-hitscan items spawn effects (§7); consumables (Med Tin, Suit Patch) heal
-  you; deployables (Sandbag, Lightning Rod, Umbrella) are placed in front of you.
+  you after a 0.5 s use. A successful request plays `_shot_fx` at the start.
+  Use host vitals and inventory updates for the outcome. A swap or down can
+  cancel the use. Deployables are placed in front of you.
 - Feedback-only RPCs: `HOLDER._jam(run)` (your gun jammed), `_play_charge`,
   `_pouch_full_feedback(run, id)`, `_scrap_feedback(run, amount)`.
 
@@ -251,17 +254,19 @@ server paths ([level-markers.json](level-markers.json)).
 | **Revive a downed teammate** | Hold **3.0 s** within 2.2 m, then `GameManager._request_interact("/root/Main/Players/P_<their id>/ReviveSpot")`. Solo: once per wave on your own ReviveSpot while downed. | Target `downed`; you `ok` (or self-revive allowed); within 3.7 m. |
 | **World pickup** (weapon or item on the ground) | When within 2.55 m and the pickup (+0.28 m) is in view with clear line of sight, `Main/RunLoot._claim(run, pickup_id, expected = held serial, slot = selected slot)`. Frags/domes fill the pouches. | Reach + line of sight, your selection unchanged. The replaced item drops. |
 | **Supplies & scrap** (`flavor` ammo/supply/ammo_box/health/suit/scrap/scrap_large/decon) | Nothing — walk over them. | Host auto-collects within 1.8 m (5 m with Magnet Hands) every 0.12 s → `RunLoot._remove(run, id, collector)`. |
-| **Vending cabinet bay / ammo / airdrop** | `GameManager/CrateManager._hold_request(run, key, mode, step, offer_serial)`: `step:"begin"` when you start holding, `"finish"` after ≥ **0.6 s** (host minimum 0.48 s), `"cancel"` if you let go. `key` = cabinet key (`vending_stations[].key`) or `"Airdrop"`; `mode` = `"offer_1"`, `"offer_2"`, `"offer_3"`, `"ammo"`, or `"airdrop"`; `offer_serial` = that bay's offer serial (`offer[3]`), else 0. | You are `ok` within 2.8 m of the pad, clear line of sight from your eye, enough scrap. |
+| **Vending cabinet bay / ammo / airdrop** | `GameManager/CrateManager._hold_request(run, key, mode, step, offer_serial)`: `step:"begin"` when you start holding, `"finish"` after ≥ **0.6 s** (host minimum 0.48 s), `"cancel"` if you let go. `key` = cabinet key (`vending_stations[].key`) or `"Airdrop"`; `mode` = `"offer_1"`, `"offer_2"`, `"offer_3"`, `"offer_4"`, `"ammo"`, or `"airdrop"`; `offer_serial` = that bay's offer serial (`offer[3]`), else 0. | You are `ok` within 2.8 m of the pad, clear line of sight from your eye, enough scrap. |
 
 Pickup lifecycle: `RunLoot._spawn(run, id, [pos, item, flavor, claim_peer])`,
 `RunLoot._remove(run, id, collector)`, `RunLoot._release(run, id)` (a reserved
 drop opens to everyone). Vending: `CrateManager._snapshot`, `_stock(run, key,
 offers)`, `_reveal(run, key, id, tier, title)`; airdrops: `_announce_drop(run)`,
-`_airdrop_spawn(run, at, descent)`, `_remove_drop(run)`.
+`_airdrop_spawn(run, at, descent)`, `_remove_drop(run, opened)` (play the opening sound when `opened` is true).
 
 Cabinets live at `Main/RunLoot/<key>` on the server, rotated by the marker yaw;
-pad offsets in cabinet-local space: `offer_1/2/3` at (−0.62 | 0 | 0.62, 1.25,
-−0.58), `ammo` at (−0.68, 0.56, −0.58), airdrop pad at (0, 0.85, 0).
+pad offsets in cabinet-local space: `offer_1/2/3/4` at x = -0.705, -0.235, 0.235, 0.705
+respectively, y = 1.25 and z = -0.58. Bays stock a standard gun, a special
+gun, gear, and healing supplies in that order. Ammo is at (-0.68, 0.56, -0.58)
+and the airdrop pad is at (0, 0.85, 0).
 
 ## 9. Enemies and the boss
 

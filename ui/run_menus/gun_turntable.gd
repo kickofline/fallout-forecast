@@ -12,6 +12,7 @@ extends Control
 const DESKTOP_SIZE := Vector2i(204, 128)
 const WEB_SIZE := Vector2i(144, 92)
 const WEB_STEP := 1.0 / 18.0
+const CAMERA_FOV := 30.0
 
 var item_id := ""
 var accent := RunTheme.AMBER:
@@ -149,6 +150,7 @@ func _build_viewport() -> void:
 	var model := ItemCatalog.model(item_id, false)
 	if model == null:
 		model = ItemCatalog.model(item_id, true)
+	var camera_distance := 1.40
 	if model:
 		# Rotate so the gun's side profile (-Z barrel) faces across the viewport X axis.
 		model.rotation_degrees = Vector3(0.0, 90.0, 0.0)
@@ -165,17 +167,35 @@ func _build_viewport() -> void:
 		model.scale *= norm
 		# Slight heroic tilt so top rail, sights and barrel all read clearly.
 		holder.rotation_degrees = Vector3(7.0, 0.0, -4.0)
+		camera_distance = _fit_orbit(bounds, norm, holder.basis, vp_size)
 		if WebMaterials.enabled():
 			WebMaterials.apply_tree(model)
 
 	_pivot.rotation.y = _angle
 
 	_camera = Camera3D.new()
-	_camera.fov = 30.0
+	_camera.fov = CAMERA_FOV
+	_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	_camera.near = 0.05
 	_camera.far = 12.0
-	_camera.transform = Transform3D(Basis(), Vector3(0.0, 0.14, 1.40)).looking_at(Vector3(0.0, -0.01, 0.0))
+	_camera.position.z = camera_distance
 	_viewport.add_child(_camera)
+
+
+func _fit_orbit(bounds: AABB, normalization: float, tilt: Basis, viewport_size: Vector2i) -> float:
+	var aspect := float(viewport_size.x) / float(viewport_size.y)
+	var vertical_tan := tan(deg_to_rad(CAMERA_FOV) * 0.5) * 0.88
+	var horizontal_sin := sin(atan(vertical_tan * aspect))
+	var center := bounds.get_center()
+	var distance := 1.40
+	for i in 8:
+		var point := tilt * ((bounds.get_endpoint(i) - center) * normalization)
+		var sweep_radius := Vector2(point.x, point.z).length()
+		# Rotation preserves height. The near side of the sweep sets the
+		# vertical fit, and the tangent to the sweep sets the horizontal fit.
+		distance = maxf(distance, sweep_radius + absf(point.y) / vertical_tan)
+		distance = maxf(distance, sweep_radius / horizontal_sin)
+	return distance
 
 
 func _teardown_viewport() -> void:

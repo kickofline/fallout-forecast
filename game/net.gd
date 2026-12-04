@@ -26,7 +26,7 @@ const CLOUD_URL := "wss://fallout.drew.place/"
 const CLOUD_HOST := "fallout.drew.place"
 ## Bump whenever an rpc or the scene layout changes: a client and server on
 ## different builds are turned away with a message instead of desyncing.
-const PROTOCOL := 21
+const PROTOCOL := 22
 ## Give up on a join that hasn't connected after this long.
 const CONNECT_TIMEOUT := 8.0
 
@@ -42,7 +42,7 @@ var local_name := ""
 ## peer id -> {"name": String, "ready": bool, "color": int, "skin": int}
 ## color / skin index Cosmetics.COLORS / SKINS; the host keeps colours unique.
 var roster := {}
-## Lobby choice can be RANDOM. The run id always names an actual level.
+## The lobby and run choices both name concrete districts.
 var lobby_map_id := Maps.DEFAULT_ID
 var run_map_id := Maps.DEFAULT_ID
 var lobby_votes_enabled := false
@@ -277,7 +277,7 @@ func set_ready(value: bool) -> void:
 func set_lobby_map(id: String) -> void:
 	if not is_host() or not is_online() or run_active or lobby_votes_enabled:
 		return
-	if id == Maps.RANDOM_ID or Maps.is_available(id):
+	if Maps.is_available(id):
 		lobby_map_id = id
 		_broadcast_roster()
 		roster_changed.emit()
@@ -299,7 +299,7 @@ func _request_map_vote(id: String) -> void:
 func set_vote_for_peer(peer: int, id: String) -> void:
 	if not is_host() or run_active or not lobby_votes_enabled or not roster.has(peer):
 		return
-	if id != Maps.RANDOM_ID and not Maps.is_available(id):
+	if not Maps.is_available(id):
 		return
 	_map_votes[peer] = id
 	_broadcast_roster()
@@ -452,7 +452,7 @@ func request_start() -> void:
 
 func _resolve_lobby_map() -> String:
 	if not lobby_votes_enabled or lobby_vote_counts.is_empty():
-		return Maps.resolve(lobby_map_id)
+		return Maps.fallback(lobby_map_id)
 	var most := 0
 	var leaders: Array[String] = []
 	for id: String in lobby_vote_counts:
@@ -463,7 +463,7 @@ func _resolve_lobby_map() -> String:
 		if count == most:
 			leaders.append(id)
 	var winner: String = leaders.pick_random()
-	return Maps.resolve(winner)
+	return Maps.fallback(winner)
 
 
 ## The run is over (results screen): late joiners should go to the lobby.

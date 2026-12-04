@@ -25,7 +25,7 @@ offsets use the same axes. See [player simulation](client-responsibilities.md#2-
 | `maple_hollow` | Maple Hollow | Forest, chapel, cemetery, ranger camp |
 
 Use `welcome.maps` as the selectable list and the concrete map id in `load`
-(Thin) or `Net._start_run` (Full) to load the level. `random` is a vote.
+(Thin) or `Net._start_run` (Full) to load the level. Votes use the available district IDs.
 `level-markers.json` stores world-space data under `maps[map_id]`.
 
 | Key | How a port uses it |

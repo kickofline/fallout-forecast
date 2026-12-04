@@ -419,10 +419,11 @@ func _add_sign(p: Dictionary) -> void:
 	var h := SIGN_SIZE * 0.5
 	var two_sided: bool = p.mount != "wall"
 	# Steel backing plate a little bigger than the enamel.
-	_metal_box(xf.origin - fwd * (0.0 if two_sided else 0.03), Vector3(SIGN_SIZE + 0.06, SIGN_SIZE + 0.06, 0.035), xf.basis)
-	_quad(_st_sign, xf.origin + fwd * 0.02, right * h, up * h, fwd, Color.WHITE)
+	_metal_box(xf.origin - fwd * (0.0 if two_sided else 0.015), Vector3(SIGN_SIZE + 0.06, SIGN_SIZE + 0.06, 0.025), xf.basis)
+	# Clear the steel by enough to survive the retro vertex snap.
+	_quad(_st_sign, xf.origin + fwd * 0.035, right * h, up * h, fwd, Color.WHITE)
 	if two_sided:
-		_quad(_st_sign, xf.origin - fwd * 0.02, -right * h, up * h, -fwd, Color.WHITE)
+		_quad(_st_sign, xf.origin - fwd * 0.035, -right * h, up * h, -fwd, Color.WHITE)
 	if p.mount == "hang":
 		for i in 2:
 			var rod: float = p.rods[i]

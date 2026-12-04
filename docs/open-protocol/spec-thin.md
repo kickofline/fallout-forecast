@@ -85,7 +85,7 @@ stateDiagram-v2
 `"connecting"` is reserved and never sent by the current server.
 
 **Loading sequence:** `status loading`, then `{"t":"load","map":"<id>"}` with a
-concrete map id (never `"random"`). Load or reset your level resources, then
+concrete map id. Load or reset your level resources, then
 wait for `status run`. The server switches you to `run` as soon as your player
 node exists and the run's loot registry is ready (≈2–4 s after `load`; it
 includes the server's 1.35 s map-reveal delay plus scene setup). On entering `run` the server
@@ -117,7 +117,7 @@ states are not re-sent) and only while you are in state `lobby`:
 | `maps` | array | Same as `welcome.maps`. |
 | `countdown` | integer | Always `-1` (no lobby countdown). |
 | `chat` | array | Up to the last 30 lines, oldest first: `{from:string, text:string}`. |
-| `vote_counts` | object | `{map_id: count}` for every map with ≥1 vote (`"random"` can appear). |
+| `vote_counts` | object | `{map_id: count}` for every map with ≥1 vote. |
 
 ### 4.1 Lobby actions (C → S)
 
@@ -126,7 +126,7 @@ All are `{"t":"lobby","a":<action>,...}`:
 | `a` | Fields | Effect |
 | --- | --- | --- |
 | `ready` | `v`: bool | Set your readiness. When **every** player in the roster is ready the run starts. Non-bool `v` is ignored. |
-| `vote` | `map`: string | Vote for a map id from `maps` or `"random"`. Unknown ids are ignored. A later vote replaces yours. The most-voted id wins; ties are broken at random; no votes → the server's default map. |
+| `vote` | `map`: string | Vote for a map id from `maps`. Unknown ids are ignored. A later vote replaces yours. The most-voted id wins; ties are broken at random; no votes → the server's default map. |
 | `start` | — | Force start now, regardless of readiness (ignored during `results`). |
 | `chat` | `text`: string | Lobby chat. Cleaned like names (control characters removed, brackets → parentheses), cut to 100 characters; empty after cleaning → ignored; more than one line per 700 ms per player → dropped silently. |
 

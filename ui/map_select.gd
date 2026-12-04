@@ -9,6 +9,7 @@ signal dismissed
 enum Mode { SOLO, HOST_PICK, VOTE }
 const TITLE_SCENE := "res://ui/title.tscn"
 const RETRO_SCREEN := preload("res://retro/retro_screen.tscn")
+const MONITOR_HEADER_HEIGHT := 32.0
 const MONITOR_SHADER := """
 shader_type canvas_item;
 uniform vec4 tint : source_color;
@@ -78,7 +79,6 @@ const SECTOR_TELEMETRY := {
 	"harbor": {"freq": "105.1 MHz", "acid": 0.85, "shelter": 0.62},
 	"maple_hollow": {"freq": "107.9 MHz", "acid": 0.80, "shelter": 0.56},
 	"sandbox": {"freq": "DEV 00.0", "acid": 0.20, "shelter": 0.90},
-	"random": {"freq": "SCANNING", "acid": 0.65, "shelter": 0.65},
 }
 
 var _back: Button
@@ -156,7 +156,6 @@ func _ready() -> void:
 	tuner_frame.add_child(cards)
 
 	_maps = Maps.available()
-	_maps.append(Maps.RANDOM)
 	for map in _maps:
 		_build_channel_card(cards, map)
 
@@ -229,17 +228,15 @@ func _build_hero_monitor(parent: Control) -> void:
 	mat.set_shader_parameter("tint", FrontEndTheme.AMBER)
 	_hero_bars.material = mat
 	box.add_child(_hero_bars)
+	_hero_bars.offset_top = MONITOR_HEADER_HEIGHT
 
-	_hero_tex = TextureRect.new()
-	_hero_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hero_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_hero_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	box.add_child(_hero_tex)
+	_hero_tex = FrontEndTheme.add_camera_feed(box)
+	_hero_tex.offset_top = MONITOR_HEADER_HEIGHT
 
 	# CRT monitor OSD overlay bar
 	var osd := PanelContainer.new()
 	osd.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	osd.offset_bottom = 32
+	osd.offset_bottom = MONITOR_HEADER_HEIGHT
 	osd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	osd.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.01, 0.02, 0.03, 0.72), Color(FrontEndTheme.AMBER, 0.28), 0, 10, 4))
 	box.add_child(osd)
@@ -375,19 +372,17 @@ func _build_channel_card(parent: Control, map: Dictionary) -> void:
 	_card_leds.append(led)
 
 	var monitor := ColorRect.new()
+	monitor.color = FrontEndTheme.INK
 	monitor.clip_contents = true
 	monitor.custom_minimum_size.y = 54
 	monitor.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	monitor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	monitor.resized.connect(func():
+		monitor.custom_minimum_size.y = maxf(54.0, floorf(monitor.size.x * 0.5))
+	)
 	content.add_child(monitor)
 	if str(map.preview) != "" and ResourceLoader.exists(str(map.preview), "Texture2D"):
-		var preview := TextureRect.new()
-		preview.texture = load(str(map.preview)) as Texture2D
-		preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		monitor.add_child(preview)
+		FrontEndTheme.add_camera_feed(monitor, load(str(map.preview)) as Texture2D)
 	else:
 		var material := ShaderMaterial.new()
 		material.shader = _shared_monitor_shader()
@@ -403,6 +398,9 @@ func _build_channel_card(parent: Control, map: Dictionary) -> void:
 	pips.visible = mode == Mode.VOTE
 	content.add_child(pips)
 	_card_pips.append(pips)
+	inset.minimum_size_changed.connect(func():
+		card.custom_minimum_size.y = maxf(128.0, inset.get_combined_minimum_size().y)
+	)
 
 
 func _refresh() -> void:
@@ -462,10 +460,6 @@ func _refresh_hero() -> void:
 		_hero_badge_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.08, 0.20, 0.08, 0.90), FrontEndTheme.ACID, 3, 10, 3))
 		_hero_badge_label.text = "STORM CLEARED  //  RECORDED"
 		_hero_badge_label.add_theme_color_override("font_color", FrontEndTheme.ACID)
-	elif id == Maps.RANDOM_ID:
-		_hero_badge_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.20, 0.06, 0.12, 0.88), accent, 3, 10, 3))
-		_hero_badge_label.text = "AUTO-SCAN // ALL CHANNELS"
-		_hero_badge_label.add_theme_color_override("font_color", accent)
 	elif bool(map.get("dev_only", false)):
 		_hero_badge_panel.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.18, 0.14, 0.04, 0.88), FrontEndTheme.AMBER, 3, 10, 3))
 		_hero_badge_label.text = "CALIBRATION RANGE // DEV"
@@ -504,7 +498,7 @@ func _confirm() -> void:
 		return
 	_starting = true
 	_error.hide()
-	Settings.solo_map_id = Maps.resolve(_selection)
+	Settings.solo_map_id = Maps.fallback(_selection)
 	Settings.save()
 	hide()
 	SceneLoader.goto(Maps.RUN_SCENE)

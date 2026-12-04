@@ -2,21 +2,24 @@ extends Node
 ## Weather Service vending and airdrop inventory.
 
 const STATION_TABLE := preload("res://crates/loot_table.tres")
+const NORMAL_GUN_BAY := 0
+const SPECIAL_GUN_BAY := 1
 const VENDING_POOLS := [
-	["med_tin", "suit_patch", "frag", "shield_dome", "umbrella", "bleach_bomb", "bait_radio"],
-	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer",
-		"battery_zapper", "flare_launcher"],
-	["lightning_rod", "harpoon", "leaf_blower", "flare_launcher", "battery_zapper",
+	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer"],
+	["harpoon", "leaf_blower", "flare_launcher", "battery_zapper",
 		"boombox_launcher", "leaky_nailgun", "lucky_penny_revolver"],
+	["frag", "shield_dome", "umbrella", "bleach_bomb", "bait_radio", "lightning_rod"],
+	["med_tin", "suit_patch"],
 ]
-const VENDING_PRICES := [6, 11, 18]
+const VENDING_PRICES := [11, 18, 6, 6]
 ## Two regular scrap pickups buy a Tuned primary during the first intermission.
 const WAVE_TWO_PRIMARY_PRICE := 10
 const VENDING_LEGENDARY_CHANCE := 0.05
 const EARLY_VENDING_POOLS := [
-	["med_tin", "suit_patch", "frag", "shield_dome", "umbrella"],
 	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer"],
-	["lightning_rod", "harpoon", "leaf_blower", "flare_launcher", "battery_zapper"],
+	["harpoon", "leaf_blower", "battery_zapper"],
+	["frag", "shield_dome", "umbrella", "lightning_rod"],
+	["med_tin", "suit_patch"],
 ]
 
 var loot: LootTable = STATION_TABLE
@@ -89,8 +92,8 @@ func start_calm() -> void:
 	if WeatherManager.wave < 2 or _launched_wave == WeatherManager.wave:
 		return
 	if is_instance_valid(airdrop) and not airdrop.opened:
-		_remove_drop(_run)
-		Net.rpc_to_run(_remove_drop, [_run])
+		_remove_drop(_run, false)
+		Net.rpc_to_run(_remove_drop, [_run, false])
 	var banner: Array = _drop_banner(WeatherManager.wave)
 	GameManager.show_banner(banner[0], banner[1], 3.2)
 	_airdrop_cue()
@@ -130,8 +133,8 @@ func _try_spawn_airdrop() -> void:
 func end_wave() -> void:
 	_pending_drop = false
 	if is_instance_valid(airdrop) and not airdrop.opened:
-		_remove_drop(_run)
-		Net.rpc_to_run(_remove_drop, [_run])
+		_remove_drop(_run, false)
+		Net.rpc_to_run(_remove_drop, [_run, false])
 
 func _drop_point() -> Vector3:
 	var registry := RunLoot.find(get_tree())
@@ -253,8 +256,10 @@ func _announce_drop(run: int) -> void:
 		_airdrop_cue()
 
 @rpc("authority", "call_remote", "reliable")
-func _remove_drop(run: int) -> void:
+func _remove_drop(run: int, opened: bool) -> void:
 	if run == _run and is_instance_valid(airdrop):
+		if opened:
+			Sound.play_at("crate_open", airdrop.global_position, 0.0)
 		airdrop.hide()
 		airdrop.queue_free()
 		airdrop = null
@@ -326,18 +331,18 @@ func _restock(station: SupplyStation, sold := -1) -> void:
 		var previous: String = station.offers[i][0] if i < station.offers.size() else ""
 		var pool: Array = stock[i].filter(func(id: String): return id != previous)
 		var id: String = pool[_vending_rng.randi_range(0, pool.size() - 1)]
-		if i == 2 and wave >= 4 and previous != "disruptor" and _vending_rng.randf() < VENDING_LEGENDARY_CHANCE:
+		if i == SPECIAL_GUN_BAY and wave >= 4 and previous != "disruptor" and _vending_rng.randf() < VENDING_LEGENDARY_CHANCE:
 			id = "disruptor"
 		_offer_serial += 1
-		var price := WAVE_TWO_PRIMARY_PRICE if wave == 2 and i == 1 else int(VENDING_PRICES[i])
+		var price := WAVE_TWO_PRIMARY_PRICE if wave == 2 and i == NORMAL_GUN_BAY else int(VENDING_PRICES[i])
 		offers[i] = [id, _vending_tier(i, wave), price, _offer_serial]
 	station.set_offers(offers)
 	Net.rpc_to_run(_stock, [_run, station.key, offers])
 
 func _vending_tier(bay: int, wave: int) -> int:
-	if (bay == 2 and wave >= 2) or (bay == 1 and wave >= 4):
+	if (bay == SPECIAL_GUN_BAY and wave >= 2) or (bay == NORMAL_GUN_BAY and wave >= 4):
 		return ItemCatalog.OVERCLOCKED
-	if bay == 2 or (bay == 1 and wave >= 2):
+	if bay == SPECIAL_GUN_BAY or (bay == NORMAL_GUN_BAY and wave >= 2):
 		return ItemCatalog.TUNED
 	return ItemCatalog.STANDARD
 
@@ -439,8 +444,8 @@ func _open_airdrop() -> void:
 				registry.spawn_pickup(null, at, id)
 			else:
 				registry.spawn_item(id, at)
-	_remove_drop(_run)
-	Net.rpc_to_run(_remove_drop, [_run])
+	_remove_drop(_run, true)
+	Net.rpc_to_run(_remove_drop, [_run, true])
 
 func _safe_drop_spot(space: PhysicsDirectSpaceState3D, center: Vector3, offset: Vector3) -> Vector3:
 	var eye := center + Vector3.UP * 0.7

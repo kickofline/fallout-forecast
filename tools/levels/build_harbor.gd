@@ -450,7 +450,10 @@ func outer_wharf() -> void:
 	deckway("CustomsWalk", Vector3(29.7, 0, 24.5), Vector2(35.5, 5.6), deck)
 	deckway("PilotsWalk", Vector3(47, 0, 22.5), Vector2(7.1, 21.5), plate)
 	slipway(Vector3(-6.5, -1.85, 12.8), Vector3(-6.5, 0, 18.58), "MARKET EXIT")
-	slipway(Vector3(19.3, -1.85, 29.0), Vector3(12.93, 0, 29.0), "MARKET EXIT")
+	# Make the last metre a flush landing at the island edge. A nav step
+	# across the raised corner used to pin approaching infected at the lip.
+	deckway("MarketSlipwayLanding", Vector3(13.56, 0, 29.0), Vector2(1.12, 4.6), plate)
+	slipway(Vector3(19.3, -1.85, 29.0), Vector3(14.06, 0, 29.0), "MARKET EXIT")
 	slipway(Vector3(35, -1.85, 27.83), Vector3(35, 0, 33.05), "WHARF EXIT")
 	section("LiftBridgePortal")
 	for x: float in [-3.75, 3.75]:

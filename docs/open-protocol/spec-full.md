@@ -42,13 +42,13 @@ is listed in [rpc-catalog.md](rpc-catalog.md) (machine-readable:
 `name` is ignored on Full. Reply:
 
 ```json
-{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":21,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
+{"t":"welcome","v":1,"tier":"full","enc":"json","you":234289745,"game_protocol":22,"maps":[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]}
 ```
 
 - `you` is your peer id (random, 2 … 2^31-1). Your player node in a run is
   `Main/Players/P_<you>`.
 - `game_protocol` MUST equal the protocol your RPC implementation targets
-  (`open-protocol-schema.json` → `game_protocol`, currently 21). If it differs,
+  (`open-protocol-schema.json` → `game_protocol`, currently 22). If it differs,
   your RPC table is stale: stop, or regenerate your bindings.
 - From now on the server may already send you `Net._rtt_ping` (1 Hz) and some
   broadcasts; answer `_rtt_ping` (§ [client-responsibilities §4](client-responsibilities.md#4-rtt-keepalive)).
@@ -77,7 +77,7 @@ Outcomes:
 - **Accepted:** you are added to the roster and every roster peer (you included)
   receives `Net._push_roster(...)` (§4). If a run is in progress the server then
   sends you `Net._start_run(map_id)` immediately (late join, §5).
-- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v21, YOU HAVE v20)"`
+- **Rejected:** `Net._reject(reason)` with `"UPDATE REQUIRED (v22, YOU HAVE v21)"`
   (protocol mismatch) or `"SERVER FULL"` (4 players already), then the server
   closes the connection about 0.5 s later. Show `reason` to the user.
 
@@ -92,7 +92,7 @@ All lobby RPCs live on node `Net` and are reliable, channel 0.
 | --- | --- |
 | `_request_ready(value: bool)` | Set your lobby readiness. When every roster player is ready, the run starts. |
 | `_request_force_start()` | Start now regardless of readiness. |
-| `_request_map_vote(id: String)` | Vote for a map id from `welcome.maps` or `"random"`. Most votes wins; ties random; no votes → the server default. |
+| `_request_map_vote(id: String)` | Vote for a map id from `welcome.maps`. Unknown ids are ignored. Most votes wins; ties random; no votes → the server default. |
 | `_request_chat(text: String)` | Chat. The server removes control characters, replaces `[`/`]` with `(`/`)`, cuts to 100 characters, and drops lines sent < 700 ms after your previous one. |
 | `_request_name(new_name: String)` | Rename (trimmed, ≤ 18 chars). Ignored during a run. |
 | `_request_cosmetic(color: int, skin: int, unlocked: Array = [])` | Change suit colour/skin (same rules as `_hello`). Ignored during a run. |
@@ -352,19 +352,19 @@ decoder that ignores bits 16–17 misreads the element-type word as the count.
 
 Payloads as sent on WebSocket. On raw TCP prepend the 4-byte length shown.
 
-**1. `Net._hello('{"name":"3DS","color":1,"skin":0,"colors":[]}', 21)`** — 80 bytes, TCP prefix `50 00 00 00`:
+**1. `Net._hello('{"name":"3DS","color":1,"skin":0,"colors":[]}', 22)`** — 80 bytes, TCP prefix `50 00 00 00`:
 
 ```text
 03 02 00 03 00 4e 65 74 06 5f 68 65 6c 6c 6f 02
 04 00 00 00 2d 00 00 00 7b 22 6e 61 6d 65 22 3a
 22 33 44 53 22 2c 22 63 6f 6c 6f 72 22 3a 31 2c
 22 73 6b 69 6e 22 3a 30 2c 22 63 6f 6c 6f 72 73
-22 3a 5b 5d 7d 00 00 00 02 00 00 00 15 00 00 00
+22 3a 5b 5d 7d 00 00 00 02 00 00 00 16 00 00 00
 ```
 
 `03` tag · `02` reliable · `00` channel · `03 00` + `Net` · `06` + `_hello` ·
 `02` argc · `04 00 00 00` STRING, `2d 00 00 00` 45 bytes, the JSON text, `00 00 00`
-pad · `02 00 00 00` INT (i32) `15 00 00 00` = 21.
+pad · `02 00 00 00` INT (i32) `16 00 00 00` = 22.
 
 **2. `Net._request_ready(true)`** — 32 bytes, prefix `20 00 00 00`:
 
@@ -510,6 +510,7 @@ Guard against double-applying your own:
 | `RunLoot._snapshot` | `(run, rows:[[pickup_id, row], ...], effects:[[seq, projectile], ...], found:[weapon ids discovered], chosen:bool starter already taken)` |
 | projectile (`WeaponProjectile.snapshot()`) | `[id:String, pos:Vector3, vel:Vector3, tier:int, deployed:bool, life_left:float, yaw:float]` |
 | `RunLoot._flight` rows | `[[seq, pos:Vector3, vel:Vector3], ...]` (10 Hz) |
+| Cabinet stock | Four offers ordered as standard gun, special gun, gear, heals. |
 | Vending offer | `[item_id:String, tier:int, price_scrap:int, offer_serial:int]` |
 | `CrateManager._snapshot` | `(run, cabinets:{key: [offer, offer, offer]}, drop:[] or [pos:Vector3, descent_left:float])` |
 | `_shot_fx` traces | `[[end:Vector3, impact:int], ...]`: impact 0 nothing (max range), 1 soft surface, 2 damageable target, 3 hard/metal surface |

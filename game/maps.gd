@@ -2,7 +2,6 @@ class_name Maps
 extends RefCounted
 
 const DEFAULT_ID := "pinecrest"
-const RANDOM_ID := "random"
 const RUN_SCENE := "res://main.tscn"
 const SELECT_SCENE := "res://ui/map_select.tscn"
 const ENTRIES: Array[Dictionary] = [
@@ -19,8 +18,6 @@ const ENTRIES: Array[Dictionary] = [
 		"scene": "res://levels/sandbox/level_sandbox.tscn", "accent": Color("#ffba42"),
 		"preview": "", "channel": "DEV", "dev_only": true},
 ]
-const RANDOM := {"id": RANDOM_ID, "name": "RANDOM", "blurb": "Tune to any available channel.",
-	"accent": Color("#ff5689"), "preview": "", "channel": "??"}
 
 
 static func available() -> Array[Dictionary]:
@@ -52,16 +49,5 @@ static func fallback(id: String) -> String:
 	return id if is_available(id) else DEFAULT_ID
 
 
-static func resolve(id: String) -> String:
-	if id == RANDOM_ID:
-		var maps := available().filter(func(map: Dictionary) -> bool: return not map.get("dev_only", false))
-		if not maps.is_empty():
-			var choice: Dictionary = maps.pick_random()
-			return choice.id
-	return fallback(id)
-
-
 static func display_name(id: String) -> String:
-	if id == RANDOM_ID:
-		return RANDOM.name
 	return str(entry(id).get("name", ENTRIES[0].name))

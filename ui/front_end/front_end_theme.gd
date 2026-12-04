@@ -69,6 +69,17 @@ static func bezel(bg := GLASS, border := Color(AMBER, 0.42), left_bar := 2, pad_
 	return BroadcastUI.front_bezel(bg, border, left_bar, pad_x, pad_y)
 
 
+static func add_camera_feed(parent: Control, texture: Texture2D = null) -> TextureRect:
+	var feed := TextureRect.new()
+	feed.texture = texture
+	feed.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	feed.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(feed)
+	feed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return feed
+
+
 static func style_switch(button: Button, role := "default", quiet := false) -> void:
 	var pad_y := 4 if quiet else 7
 	var pad_x := 10 if quiet else 14

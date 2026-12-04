@@ -124,6 +124,7 @@ func _ready() -> void:
 		_build_east()
 		_build_south()
 		_build_horizon()
+		_guard_tank(Vector3(70.0, 0.02, 7.5), -105.0)
 		_commit()
 		var perf := get_node_or_null("/root/Perf")
 		if perf and perf.has_method("mark"):
@@ -434,13 +435,13 @@ func _fence_run(a: Vector3, b: Vector3, out: Vector3) -> void:
 	while t < length - 2.0:
 		var p2 := a + dir * t - out * 0.14 + Vector3.UP * 1.75
 		_box("e2c845", p2, along * 1.15 + across * 0.03 + Vector3.UP * 0.82)
-		_box("b3302a", p2 + Vector3.UP * 0.3 - out * 0.01, along * 1.15 + across * 0.03 + Vector3.UP * 0.2)
-		_box("17150f", p2 - Vector3.UP * 0.1 - out * 0.02, Vector3(0.26, 0.26, 0.02) if across.z > 0.5 else Vector3(0.02, 0.26, 0.26), across * 45.0)
+		_box("b3302a", p2 + Vector3.UP * 0.29 - out * 0.026, along * 1.11 + across * 0.012 + Vector3.UP * 0.18)
+		_box("17150f", p2 - Vector3.UP * 0.1 - out * 0.026, along * 0.26 + across * 0.012 + Vector3.UP * 0.26, across * 45.0)
 		if count % 3 == 1:
 			# Printed notice under the placard (too small to read from the street).
 			_box("e8e2cc", p2 - Vector3.UP * 0.62, along * 1.15 + across * 0.03 + Vector3.UP * 0.4)
 			for k in 3:
-				_box("3a3630", p2 - out * 0.02 - Vector3.UP * (0.5 + k * 0.1), along * (0.95 - k * 0.2) + across * 0.03 + Vector3.UP * 0.035)
+				_box("3a3630", p2 - out * 0.026 - Vector3.UP * (0.52 + k * 0.1), along * (0.95 - k * 0.2) + across * 0.012 + Vector3.UP * 0.035)
 		count += 1
 		t += _rng.randf_range(15.0, 22.0)
 
@@ -677,7 +678,7 @@ func _build_fill() -> void:
 	_car_wreck(Vector3(-10.0, 0, 55.6), 100.0, "3f5f7a")
 	_car_wreck(Vector3(8.0, 0, 57.0), 80.0, "c9b58a")
 	_car_wreck(Vector3(36.0, 0, 55.4), 62.0, "4f6b4a")
-	_car_wreck(Vector3(50.0, 0, 57.4), -20.0, "e6e3da", true)
+	_car_wreck(Vector3(50.0, 0, 57.4), -20.0, "e6e3da", true, true)
 	_sandbag_wall(Vector3(-14.0, 0, 61.2), Vector3(-6.0, 0, 61.2))
 	_jersey(Vector3(-32.0, 0, 57.4), 20.0)
 	_jersey(Vector3(-29.3, 0, 58.4), 20.0)
@@ -954,35 +955,47 @@ func _light_trailer(c: Vector3, aim: Vector3) -> void:
 		_box(FLOOD, c + Vector3(x, 6.28, 0) + aim * 0.13, Vector3(0.36, 0.3, 0.05))
 
 
-## Low-poly abandoned car (1.6 m tall: safe anywhere near the fence).
-func _car_wreck(c: Vector3, yaw: float, paint: String, van := false) -> void:
-	var length := 4.6 if not van else 5.2
-	var height := 1.5 if not van else 1.9
+## The cover footprints stay the same when the visual model changes.
+func _car_wreck(c: Vector3, yaw: float, paint: String, van := false, ambulance := false) -> void:
+	var length := 5.2 if van else 4.6
+	var height := 1.9 if van else 1.5
 	_solid(c + Vector3.UP * height * 0.5, Vector3(1.9, height, length), yaw)
+	if not _visuals:
+		return
+	var asset: PackedScene = preload("res://assets/kenney/cars/sedan.glb")
+	var bounds := Vector3(1.5, 1.3, 2.55)
+	var center_z := -0.025
+	if van:
+		asset = preload("res://assets/kenney/cars/van.glb")
+		bounds = Vector3(1.5, 1.35, 2.75)
+		center_z = -0.025
+	if ambulance:
+		asset = preload("res://assets/kenney/cars/ambulance.glb")
+		bounds = Vector3(1.5, 1.8, 3.25)
+		center_z = -0.025
+	var model := asset.instantiate() as Node3D
+	model.scale = Vector3(1.9, height, length) / bounds
+	model.rotation.y = deg_to_rad(yaw)
+	model.position = c - model.basis.z * center_z
+	model.set_script(preload("res://props/model_style.gd"))
+	model.set("tint", Color.WHITE.lerp(Color(paint), 0.42))
+	model.set("texture", preload("res://assets/kenney/cars/Textures/colormap.png"))
+	add_child(model)
+
+
+func _guard_tank(c: Vector3, yaw: float) -> void:
 	var saved := _frame
 	_frame = _frame * Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), c)
-	var dark := Color(paint).darkened(0.3).to_html(false)
-	if van:
-		_box(paint, Vector3(0, 1.08, -0.2), Vector3(1.9, 1.6, 4.6))
-		_box(paint, Vector3(0, 0.72, 2.2), Vector3(1.86, 0.9, 0.8))
-		_box(NIGHT_GLASS, Vector3(0, 1.35, 2.11), Vector3(1.7, 0.5, 0.42), Vector3(-30, 0, 0))
-		_box("c8302a", Vector3(0, 1.3, -0.2), Vector3(1.92, 0.22, 4.4))
-		_box("c8302a", Vector3(0.96, 1.05, -0.4), Vector3(0.02, 0.7, 0.2))
-		_box("c8302a", Vector3(0.96, 1.05, -0.4), Vector3(0.02, 0.2, 0.7))
-	else:
-		_box(paint, Vector3(0, 0.62, 0), Vector3(1.85, 0.62, 4.6))
-		_box(paint, Vector3(0, 1.18, -0.25), Vector3(1.7, 0.56, 2.3))
-		_box(NIGHT_GLASS, Vector3(0, 1.2, 0.95), Vector3(1.6, 0.48, 0.12), Vector3(-28, 0, 0))
-		_box(NIGHT_GLASS, Vector3(0.86, 1.2, -0.25), Vector3(0.03, 0.4, 2.0))
-		_box(NIGHT_GLASS, Vector3(-0.86, 1.2, -0.25), Vector3(0.03, 0.4, 2.0))
-		# Popped trunk lid: someone left in a hurry.
-		_box(dark, Vector3(0, 1.15, -2.0), Vector3(1.7, 0.05, 0.9), Vector3(38, 0, 0))
-	_box("9a9ea3", Vector3(0, 0.45, length * 0.5 - 0.02), Vector3(1.9, 0.14, 0.1))
-	_box("9a9ea3", Vector3(0, 0.45, -length * 0.5 + 0.02), Vector3(1.9, 0.14, 0.1))
-	for x: float in [-0.88, 0.88]:
-		for z: float in [-length * 0.32, length * 0.32]:
-			_cyl(TIRE, Vector3(x + signf(x) * 0.02, 0.34, z), 0.34, 0.24, 8, 1.0, Vector3(0, 0, 90 * signf(x)))
-	_box("2a1c16", Vector3(0, 0.03, 0), Vector3(1.6, 0.02, length * 0.8))
+	for side: float in [-1.0, 1.0]:
+		_box(TIRE, Vector3(side * 1.18, 0.48, 0), Vector3(0.64, 0.9, 4.4))
+		for z: float in [-1.65, -0.82, 0.0, 0.82, 1.65]:
+			_cyl("4c5141", Vector3(side * 1.51, 0.45, z), 0.35, 0.13, 10, 1.0, Vector3(0, 0, 90))
+		_box("66734d", Vector3(side * 1.2, 0.92, 0), Vector3(0.68, 0.16, 4.55))
+	_box(OLIVE, Vector3(0, 0.99, 0), Vector3(2.45, 0.82, 4.35))
+	_box("66734d", Vector3(0, 1.09, 2.0), Vector3(2.4, 0.53, 0.9), Vector3(-23, 0, 0))
+	_cyl(OLIVE, Vector3(0, 1.65, 0.15), 1.06, 0.67, 8, 1.0)
+	_cyl("4c5141", Vector3(0, 1.72, 1.82), 0.14, 1.9, 10, 1.0, Vector3(90, 0, 0))
+	_cyl("66734d", Vector3(0.35, 2.02, -0.12), 0.32, 0.12, 8, 1.0)
 	_frame = saved
 
 

@@ -1,6 +1,6 @@
 # RPC catalog (generated)
 
-Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **21**, 99 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
+Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **22**, 99 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
 
 Semantics and when to send each client → server RPC are in [client-responsibilities.md](client-responsibilities.md); wire encoding is in [spec-full.md](spec-full.md).
 
@@ -39,7 +39,7 @@ Child of GameManager. Vending cabinet stock/reveals, between-wave airdrops, and 
 | client → server | reliable, ch 0, `any_peer` | `_hold_request(run: int, key: String, mode: String, step: String, offer_serial: int)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_airdrop_spawn(run: int, at: Vector3, descent: float)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_announce_drop(run: int)` |
-| server → peers in the run | reliable, ch 0, `authority` | `_remove_drop(run: int)` |
+| server → peers in the run | reliable, ch 0, `authority` | `_remove_drop(run: int, opened: bool)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_reveal(run: int, key: String, id: String, tier: int, title: String)` |
 | server → one peer | reliable, ch 0, `authority` | `_snapshot(run: int, cabinets: Dictionary, drop: Array)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_stock(run: int, key: String, offers: Array)` |

@@ -4,7 +4,7 @@ render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
 // Crisp, organic per-instance acid rain impact splash (rooftops, awnings, car hoods, asphalt).
 // Driven by GPUParticles3D sub-emitter on heightfield collision:
 // - Per-instance seed from world impact position varies lean, scale, timing & droplet trajectories
-// - Sharp ground contact glint & expanding thin micro-ring
+// - Sharp ground contact glint & scattered surface streaks
 // - Tight jagged splash crown collar + 5 asymmetric ballistic needle-droplet streaks
 // - Soft dissipating vapor mist (intensifies into sizzling acid mist in Acid Storm)
 
@@ -80,13 +80,16 @@ void fragment() {
 	float lean = mix(-0.10, 0.22, v_rnd.z);
 	uv.x -= uv.y * lean;
 
-	// 1. Sharp ground impact glint + thin expanding elliptical contact ring.
-	float ring_r = mix(0.04, 0.38, pow(v_age, 0.55));
-	float ring_d = length(vec2(uv.x, (uv.y - 0.05) * 4.0));
-	float ring_w = mix(0.045, 0.024, v_age);
-	float base_ring = smoothstep(ring_w, ring_w * 0.25, abs(ring_d - ring_r))
-		* (1.0 - smoothstep(0.22, 0.68, v_age));
-	float impact_flash = smoothstep(0.14, 0.025, length(vec2(uv.x, (uv.y - 0.05) * 2.6)))
+	// An uneven pair of streaks at the point of contact.
+	float t = pow(v_age, 0.55);
+	float contact_y = 0.04 + uv.x * mix(-0.09, 0.11, v_rnd.x);
+	float left_spray = smoothstep(0.09, 0.01, abs(uv.x + 0.16 * t))
+		* smoothstep(0.025, 0.005, abs(uv.y - contact_y));
+	float right_spray = smoothstep(0.08, 0.01, abs(uv.x - 0.30 * t))
+		* smoothstep(0.021, 0.004, abs(uv.y - contact_y - 0.018));
+	float surface_spray = max(left_spray, right_spray * 0.7)
+		* (1.0 - smoothstep(0.16, 0.64, v_age));
+	float impact_flash = smoothstep(1.0, 0.15, abs(uv.x) * 8.0 + abs(uv.y - contact_y) * 25.0)
 		* (1.0 - smoothstep(0.02, 0.26, v_age));
 
 	// 2. Tight flared asymmetric splash crown / liquid collar near ground contact.
@@ -110,8 +113,8 @@ void fragment() {
 	float mist_env = smoothstep(0.16, 0.44, v_age) * (1.0 - smoothstep(0.48, 1.0, v_age));
 	float mist = exp(-dot(mist_p, mist_p) * 14.0) * mist_env * mix(0.28, 0.58, acid_amount);
 
-	float core_glint = clamp(impact_flash + streaks * 0.65 + base_ring * 0.45, 0.0, 1.0);
-	float mask = clamp(max(max(streaks, max(crown, base_ring * 0.72)), max(impact_flash * 0.90, mist)), 0.0, 1.0);
+	float core_glint = clamp(impact_flash + streaks * 0.65 + surface_spray * 0.45, 0.0, 1.0);
+	float mask = clamp(max(max(streaks, max(crown, surface_spray * 0.72)), max(impact_flash * 0.90, mist)), 0.0, 1.0);
 
 	float near_fade = smoothstep(0.65, 1.85, v_cam_dist);
 	float far_fade = 1.0 - smoothstep(18.0, 32.0, v_cam_dist);

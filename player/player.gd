@@ -30,6 +30,9 @@ const PLAYER_LAYER := 1 << 1
 const ENEMY_LAYER := 1 << 2
 const SHELTER_LAYER := 1 << 3
 const PUDDLE_LAYER := 1 << 4
+## Well below the playable creek bed and harbor water.
+const FALL_RECOVERY_Y := -20.0
+const FALL_RECOVERY_RETRY_MS := 1000
 const ReviveSpot := preload("res://player/revive_spot.gd")
 const ModelStyle := preload("res://props/model_style.gd")
 
@@ -157,6 +160,8 @@ var _touch_look_linger := 0.0
 var _last_touch_look_delta := Vector2.ZERO
 var _shown_state := ""
 var _turned_model: Node3D
+var _run_spawn: Vector3
+var _fall_recovery_retry_at := 0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -166,6 +171,8 @@ var _turned_model: Node3D
 
 func _ready() -> void:
 	add_to_group("players")
+	# Main positions each player at its district's spawn marker before adding it.
+	_run_spawn = global_position
 	# Each player crouches on its own, so it needs its own capsule.
 	collider.shape = collider.shape.duplicate()
 	_height = stand_height
@@ -371,6 +378,11 @@ func _physics_process(delta: float) -> void:
 	velocity += _applied_pull
 	var requested_velocity := velocity
 	move_and_slide()
+	if global_position.y < FALL_RECOVERY_Y:
+		teleport(Transform3D(global_basis, _run_spawn))
+		roof_check.force_raycast_update()
+		_update_shelter()
+		return
 	# Remove only the portion of the impulse that survived sliding along cover.
 	if not velocity.is_equal_approx(requested_velocity):
 		for index in get_slide_collision_count():
@@ -705,7 +717,7 @@ func _request_melee() -> void:
 		_melee()
 
 
-## Host: move this player (respawn). The owner moves itself.
+## Respawn or fall recovery. The owner moves itself, or the host tells it to.
 func teleport(xf: Transform3D) -> void:
 	if is_multiplayer_authority():
 		_teleport(xf)
@@ -720,6 +732,12 @@ func _teleport(xf: Transform3D) -> void:
 		velocity = Vector3.ZERO
 		_enemy_pull = Vector3.ZERO
 		_applied_pull = Vector3.ZERO
+		_coyote_timer = 0.0
+		_jump_buffer_timer = 0.0
+		_step_distance = 0.0
+		_pos_history.clear()
+		_net_left = 0.0
+		reset_physics_interpolation()
 
 
 ## Host grants utility ownership. The owner receives only the presentation state.
@@ -1049,6 +1067,17 @@ func sync_transform_to_peer(peer: int) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _push_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crouch: bool) -> void:
 	if not Net.is_host() or multiplayer.get_remote_sender_id() != get_multiplayer_authority():
+		return
+	# Full clients can implement their own movement. Recover them on the host
+	# if they send a position below the district before recovering locally.
+	if pos.y < FALL_RECOVERY_Y and state != "out":
+		var now := Time.get_ticks_msec()
+		if now >= _fall_recovery_retry_at:
+			_fall_recovery_retry_at = now + FALL_RECOVERY_RETRY_MS
+			teleport(Transform3D(Basis(Vector3.UP, yaw), _run_spawn))
+			_pos_history.clear()
+			_apply_transform(_run_spawn, yaw, pitch, Vector3.ZERO, crouch)
+			Net.rpc_to_run(_relay_transform, [_run_spawn, yaw, pitch, Vector3.ZERO, crouch])
 		return
 	_apply_transform(pos, yaw, pitch, vel, crouch)
 	Net.rpc_to_run(_relay_transform, [pos, yaw, pitch, vel, is_crouching])

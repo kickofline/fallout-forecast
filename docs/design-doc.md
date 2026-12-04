@@ -560,3 +560,10 @@ Measured on the Radeon 780M iGPU at 960 × 720 with retro on and a 26-infected D
   - **Maple Hollow:** a dense treeline, ranger roadblocks, creek culverts, and game trails at the enemy spawns.
   - Enemy spawns read as breaches, trails or manholes.
 - **Spawn variety.** Groups of 4 or more spawn from 2–3 directions at fair points (hidden, at least 12 m from every player, not behind them). Each infected keeps its own lane, swings wide at corners and spreads from its neighbours, and some flank. Single-file conga lines dropped from about 30% to about 1%, and host frame time at 60 alive fell from about 12 ms to 4.5 ms.
+
+### Playtest fixes - December 4, 2026
+
+- Station 03 transmitters light the skyline in all three districts. Marge resumes after pause and reacts to empty guns, kill streaks, and nearby Hailstones. District chatter rotates without repeating during a run.
+- Civil Defense cabinets stock a standard firearm, special firearm, gear, and healing supplies. Ammo has its own outlet. Med Tins and Suit Patches take half a second to apply. Opening a supply drop plays a spatial sound at the pallet.
+- The district picker uses the three named districts and refreshed preview photos. Portraits, starter weapon turntables, and compact suit rewards keep their content inside the cards.
+- Maple Hollow has solid verges and a fallback perimeter. Players who fall below the district return to their original spawn pad. Harbor's Market Exit and Maple Hollow's cemetery, water tower, and culvert routes have updated navigation.

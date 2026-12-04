@@ -41,6 +41,7 @@ func _ready() -> void:
 			_leave_to_title.call_deferred()
 		return
 	_level.name = "Level"
+	preload("res://props/radio_tower.gd").install(_level, map_id)
 	# Web: fold the level's materials into a few shared shader programs
 	# before anything draws, then keep folding whatever spawns later.
 	var web_materials := WebMaterials.enabled() and not Net.dedicated

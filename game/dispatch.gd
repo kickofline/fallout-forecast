@@ -9,6 +9,7 @@ const CRITICAL := 3
 const QUEUE_LIMIT := 5
 const GLOBAL_GAP := 1.15
 const POLL_INTERVAL := 0.12
+const CHATTER_PER_WAVE := 3
 const STALE_AFTER := [6.0, 20.0, 10.0, 8.0]
 const COOLDOWN := {
 	"run_intro": 0.0, "seek_cover": 16.0, "cover_ok": 15.0, "first_exposure": 0.0,
@@ -17,6 +18,7 @@ const COOLDOWN := {
 	"you_out": 10.0, "teammate_turned": 18.0, "wipe_risk": 24.0, "airdrop_inbound": 22.0,
 	"vending": 32.0, "mutation_draft": 28.0, "wave_clear": 18.0, "downpour": 30.0,
 	"lightning_near": 30.0, "district_flavor": 76.0, "calm_chatter": 55.0,
+	"armor_flank": 240.0, "kill_streak": 48.0, "out_of_ammo": 40.0,
 }
 const URGENCY := {"you_downed": 2, "turned": 2, "acid_storm": 2, "cumulus_spawn": 2,
 	"run_won": 4, "run_lost": 4}
@@ -33,6 +35,9 @@ const GEAR := {
 var _catalog: Dictionary
 var _queue: Array[Dictionary] = []
 var _last_take := {}
+var _heard_chatter := {}
+var _chatter_wave := -1
+var _chatter_count := 0
 var _next_allowed := {}
 var _rng := RandomNumberGenerator.new()
 var _debug := false
@@ -86,6 +91,9 @@ var _needs_decon := false
 var _decon_charges := 0
 var _decon_until := -1.0
 var _gear_announced := {}
+var _streak_kills := 0
+var _streak_until := 0.0
+var _empty_gun_serial := 0
 
 
 func _ready() -> void:
@@ -102,6 +110,7 @@ func _ready() -> void:
 	_debug = OS.is_debug_build() and OS.get_environment("FALLOUT_DISPATCH_LOG") == "1"
 	_rng.randomize()
 	_voice = _make_player()
+	_voice.finished.connect(_on_voice_finished)
 	_static = _make_player()
 	_crackle = _make_player()
 	_squelch = _make_player()
@@ -110,6 +119,7 @@ func _ready() -> void:
 	WeatherManager.lightning_struck.connect(_on_lightning)
 	WeatherManager.ambient_lightning_struck.connect(_on_ambient_lightning)
 	GameManager.run_finished.connect(_on_finished)
+	GameManager.combat_hit.connect(_on_combat_hit)
 	GameManager.decon_changed.connect(_on_decon_changed)
 	GameManager.mutations.cards_dealt.connect(_on_draft)
 	GameManager.mutations.vote_cast.connect(_on_vote)
@@ -158,7 +168,7 @@ func cue(id: StringName, context := {}) -> void:
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
 	for channel in [_voice, _static, _crackle, _squelch]:
-		if channel.playing and channel.stream_paused != paused:
+		if channel.has_stream_playback() and channel.stream_paused != paused:
 			channel.stream_paused = paused
 	_caption_panel.visible = not paused and Settings.dispatch_subtitles and not _current.is_empty()
 	if paused:
@@ -180,17 +190,13 @@ func _process(delta: float) -> void:
 				cue(&"signal_lost")
 				_signal_out = true
 		if _clock >= _flavor_due:
-			_flavor_due = _clock + 83.0
+			_flavor_due = _clock + 120.0
 			cue(&"district_flavor")
 
 	if not _current.is_empty():
-		_line_left -= real
-		if _line_left <= 0.0:
-			_log("finish %s" % _current.id)
-			_stop_line(false)
-		else:
-			_mix_radio(real)
-			_update_caption()
+		_line_left = maxf(0.0, _line_left - real)
+		_mix_radio(real)
+		_update_caption()
 	_play_next()
 
 
@@ -224,6 +230,8 @@ func _play_next() -> void:
 
 
 func _still_relevant(request: Dictionary) -> bool:
+	if request.priority == 0 and _chatter_wave == WeatherManager.wave and _chatter_count >= CHATTER_PER_WAVE:
+		return false
 	if _signal_out and request.id not in ["signal_lost", "signal_restored", "run_won", "run_lost"]:
 		return false
 	var context: Dictionary = request.context
@@ -242,6 +250,10 @@ func _still_relevant(request: Dictionary) -> bool:
 			return _player.in_puddle
 		"decon_hint":
 			return _player.suit_integrity <= 70.0 and not WeatherManager.is_storm_active() and GameManager.decon_charges > 0
+		"armor_flank":
+			return _sees_hailstone()
+		"out_of_ammo":
+			return _empty_gun(RunLoot.holder(_player)) == int(context.get("serial", -1))
 	return true
 
 
@@ -258,6 +270,10 @@ func _choose_take(request: Dictionary) -> Dictionary:
 			or (condition == "coop" if coop else condition == "solo")
 			or (condition == "first_run" and _first_run)
 		):
+			if _heard_chatter.has(take.file):
+				continue
+			if take.file == "district_flavor_1" and _last_take.get("run_intro") == "run_intro_1":
+				continue
 			candidates.append(take)
 	if candidates.size() > 1:
 		candidates = candidates.filter(func(t: Dictionary): return t.file != _last_take.get(request.id))
@@ -267,6 +283,13 @@ func _choose_take(request: Dictionary) -> Dictionary:
 func _start_line(request: Dictionary, take: Dictionary, stream: AudioStreamOggVorbis) -> void:
 	_current = request
 	_last_take[request.id] = take.file
+	if request.priority == 0:
+		if _chatter_wave != WeatherManager.wave:
+			_chatter_wave = WeatherManager.wave
+			_chatter_count = 0
+		_chatter_count += 1
+		if request.id in ["district_flavor", "calm_chatter"]:
+			_heard_chatter[take.file] = true
 	_next_allowed[request.id] = _clock + float(COOLDOWN.get(request.id, 12.0))
 	_line_length = stream.get_length()
 	_line_left = _line_length
@@ -285,6 +308,12 @@ func _start_line(request: Dictionary, take: Dictionary, stream: AudioStreamOggVo
 	_update_caption()
 	Sound.set_dispatch_active(true)
 	_log("play %s take=%s priority=%s wave=%s" % [request.id, take.file, request.priority, WeatherManager.wave])
+
+
+func _on_voice_finished() -> void:
+	if not _current.is_empty():
+		_log("finish %s" % _current.id)
+		_stop_line(false)
 
 
 func _stop_line(interrupted: bool) -> void:
@@ -376,7 +405,7 @@ func _begin(player: Player) -> void:
 	_states[player.get_instance_id()] = player.state
 	_scrap = RunLoot.holder(player).scrap
 	_decon_charges = GameManager.decon_charges
-	_flavor_due = _clock + 16.0
+	_flavor_due = _clock + 40.0
 	cue(&"run_intro")
 	_on_phase(WeatherManager.phase, WeatherManager.wave)
 
@@ -388,6 +417,12 @@ func _reset_run() -> void:
 	_next_allowed.clear()
 	_states.clear()
 	_gear_announced.clear()
+	_heard_chatter.clear()
+	_chatter_wave = -1
+	_chatter_count = 0
+	_streak_kills = 0
+	_streak_until = 0.0
+	_empty_gun_serial = 0
 	_ending = false
 	_player = null
 	_phase = Vector2i(-1, -1)
@@ -443,6 +478,10 @@ func _poll_world() -> void:
 	_poll_hazards()
 	_poll_players()
 	_poll_supplies()
+	if _clock >= float(_next_allowed.get("armor_flank", 0.0)) and _sees_hailstone():
+		cue(&"armor_flank")
+		# Back off polling while the call is queued or if it expires.
+		_next_allowed["armor_flank"] = _clock + 12.0
 	var acid := WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM
 	if acid and not _acid:
 		cue(&"acid_storm")
@@ -463,6 +502,31 @@ func _poll_world() -> void:
 	if GameManager.endless and not _endless:
 		cue(&"endless_start")
 	_endless = GameManager.endless
+
+
+func _sees_hailstone() -> bool:
+	if _player.state != "ok":
+		return false
+	var camera := RunLoot.holder(_player).camera
+	for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+		if not enemy.has_method("blocks_impact") or enemy.is_queued_for_deletion():
+			continue
+		var core := enemy.global_position + Vector3.UP * 1.4
+		var sight := core - camera.global_position
+		if sight.length_squared() < 24.0 * 24.0 and sight.normalized().dot(-camera.global_basis.z) > 0.72 \
+				and WeaponCombat.clear_path(camera.get_world_3d(), camera.global_position, core):
+			return true
+	return false
+
+
+func _on_combat_hit(killed: bool, _critical: bool) -> void:
+	if not killed or not is_instance_valid(_player) or _ending:
+		return
+	_streak_kills = _streak_kills + 1 if _clock <= _streak_until else 1
+	_streak_until = _clock + 5.0
+	if _streak_kills == 3:
+		cue(&"kill_streak")
+		_streak_kills = 0
 
 
 func _poll_hazards() -> void:
@@ -552,6 +616,10 @@ func _poll_players() -> void:
 
 func _poll_supplies() -> void:
 	var holder := RunLoot.holder(_player)
+	var empty_serial := _empty_gun(holder)
+	if empty_serial > 0 and empty_serial != _empty_gun_serial:
+		cue(&"out_of_ammo", {"serial": empty_serial})
+	_empty_gun_serial = empty_serial
 	var vending: bool = _player.targeted_item_info().get("source") == "vending"
 	if vending and not _near_vending:
 		cue(&"vending")
@@ -584,6 +652,16 @@ func _poll_supplies() -> void:
 		elif available < had:
 			_practice(GEAR[id])
 		_gear_announced[id] = available
+
+
+func _empty_gun(holder: WeaponHolder) -> int:
+	if _player.state != "ok" or not holder.active_pouch.is_empty():
+		return 0
+	var item := holder.selected()
+	if item == null or item.count > 0 or holder.selected_reserve() > 0:
+		return 0
+	var definition := holder.selected_definition()
+	return item.serial if definition.kind == ItemDefinition.Kind.GUN and not definition.ammo_type.is_empty() else 0
 
 
 func _on_decon_changed(charges: int) -> void:

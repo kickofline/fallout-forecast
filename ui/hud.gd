@@ -309,7 +309,8 @@ func _update_center(player: Player, delta: float) -> void:
 			key = prompt.substr(1, close - 1)
 			prompt = prompt.substr(close + 1).strip_edges()
 	var interacting := not prompt.is_empty() and player.state in ["ok", "downed"]
-	_reticle.progress = player.interact_progress
+	var holder := RunLoot.holder(player)
+	_reticle.progress = maxf(player.interact_progress, holder.consumable_progress() if holder else 0.0)
 	_reticle.targeted = interacting
 	_reticle.downed = player.state == "downed"
 	_reticle.bleed = player.bleed_left / maxf(player.current_bleed_out_time(), 0.01) if player.state == "downed" else 0.0

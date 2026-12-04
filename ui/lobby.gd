@@ -355,7 +355,6 @@ func _build_vote_panel(parent: Control) -> void:
 	col.add_child(_vote_row)
 
 	_vote_maps = Maps.available()
-	_vote_maps.append(Maps.RANDOM)
 	for map in _vote_maps:
 		_build_vote_card(_vote_row, map)
 
@@ -390,6 +389,7 @@ func _build_vote_card(parent: Control, map: Dictionary) -> void:
 	top.add_child(ch)
 
 	var monitor := ColorRect.new()
+	monitor.color = FrontEndTheme.INK
 	monitor.clip_contents = true
 	monitor.custom_minimum_size.y = 48
 	monitor.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -397,13 +397,7 @@ func _build_vote_card(parent: Control, map: Dictionary) -> void:
 	box.add_child(monitor)
 	var preview_path := str(map.preview)
 	if preview_path != "" and ResourceLoader.exists(preview_path, "Texture2D"):
-		var preview := TextureRect.new()
-		preview.texture = load(preview_path) as Texture2D
-		preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		monitor.add_child(preview)
+		FrontEndTheme.add_camera_feed(monitor, load(preview_path) as Texture2D)
 	else:
 		var material := ShaderMaterial.new()
 		material.shader = MapSelect._shared_monitor_shader()

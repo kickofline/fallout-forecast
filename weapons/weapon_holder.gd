@@ -87,6 +87,8 @@ var _spread_at := 0.0
 var _pose := preload("res://weapons/item_pose.gd").new()
 var _gesture_left := 0.0
 var _gesture_duration := 0.3
+var _use_serial := 0
+var _use_left := 0.0
 var _remote_equip := 0.0
 var _public_reloading := false
 var _remote_reload_left := 0.0
@@ -202,6 +204,8 @@ func _process(delta: float) -> void:
 		if _reload_left <= 0.0 and Net.is_host():
 			_finish_reload()
 	if Net.is_host():
+		if _use_serial != 0:
+			_tick_consumable(delta)
 		if not can_act():
 			if _reload_serial != 0 or _charge_serial != 0:
 				_cancel_actions()
@@ -419,6 +423,12 @@ func fire() -> void:
 		_host_shot(loot.run_id, selected_serial(), camera.global_position, dir, _aim > 0.5, 0)
 	else:
 		var data := selected_weapon()
+		if data.kind == WeaponData.Kind.USE:
+			if WeaponCombat.can_use(self, selected().id, dir):
+				_start_gesture(selected().id)
+				_cooldown = data.fire_interval
+				_request_shot.rpc_id(1, loot.run_id, selected_serial(), camera.global_position, dir, false, false)
+			return
 		var predict: bool = data.kind == WeaponData.Kind.HITSCAN and data.charge_time <= 0.0 \
 			and data.jam_chance == 0.0 and not player.is_sprinting \
 			and _cooldown <= 0.0 and _jam_left <= 0.0 and selected().count > 0 \
@@ -755,6 +765,8 @@ func _cancel_actions() -> void:
 	_reload_left = 0.0
 	_reload_serial = 0
 	_charge_serial = 0
+	_use_serial = 0
+	_use_left = 0.0
 	_local_charging = false
 	_fire_buffer = 0.0
 
@@ -805,7 +817,7 @@ func _request_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aimi
 
 func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming: bool, rewind_ms: int, predicted := false) -> bool:
 	if not Net.is_host() or not can_act() or run != loot.run_id or serial == 0 or selected_serial() != serial \
-			or not active_pouch.is_empty() or player.is_sprinting:
+			or not active_pouch.is_empty() or player.is_sprinting or _use_serial != 0:
 		return false
 	var remote := not player.is_multiplayer_authority()
 	if _switch_lock > 0.0 or (not remote and _cooldown > 0.0):
@@ -833,6 +845,14 @@ func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming:
 	if remote:
 		_take_shot_credit(interval, true)
 	_cancel_actions()
+	if data.kind == WeaponData.Kind.USE:
+		_use_serial = serial
+		_use_left = data.fire_interval
+		_cooldown = data.fire_interval
+		player.sprint_lock = maxf(player.sprint_lock, data.fire_interval)
+		_play_shot(item.id, origin, dir, [], false)
+		Net.rpc_to_run(_shot_fx, [loot.run_id, item.id, origin, dir, [], false, false])
+		return true
 	item.count -= 1
 	_cooldown = interval if remote else _next_cooldown(interval)
 	if data.jam_chance > 0.0 and RNG.chance(data.jam_chance):
@@ -863,6 +883,28 @@ func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming:
 	send_state(emptied)
 	return true
 
+func _tick_consumable(delta: float) -> void:
+	var item := selected()
+	if not can_act() or not active_pouch.is_empty() or item == null or item.serial != _use_serial:
+		_cancel_actions()
+		return
+	_use_left -= delta
+	if _use_left > 0.0001:
+		return
+	_use_serial = 0
+	_use_left = 0.0
+	var origin := camera.global_position
+	var dir := -camera.global_basis.z
+	if not WeaponCombat.can_use(self, item.id, dir):
+		return
+	WeaponCombat.resolve(self, item, origin, dir, 0, 0.0, false, false, 0)
+	if Net.thin_server:
+		Net.thin_server.record_shot(player.peer_id(), item.id, origin, dir, [])
+	item.count -= 1
+	if item.count == 0:
+		slots[current] = null
+	send_state(item.count == 0)
+
 @rpc("any_peer", "call_remote", "reliable")
 func _jam(run: int) -> void:
 	if multiplayer.get_remote_sender_id() == 1 and run == loot.run_id:
@@ -889,14 +931,17 @@ func _play_shot(id: String, origin: Vector3, dir: Vector3, traces: Array, ads: b
 		muzzle_model = _model if local else _remote_view
 		if is_instance_valid(muzzle_model) and muzzle_model.is_inside_tree():
 			muzzle = muzzle_model.to_global(ItemModels.muzzle(id))
-	if not (local and predicted):
+	if not (local and (predicted or (data.kind == WeaponData.Kind.USE and _gesture_left > 0.0))):
 		_start_gesture(id)
 	WeaponCombat.play_fx(loot, id, muzzle, traces, local, not (local and predicted), muzzle_model)
 	if not local:
 		return
 	Telemetry.run_count("shots_confirmed")
 	_pending_action = 0.0
-	_shots_in_flight.pop_front()
+	if data.kind == WeaponData.Kind.USE:
+		player.sprint_lock = maxf(player.sprint_lock, _gesture_left)
+	if data.kind != WeaponData.Kind.USE:
+		_shots_in_flight.pop_front()
 	if not predicted:
 		_local_shot_motion(id, data, ads)
 	elif data.mechanic == "reel" and equipped_id == id:
@@ -1190,7 +1235,10 @@ func _apply_equip(id: String, tier: int) -> void:
 	if not changed or Net.dedicated:
 		return
 	if _model:
-		if _gesture_left > 0 and (ItemCatalog.STACKS.has(previous) or previous == "flare_launcher"):
+		var outgoing_data := ItemCatalog.definition(previous)
+		if _gesture_left > 0.0 and outgoing_data and outgoing_data.kind == ItemDefinition.Kind.CONSUMABLE:
+			_finish_use_gesture(_model, outgoing_data.weapon)
+		elif _gesture_left > 0 and (ItemCatalog.STACKS.has(previous) or previous == "flare_launcher"):
 			var outgoing := _model
 			if previous == "flare_launcher":
 				_pose.show_rounds(0)
@@ -1392,6 +1440,24 @@ func _animate(delta: float) -> void:
 
 func _gesture_weight() -> float:
 	return sin(PI * _gesture_left / _gesture_duration)
+
+func _finish_use_gesture(model: Node3D, data: WeaponData) -> void:
+	var pose := _pose
+	_pose = preload("res://weapons/item_pose.gd").new()
+	var slide := model.create_tween()
+	var animate := func(left: float) -> void:
+		var progress := 1.0 - left / data.fire_interval
+		model.position = data.view_position + Vector3.DOWN * smoothstep(0.62, 1.0, progress) * 0.26
+		model.rotation_degrees = data.view_rotation_degrees
+		pose.pose(model, 0.0, sin(PI * progress), 0.0, 0.0)
+	slide.tween_method(animate, _gesture_left, 0.0, _gesture_left)
+	slide.tween_callback(model.queue_free)
+
+func consumable_progress() -> float:
+	var data := selected_weapon()
+	if _gesture_left > 0.0 and data and data.kind == WeaponData.Kind.USE and can_act():
+		return 1.0 - _gesture_left / _gesture_duration
+	return 0.0
 
 func _start_gesture(id: String) -> void:
 	if equipped_id == id:

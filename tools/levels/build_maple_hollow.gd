@@ -263,10 +263,13 @@ func water_tower() -> void:
 	var stripe := paint("#c88965")
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			beam(Vector3(3.1 * x, 0.0, 3.1 * z), Vector3(2.15 * x, 12.0, 2.15 * z), 0.39, iron, true)
+			beam(Vector3(3.1 * x, 0.0, 3.1 * z), Vector3(2.15 * x, 12.0, 2.15 * z), 0.39, iron)
 			beam(Vector3(2.98 * x, 1.4, 2.98 * z), Vector3(-2.55 * x, 7.3, 2.55 * z), 0.14, iron)
 			beam(Vector3(2.98 * x, 1.4, 2.98 * z), Vector3(2.55 * x, 7.3, -2.55 * z), 0.14, iron)
-			box(Vector3(3.1 * x, 0.24, 3.1 * z), Vector3(1.05, 0.48, 1.05), paint("#8c8a86"))
+			# Round footings and upright lower hulls keep agents from catching
+			# on the corners and tilted collision seams around the legs.
+			tube(Vector3(3.1 * x, 0.24, 3.1 * z), 0.54, 0.48, paint("#8c8a86"), 1.0, true)
+			collider(Vector3(2.98 * x, 1.42, 2.98 * z), Vector3(0.52, 2.05, 0.52), Vector3.ZERO, true)
 	tube(Vector3(0.0, 5.4, 0.0), 0.4, 10.8, iron, 1.0, true)
 	tube(Vector3(0.0, 12.1, 0.0), 1.05, 3.5, enamel, 4.5)
 	tube(Vector3(0.0, 16.15, 0.0), 4.72, 4.7, enamel)
@@ -873,7 +876,8 @@ func creek() -> void:
 		_cast_shadow = true
 		for s: float in [-1.0, 1.0]:
 			box(Vector3(-46.75, 0.42, z + s * 3.72), Vector3(9.0, 0.78, 0.34), moss_stone)
-			for x: float in [-49.1, -44.4]:
+			# Keep the piers beside the banks and the bed approaches clear.
+			for x: float in [-50.6, -42.9]:
 				box(Vector3(x, -1.48, z + s * 3.75), Vector3(0.58, 2.65, 0.52), stone)
 		# Dry concrete apron under the deck, eased in from the bed at both ends.
 		box(Vector3(-46.75, -2.75, z), Vector3(8.5, 0.6, APRON_HALF * 2.0 - 3.2), stone)
@@ -987,7 +991,6 @@ func chapel_and_cemetery() -> void:
 		# Spur wall from the back gate to the treeline: closes the dead-end
 		# strip behind the cemetery's north-east corner.
 		[Vector3(50.3, 0.65, -57.65), Vector3(0.65, 1.3, 10.7)],
-		[Vector3(61.5, 0.65, -24.0), Vector3(0.65, 1.3, 56.0)],
 		[Vector3(36.0, 0.65, 4.2), Vector3(8.5, 1.3, 0.65)],
 		[Vector3(54.5, 0.65, 4.2), Vector3(14.0, 1.3, 0.65)],
 	]
@@ -998,6 +1001,13 @@ func chapel_and_cemetery() -> void:
 		_cast_shadow = false
 		box(pos + Vector3(0.0, sz.y * 0.5 + 0.06, 0.0), Vector3(sz.x + 0.14, 0.14, sz.z + 0.14), moss_cap, false)
 		_cast_shadow = true
+	# Join the east wall hull to the treeline barrier. Recast otherwise
+	# leaves walkable slivers around the back and on top of the stone wall.
+	box(Vector3(61.5, 0.65, -24.0), Vector3(0.65, 1.3, 56.0), stone_wall, false)
+	_cast_shadow = false
+	box(Vector3(61.5, 1.36, -24.0), Vector3(0.79, 0.14, 56.14), moss_cap, false)
+	_cast_shadow = true
+	collider(Vector3(61.5875, 0.65, -23.9), Vector3(0.825, 1.3, 56.85))
 
 	for pier: Vector3 in [
 		Vector3(31.8, 0.0, -38.3), Vector3(31.8, 0.0, -30.7),
@@ -1020,7 +1030,7 @@ func chapel_and_cemetery() -> void:
 	_no_shadow_model("graveyard", "bench", Vector3(36.0, 0.0, -12.0), 2.8, 90.0)
 	_no_shadow_model("graveyard", "bench", Vector3(55.5, 0.0, -18.0), 2.8, -90.0)
 	_no_shadow_model("graveyard", "lightpost-single", Vector3(40.5, 0.0, -10.5), 1.6)
-	for corner: Vector3 in [Vector3(34.5, 0.0, -49.5), Vector3(58.5, 0.0, -49.5), Vector3(58.5, 0.0, -1.0)]:
+	for corner: Vector3 in [Vector3(32.37, 0.0, -51.40), Vector3(60.97, 0.0, -51.40), Vector3(60.97, 0.0, 3.65)]:
 		model("graveyard", "pine-crooked", corner, 4.8, corner.x * 3.0, false)
 		collider(corner + Vector3(0.0, 1.6, 0.0), Vector3(0.7, 3.2, 0.7))
 
@@ -1494,6 +1504,10 @@ const WALL_BOTTOM := -4.0
 const WALL_TOP := 16.0
 const TRAIL_HW := 2.0
 const TRAIL_DEPTH := 6.5
+## The 64 m ground is followed by a short verge under the trail notches.
+## The fallback ring closes behind the farthest blowdown.
+const FLOOR_EDGE := 64.0
+const FALLBACK_EDGE := EDGE + TRAIL_DEPTH + 1.5
 const CREEK_X := -46.75
 const CREEK_HALF := 5.9
 ## side, along-edge centre, where the game trail starts (enemy spawn / footpath end)
@@ -2315,6 +2329,22 @@ func boundary() -> void:
 		_wall_box(side, c - TRAIL_HW - 1.0, c - TRAIL_HW, e, e + TRAIL_DEPTH + 1.5)
 		_wall_box(side, c + TRAIL_HW, c + TRAIL_HW + 1.0, e, e + TRAIL_DEPTH + 1.5)
 		_wall_box(side, c - TRAIL_HW, c + TRAIL_HW, e + TRAIL_DEPTH - 0.5, e + TRAIL_DEPTH + 1.5)
+	_fallback_boundary()
+
+
+func _fallback_boundary() -> void:
+	section("FallbackBoundary")
+	var verge_width := FALLBACK_EDGE - FLOOR_EDGE
+	var verge_mid := (FALLBACK_EDGE + FLOOR_EDGE) * 0.5
+	var wall_size := FALLBACK_EDGE * 2.0 + WALL_DEPTH * 2.0
+	var wall_mid := FALLBACK_EDGE + WALL_DEPTH * 0.5
+	# Solid verge matches the existing backdrop ground. Keep it outside the
+	# main floor so the creek, bank cuts and other low ground stay open.
+	for side: float in [-1.0, 1.0]:
+		collider(Vector3(side * verge_mid, -1.65, 0.0), Vector3(verge_width, 3.1, FLOOR_EDGE * 2.0))
+		collider(Vector3(0.0, -1.65, side * verge_mid), Vector3(FALLBACK_EDGE * 2.0, 3.1, verge_width))
+		collider(Vector3(side * wall_mid, 23.0, 0.0), Vector3(WALL_DEPTH, 62.0, wall_size))
+		collider(Vector3(0.0, 23.0, side * wall_mid), Vector3(wall_size, 62.0, WALL_DEPTH))
 
 
 func _wall_box(side: String, a0: float, a1: float, d0: float, d1: float) -> void:

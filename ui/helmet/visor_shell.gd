@@ -156,7 +156,6 @@ var _drops := 0.0
 var _drop_wipe := 0.0
 var _drop_time := 0.0
 var _drop_acid := 0.0
-var _head_wet := false
 var _breath := 0.12
 var _breath_phase := 0.0
 var _breach := 0.0
@@ -313,27 +312,25 @@ func _process(delta: float) -> void:
 
 
 ## Rain on the helmet: drops keep landing while the head is out in the rain
-## (more of them as the storm builds); once under cover they slide off as a
-## sheet and the glass is clear about half a second later.
+## (more of them as the storm builds). Once under cover they slide off as a
+## sheet, finishing the same downward motion even if exposure resumes.
 func _update_drops(delta: float, head_exposed: bool) -> void:
-	var steady := BroadcastUI.reduced_flash()
+	if _drops > 0.0 and (not head_exposed or _drop_wipe > 0.0):
+		var runoff_left := (1.0 - _drop_wipe) * DROP_CLEAR_TIME
+		if delta < runoff_left:
+			# Keep the current beads fixed relative to the sliding sheet.
+			_drop_wipe += delta / DROP_CLEAR_TIME
+			return
+		delta -= runoff_left
+		_drops = 0.0
+		_drop_wipe = 0.0
+		_drop_time = 0.0
 	if not head_exposed:
-		_head_wet = false
-		if _drops > 0.0:
-			# Hold the last wet frame's beads while they run off the glass.
-			_drop_wipe = minf(1.0, _drop_wipe + delta / DROP_CLEAR_TIME)
-			if _drop_wipe >= 1.0:
-				_drops = 0.0
 		return
-	if not _head_wet:
-		_head_wet = true
-		if _drops <= 0.0:
-			_drop_time = 0.0
-			_drop_wipe = 0.0
-			_drop_acid = float(WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM)
-	_drop_wipe = move_toward(_drop_wipe, 0.0, delta / DROP_CLEAR_TIME)
-	_drop_time += delta * (0.6 if steady else 1.0)
 	var acid_storm := WeatherManager.storm_state == WeatherManager.StormState.ACID_STORM
+	if _drops <= 0.0:
+		_drop_acid = float(acid_storm)
+	_drop_time += delta * (0.6 if BroadcastUI.reduced_flash() else 1.0)
 	_drop_acid = move_toward(_drop_acid, float(acid_storm), delta * 0.8)
 	var goal := clampf(0.3 + WeatherManager.storm_intensity * 0.7, 0.0, 1.0)
 	_drops = move_toward(_drops, goal, delta * 1.5)

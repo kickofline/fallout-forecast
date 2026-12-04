@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "open_protocol_version": 1,
-  "game_protocol": 21,
+  "game_protocol": 22,
   "generated_by": "tools/open_protocol/gen_schema.gd",
   "node_count": 13,
   "rpc_count": 99,
@@ -632,6 +632,12 @@
           "name": "run",
           "type": "int",
           "type_id": 2,
+          "optional": false
+        },
+        {
+          "name": "opened",
+          "type": "bool",
+          "type_id": 1,
           "optional": false
         }
       ]

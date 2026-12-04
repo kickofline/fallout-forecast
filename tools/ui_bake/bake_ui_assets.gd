@@ -4,7 +4,7 @@ extends SceneTree
 ##        godot --path . -s tools/ui_bake/bake_ui_assets.gd -- preview <district> <outfile> <w> <h> <cam xyz> <target xyz>
 ## Then: python tools/ui_bake/finish_icons.py <outdir> assets/ui/items <sheet.png>
 ## Camera framings used (Dec 2026): pinecrest 960x720 -28 2.2 -2 -5 1.5 1 (title_street.png);
-## pinecrest card 960x480 -28 2.6 -2 -5 1.8 1; harbor 960x480 -30 13 5 35 0 40; maple_hollow 960x480 -34 12 20 -12 7 -4.
+## Cards at 960x480: pinecrest -28 3 -2 -5 4 1; harbor -30 13 5 35 6 40; maple_hollow -37 17 30 -8 11 -11.
 ## Map cards are baked with BAKE_RETRO=1 at 960x480 and kept at that size (pinecrest.webp, harbor.webp,
 ## maple_hollow.webp); title_street.png stays clean because the title adds its own VHS pass.
 ## Run windowed with a private APPDATA so user settings stay untouched.
@@ -20,6 +20,7 @@ func _initialize() -> void:
 func _window(size: Vector2i) -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(size)
+	DisplayServer.window_set_position(Vector2i(-32000, -32000))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _run() -> void:
@@ -112,11 +113,14 @@ func _bounds(node: Node3D) -> AABB:
 # ---------------------------------------------------------------- previews
 func _preview(district: String, outfile: String, size: Vector2i, cam_args: Array) -> void:
 	var settings := root.get_node("Settings")
+	await process_frame
+	root.get_node("Dispatch").set_process(false)
 	settings.solo_map_id = district
 	# BAKE_RETRO=1 bakes the in-game PS1 + VHS look into the still (map cards).
 	var retro := OS.get_environment("BAKE_RETRO") == "1"
 	settings.retro_enabled = retro
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
+	main.set("map_id", district)
 	root.add_child(main)
 	current_scene = main
 	_window(size)

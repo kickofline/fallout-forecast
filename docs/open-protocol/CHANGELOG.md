@@ -24,6 +24,23 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-04 - Four cabinet bays, supply drop opening cue, and district-only voting
+
+- **Versions:** Open Protocol `v1`; `Net.PROTOCOL` `22`.
+- **Tiers affected:** Full and Thin. Thin keeps the same message layouts.
+- **Breaking:** Yes for Full clients. Cabinet stock now has four offers, and the drop removal RPC takes a second argument.
+- **Changes:**
+  - `CrateManager._stock` and `_snapshot` carry four offers per cabinet in standard gun, special gun, gear, and heals order. Each offer remains `[item_id, tier, price_scrap, offer_serial]`.
+  - `_hold_request` now accepts `offer_4`. Offer pad offsets are `x = [-0.705, -0.235, 0.235, 0.705]`, `y = 1.25`, `z = -0.58`, in cabinet-local space. Ammo retains its pad.
+  - For Med Tin and Suit Patch, `_shot_fx` marks the start of a 0.5 s use. Host vitals and inventory update when the use completes.
+  - Players below y = -20 m return to their original spawn via the existing reliable `_teleport` and transform relay.
+  - Map votes accept only available district IDs. A `"random"` vote is ignored like any unknown ID. Ties and the default map still resolve as before.
+  - `CrateManager._remove_drop(run: int, opened: bool)` is still reliable and authority-only. `opened` is true when a player opened the pallet and false when it expires.
+- **Client action:**
+  - **Thin:** Offer only ids in the server map list. Continue sending the interact bit as before. `welcome.game_protocol` is now 22.
+  - **Full:** Offer only ids in the server map list. Send 22 in `Net._hello`. Read all four offers, render the updated pad offsets, and send `offer_4` with its corresponding serial when buying heals. Read the new boolean on `_remove_drop` and play the spatial pallet-opening sound when true. Wait for the authoritative consumable result and apply fall recovery teleports.
+- **Docs updated:** `spec-common.md`, `spec-full.md`, `spec-thin.md`, `game-reference.md`, `client-responsibilities.md`, and generated reference files.
+
 ## 2026-12-03 — Maple Hollow layout pass: creek exits, drain and spawn markers moved
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (not bumped: no RPC, payload or node path changed)
