@@ -793,6 +793,8 @@ func _dress_harbor() -> void:
 	if not _web:
 		_add_harbor_mist()
 
+	preload("res://props/story/harbor_story.gd").install(get_parent() as Node3D)
+
 
 func _add_harbor_mist() -> void:
 	var shader := Shader.new()
