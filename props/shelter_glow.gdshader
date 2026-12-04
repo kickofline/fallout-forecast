@@ -20,7 +20,6 @@ uniform float fade_start = 26.0;
 uniform float fade_length = 42.0;
 
 varying float v_flicker;
-varying float v_halo;
 
 // Keep in sync with ShelterBeacons.flicker().
 float flicker(float seed, float t) {
@@ -35,30 +34,17 @@ float flicker(float seed, float t) {
 	return 1.0;
 }
 
-float bayer4(vec2 p) {
-	int x = int(mod(p.x, 4.0));
-	int y = int(mod(p.y, 4.0));
-	int i = x + y * 4;
-	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-	return m[i] / 16.0;
-}
-
 void vertex() {
 	vec4 c = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	v_halo = step(0.0001, abs(UV2.x) + abs(UV2.y));
 	c.xy += UV2;
 	VERTEX = c.xyz;
-	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_flicker = flicker(COLOR.a, clock);
 }
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float fall = clamp(1.0 - length(p), 0.0, 1.0);
+	float fall = 1.0 - smoothstep(0.05, 1.0, length(p));
 	fall *= fall;
-	// 1987 tape look: a few hard bands, dithered at their edges.
-	float banded = floor(fall * 5.0 + bayer4(FRAGCOORD.xy)) / 5.0;
-	fall = mix(banded, fall, v_halo * 0.5);
 	float lit = (0.34 + 0.66 * storm) * v_flicker * energy;
 	float dist = length(VERTEX);
 	float fade = clamp(1.0 - (dist - fade_start) / fade_length, 0.0, 1.0);

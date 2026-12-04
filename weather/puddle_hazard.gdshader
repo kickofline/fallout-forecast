@@ -14,7 +14,7 @@ uniform float acid : hint_range(0.0, 1.0) = 0.0;
 uniform float rain : hint_range(0.0, 1.0) = 0.0;
 // Per puddle, so neighbours don't bubble in lockstep.
 uniform float time_offset = 0.0;
-uniform vec4 steam_color : source_color = vec4(0.70, 0.92, 0.52, 0.30);
+uniform vec4 steam_color : source_color = vec4(0.76, 0.92, 0.60, 0.40);
 uniform vec4 bubble_color : source_color = vec4(0.80, 1.0, 0.36, 0.95);
 
 varying float v_alpha;
@@ -63,6 +63,8 @@ void fragment() {
 	vec3 col;
 	if (v_kind < 0.5) {
 		// Soft wisp, broken into a few bands and dithered: no blending smear.
+		p.x += 0.22 * sin(p.y * 2.8 + TIME * 1.6);
+		r = length(p);
 		float blob = clamp(1.0 - r, 0.0, 1.0);
 		blob *= blob * (0.75 + 0.25 * sin(p.y * 7.0 + p.x * 3.0));
 		float q = floor(blob * v_alpha * 5.0 + bayer4(FRAGCOORD.xy)) / 5.0;

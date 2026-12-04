@@ -6,10 +6,9 @@ extends Node3D
 ## awnings, pavilions, culverts; never tree canopies) gets:
 ## - a 1960s-80s Civil Defense FALLOUT SHELTER plate hung under the eave,
 ##   screwed to the wall, or on a post, facing the most open side that points
-##   back toward the middle of the map. Shelters closer together than
-##   CLUSTER_M share one sign so the street doesn't turn into a sign forest.
+##   back toward the middle of the map.
 ## - a warm "island of light": an emissive fixture, a camera-facing halo and a
-##   dithered pool of light on the floor. It is dim in Calm and swells as
+##   soft pool of light on the floor. It is dim in Calm and swells as
 ##   storm_intensity rises, so the shelters glow warm against the cold storm.
 ##   Desktop also gives the biggest MAX_LIGHTS of them a real shadowless
 ##   OmniLight3D; web relies on the fake pools only.
@@ -23,20 +22,31 @@ const SIGN_TEXTURE := preload("res://assets/textures/fallout_shelter_sign.png")
 const GLOW_SHADER := preload("res://props/shelter_glow.gdshader")
 
 const SIGN_SIZE := 0.84
-## Shelters whose centres are closer than this share one sign.
-const CLUSTER_M := 7.5
 ## Light fixtures closer than this are merged into one.
 const LAMP_MERGE_M := 3.2
-const MAX_LIGHTS := 8
+const MAX_LIGHTS := 4
 const WARM := Color(1.0, 0.62, 0.26)
 const TUBE := Color(1.0, 0.82, 0.52)
 const NEON_PINK := Color(1.0, 0.34, 0.62)
 
-## Hand-tuned placement, keyed by shelter area node name:
-## skip (no sign or light), no_sign (light only), face ("+x" "-x" "+z" "-z"
-## in the area's local frame), mount ("hang" "wall" "post"), shift (metres
-## along the face), lamp ("bulb" "tube" "neon"), sign_drop (metres lower).
+## Hand-tuned placement by shelter name or district-relative path.
+## Faces are in the box's local frame. Shift places the sign along the face.
 const OVERRIDES := {
+	"BlockAAwning": {"face": "-z", "shift": 1.6},
+	"BlockBAwning": {"face": "-z", "shift": 1.6},
+	"BackNorthEastPorch": {"face": "+x"},
+	"BusStopWest": {"lamp": "tube"},
+	"BusStopEast": {"lamp": "tube"},
+	"SignalWalkRoof": {"face": "-x", "shift": -1.55},
+	"CanneryFloor": {"face": "-z", "mount": "wall", "shift": -5.9},
+	"DryPassage": {"sign_drop": 0.21},
+	"Geometry/IntermodalYard/ThroughContainer/DryPassage": {"face": "-z", "sign_drop": 0.21},
+	"FishExchangeRoof": {"sign_drop": 0.47},
+	"IceMarketRoof": {"face": "-x", "shift": -2.2},
+	"CraneBase": {"mount": "post", "lamp": "bulb", "post_lamp": true},
+	"PicnicPavilion": {"shift": 1.25},
+	"Culvert": {"face": "+z", "mount": "wall", "sign_height": 3.22, "pool_lift": 0.36},
+	"Culvert2": {"face": "-z", "mount": "wall", "sign_height": 3.22, "pool_lift": 0.36},
 }
 
 var sign_count := 0
@@ -48,7 +58,6 @@ var _sign_mat: StandardMaterial3D
 var _metal_mat: StandardMaterial3D
 var _lights: Array[OmniLight3D] = []
 var _light_seed: Array[float] = []
-var _light_energy: Array[float] = []
 var _storm := 0.0
 var _clock := 0.0
 var _st_glow: SurfaceTool
@@ -64,6 +73,7 @@ static func install(level: Node3D) -> void:
 		return
 	var node := ShelterBeacons.new()
 	node.name = "ShelterBeacons"
+	node.top_level = true
 	level.add_child(node)
 
 
@@ -91,7 +101,7 @@ func _process(delta: float) -> void:
 	var v := 0.7 + 0.3 * _storm
 	_sign_mat.albedo_color = Color(v, v, v)
 	for i in _lights.size():
-		_lights[i].light_energy = _light_energy[i] * (0.3 + 0.7 * _storm) * flicker(_light_seed[i], _clock)
+		_lights[i].light_energy = 1.6 * (0.3 + 0.7 * _storm) * flicker(_light_seed[i], _clock)
 
 
 ## Keep in sync with flicker() in shelter_glow.gdshader.
@@ -121,35 +131,24 @@ static func plan(level: Node3D) -> Array[Dictionary]:
 		var area := node as Area3D
 		if area == null or not level.is_ancestor_of(area) or _is_canopy(area):
 			continue
-		var over: Dictionary = OVERRIDES.get(str(area.name), {})
-		if over.get("skip", false):
-			continue
+		var over: Dictionary = OVERRIDES.get(str(level.get_path_to(area)), OVERRIDES.get(str(area.name), {}))
 		for child in area.get_children():
 			var col := child as CollisionShape3D
 			if col and col.shape is BoxShape3D and not col.disabled:
 				areas.append({"area": area, "shape": col, "over": over})
 				break
-	# Biggest first: it keeps the sign when shelters cluster.
+	# Stable largest-first ordering for the shared fixtures and desktop lights.
 	areas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return _footprint(a.shape) > _footprint(b.shape))
-	var signed: Array[Vector3] = []
 	var lamps: Array[Vector3] = []
 	var focus := level.global_position
 	for entry in areas:
 		var p := _plan_area(space, entry, focus)
 		if p.is_empty():
 			continue
-		var c: Vector3 = p.center
-		var sign_ok: bool = not p.over.get("no_sign", false)
-		for s in signed:
-			if Vector2(s.x - c.x, s.z - c.z).length() < CLUSTER_M:
-				sign_ok = false
-				break
-		p["sign"] = sign_ok
-		if sign_ok:
-			signed.append(c)
+		p["sign"] = p.mount != ""
 		var lamp: Vector3 = p.lamp
-		var lamp_ok := true
+		var lamp_ok: bool = p.lamp_roof < INF or p.post_lamp
 		for l in lamps:
 			if l.distance_to(lamp) < LAMP_MERGE_M:
 				lamp_ok = false
@@ -227,9 +226,10 @@ static func _plan_area(space: PhysicsDirectSpaceState3D, entry: Dictionary, focu
 			if _ray(space, from, from + n * (fd + 0.6)).is_empty():
 				misses += 1
 		f["open"] = misses / 5.0
-		# Open, facing the middle of the map, and along the long side (an
-		# awning's street front, not its end).
-		var score: float = f.open * 3.0 + n.dot(to_focus) * 1.2 + clampf((fw - fd * 2.0) / 4.0, -1.0, 1.0)
+		# Openness first, then favor the wide frontage of a deep rectangle.
+		# A blocked long side still loses to an open end on a through passage.
+		var frontage := (fw - fd * 2.0) / (fw + fd * 2.0)
+		var score: float = f.open * (4.0 + 2.0 * frontage) + n.dot(to_focus) * 0.75
 		if over.has("face"):
 			score = 100.0 if over.face == f.key else -100.0
 		if score > best_score:
@@ -241,12 +241,14 @@ static func _plan_area(space: PhysicsDirectSpaceState3D, entry: Dictionary, focu
 	var width: float = best.width
 	var shift: float = over.get("shift", 0.0)
 	var face := Vector3(center.x, floor_y, center.z) + n * depth + side * shift
-	var roof_face := _roof(space, face - n * 0.35, probe_h, floor_y)
-	if roof_face == INF:
-		roof_face = roof_center
+	var hang_at := face - n * 0.22
+	var roof_left := _roof(space, hang_at - side * 0.3, probe_h, floor_y)
+	var roof_right := _roof(space, hang_at + side * 0.3, probe_h, floor_y)
+	var roof_low := minf(roof_left, roof_right)
+	var can_hang := maxf(roof_left, roof_right) < INF and roof_low - SIGN_SIZE - 0.04 >= floor_y + 1.95
 	var mount: String = over.get("mount", "")
 	if mount.is_empty():
-		if best.open >= 0.6 and roof_face != INF and roof_face - 0.05 - SIGN_SIZE >= floor_y + 2.0:
+		if best.open >= 0.6 and can_hang:
 			mount = "hang"
 		elif best.open < 0.6:
 			mount = "wall"
@@ -256,27 +258,31 @@ static func _plan_area(space: PhysicsDirectSpaceState3D, entry: Dictionary, focu
 		"floor": floor_y, "n": n, "side": side, "width": width, "depth": depth, "open": best.open,
 		"face_key": best.key, "footprint": ex * ez * 4.0}
 	var sign_xf := Transform3D()
-	var rods := 0.0
-	var drop: float = over.get("sign_drop", 0.0)
+	var rods := Vector2.ZERO
+	var sign_height: float = over.get("sign_height", 2.27)
 	if mount == "hang":
-		var top := minf(roof_face - 0.05, floor_y + 3.4) - drop
-		var at := face - n * 0.18
+		var drop: float = over.get("sign_drop", 0.0)
+		var top := minf(roof_low - 0.03, floor_y + 3.4) - drop
+		var at := hang_at
 		at.y = top - SIGN_SIZE * 0.5
 		sign_xf = Transform3D(_facing(n), at)
-		rods = roof_face - top
+		# The mesh basis can point the opposite way from the box side.
+		rods = Vector2(roof_left - top, roof_right - top)
+		if sign_xf.basis.x.dot(side) < 0.0:
+			rods = Vector2(rods.y, rods.x)
 	if mount == "wall":
 		var from := face + n * 1.6
-		from.y = floor_y + 2.3 - drop
+		from.y = floor_y + sign_height
 		var hit := _ray(space, from, from - n * 2.4)
 		if not hit.is_empty() and (hit.normal as Vector3).dot(n) > 0.6:
 			var wn := Vector3((hit.normal as Vector3).x, 0.0, (hit.normal as Vector3).z).normalized()
-			sign_xf = Transform3D(_facing(wn), (hit.position as Vector3) + wn * 0.1)
+			sign_xf = Transform3D(_facing(wn), (hit.position as Vector3) + wn * 0.046)
 		else:
 			mount = "post"
 	if mount == "post":
 		var spot := Vector3.INF
-		var corner := maxf(width * 0.5 - 0.35, 0.0)
-		for lat: float in [corner, -corner, 0.0]:
+		var corner := maxf(width * 0.5 - 0.55, 0.0)
+		for lat: float in [corner, -corner, corner * 0.7, -corner * 0.7, 0.0]:
 			var at := face + n * 0.75 + side * lat
 			var down := _ray(space, Vector3(at.x, floor_y + 2.5, at.z), Vector3(at.x, floor_y - 1.5, at.z))
 			if down.is_empty():
@@ -288,27 +294,33 @@ static func _plan_area(space: PhysicsDirectSpaceState3D, entry: Dictionary, focu
 			q.shape = probe
 			q.collision_mask = 1
 			q.transform = Transform3D(Basis(), ground + Vector3.UP * 1.0)
-			if space.intersect_shape(q, 1).is_empty():
+			if ground.y > floor_y - 1.0 and ground.y < floor_y + 0.4 and space.intersect_shape(q, 1).is_empty():
 				spot = ground
 				break
 		if spot == Vector3.INF:
-			spot = face + n * 0.75
-		sign_xf = Transform3D(_facing(n), spot + Vector3.UP * (2.35 - drop))
+			mount = ""
+		else:
+			sign_xf = Transform3D(_facing(n), spot + Vector3.UP * sign_height)
 		p["post_base"] = spot
 	p["mount"] = mount
 	p["sign_xf"] = sign_xf
 	p["rods"] = rods
 	# Fixture under the eave just inside the opening (or over a wall sign).
 	var lamp_kind: String = over.get("lamp", "tube" if width >= 4.5 else "bulb")
-	var lamp: Vector3
-	if mount == "wall":
-		lamp = sign_xf.origin + Vector3.UP * (SIGN_SIZE * 0.5 + 0.3)
-	else:
-		var under := roof_face if roof_face != INF else floor_y + minf(ey * 2.0, 3.2)
-		lamp = face - n * minf(1.0, depth * 0.6)
-		lamp.y = minf(under - 0.08, floor_y + 4.2)
-		if mount == "hang" and lamp_kind == "bulb":
-			lamp += side * minf(0.9, width * 0.3)
+	var lamp := face - n * minf(0.75, depth * 0.55)
+	if lamp_kind == "bulb":
+		lamp += side * minf(0.85, width * 0.22)
+	var lamp_roof := _roof(space, lamp, probe_h, floor_y)
+	if lamp_roof == INF:
+		lamp = Vector3(center.x, floor_y, center.z)
+		lamp_roof = roof_center
+	lamp.y = minf(lamp_roof - 0.08, floor_y + 4.2)
+	var post_lamp: bool = mount == "post" and (over.get("post_lamp", false) or lamp_roof == INF)
+	if post_lamp:
+		lamp = sign_xf.origin + Vector3.UP * 0.62 - n * 0.05
+		lamp_roof = lamp.y + 0.11
+	p["post_lamp"] = post_lamp
+	p["lamp_roof"] = lamp_roof
 	p["lamp"] = lamp
 	p["lamp_kind"] = lamp_kind
 	return p
@@ -345,11 +357,6 @@ func _build() -> void:
 	_st_sign = _new_st()
 	_st_metal = _new_st()
 	var desktop_lights := not OS.has_feature("web") and not WebMaterials.emulate_web_look()
-	var lit_order := plans.duplicate()
-	lit_order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a.sign != b.sign:
-			return a.sign
-		return a.footprint > b.footprint)
 	var seed_i := 0
 	for p: Dictionary in plans:
 		seed_i += 1
@@ -368,7 +375,7 @@ func _build() -> void:
 		_add_fixture(p, kind, fseed)
 		_add_pool(p, fseed)
 	if desktop_lights:
-		for p: Dictionary in lit_order:
+		for p: Dictionary in plans:
 			if _lights.size() >= MAX_LIGHTS:
 				break
 			if p.lamp_ok:
@@ -416,13 +423,14 @@ func _add_sign(p: Dictionary) -> void:
 	_quad(_st_sign, xf.origin + fwd * 0.02, right * h, up * h, fwd, Color.WHITE)
 	if two_sided:
 		_quad(_st_sign, xf.origin - fwd * 0.02, -right * h, up * h, -fwd, Color.WHITE)
-	if p.mount == "hang" and p.rods > 0.02:
-		var rod: float = p.rods
-		for sx: float in [-0.3, 0.3]:
+	if p.mount == "hang":
+		for i in 2:
+			var rod: float = p.rods[i]
+			var sx := -0.3 if i == 0 else 0.3
 			_metal_box(xf.origin + right * sx + up * (h + rod * 0.5), Vector3(0.03, rod, 0.03), xf.basis)
 	elif p.mount == "post":
 		var base: Vector3 = p.post_base
-		var top := xf.origin.y + h
+		var top: float = p.lamp.y + 0.11 if p.post_lamp else xf.origin.y + h
 		_metal_box(Vector3(base.x, (base.y + top) * 0.5, base.z) - fwd * 0.05, Vector3(0.08, top - base.y, 0.08), xf.basis)
 
 
@@ -461,6 +469,9 @@ func _add_fixture(p: Dictionary, kind: String, fseed: float) -> void:
 	var basis := Basis(side, Vector3.UP, side.cross(Vector3.UP)).orthonormalized()
 	var tint := WARM
 	var halo := 0.55
+	var wire: float = p.lamp_roof - at.y - 0.05
+	if wire > 0.08 and wire < 6.0:
+		_metal_box(at + Vector3.UP * (0.05 + wire * 0.5), Vector3(0.045, wire, 0.045))
 	match kind:
 		"tube":
 			tint = TUBE
@@ -480,7 +491,7 @@ func _add_fixture(p: Dictionary, kind: String, fseed: float) -> void:
 			_glow_box(at - Vector3.UP * 0.02, Vector3(0.13, 0.16, 0.13), basis, Color(Color(1.0, 0.86, 0.6), fseed))
 	p["tint"] = tint
 	# Camera-facing halo: what sells the light through rain and fog.
-	_quad(_st_glow, at, Vector3.RIGHT * halo, Vector3.UP * halo, Vector3.BACK, Color(tint * 0.24, fseed), true)
+	_quad(_st_glow, at, Vector3.RIGHT * halo, Vector3.UP * halo, Vector3.BACK, Color(tint * 0.16, fseed), true)
 
 
 func _add_pool(p: Dictionary, fseed: float) -> void:
@@ -488,9 +499,7 @@ func _add_pool(p: Dictionary, fseed: float) -> void:
 	var side: Vector3 = p.side
 	var depth: float = p.depth
 	var width: float = p.width
-	var tint: Color = p.get("tint", WARM)
-	if tint == NEON_PINK:
-		tint = WARM.lerp(NEON_PINK, 0.3)
+	var tint := Color(1.0, 0.48, 0.17)
 	# From the back of the shelter to well past the opening: the light spills
 	# onto the wet ground in front, which is what you see on approach.
 	var back := minf(depth * 1.6, 4.5)
@@ -499,7 +508,8 @@ func _add_pool(p: Dictionary, fseed: float) -> void:
 	var across := clampf(width * 1.1 + 1.0, 2.8, 10.0)
 	var c: Vector3 = p.center
 	var face := Vector3(c.x, p.floor, c.z) + n * depth
-	var mid := face + n * (front - back) * 0.5 + Vector3.UP * 0.06
+	var lift: float = p.over.get("pool_lift", 0.06)
+	var mid := face + n * (front - back) * 0.5 + Vector3.UP * lift
 	_quad(_st_glow, mid, side * across * 0.5, n * along * 0.5, Vector3.UP, Color(tint * 0.2, fseed))
 
 
@@ -518,4 +528,3 @@ func _add_light(p: Dictionary) -> void:
 	add_child(light)
 	_lights.append(light)
 	_light_seed.append(float(p.get("seed", 0.2)))
-	_light_energy.append(1.6)

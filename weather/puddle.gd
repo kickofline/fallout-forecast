@@ -43,7 +43,6 @@ const HISS_RANGE := 7.0
 const STEAM_SPRITES := 5
 const BUBBLE_SPRITES := 9
 static var _hazard_fx_mesh: ArrayMesh
-static var _hiss_stream: AudioStreamWAV
 var _hazard_fx: MeshInstance3D
 var _hazard_mat: ShaderMaterial
 var _hiss: AudioStreamPlayer3D
@@ -63,7 +62,7 @@ func _ready() -> void:
 		_mesh.free()
 		_apply()
 		return
-	_use_shader = not OS.has_feature("web")
+	_use_shader = not WebMaterials.emulate_web_look()
 	if _use_shader:
 		if _quad_mesh == null:
 			_quad_mesh = QuadMesh.new()
@@ -122,6 +121,11 @@ func _ready() -> void:
 	_settle_water.call_deferred()
 
 
+func _exit_tree() -> void:
+	if _hiss:
+		_hiss.stop()
+
+
 ## Steam and bubbles: one shared sprite mesh, animated in the shader.
 func _add_hazard_fx() -> void:
 	if _hazard_fx_mesh == null:
@@ -134,7 +138,7 @@ func _add_hazard_fx() -> void:
 	_hazard_fx.mesh = _hazard_fx_mesh
 	_hazard_fx.material_override = _hazard_mat
 	_hazard_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hazard_fx.visibility_range_end = 34.0
+	_hazard_fx.visibility_range_end = 24.0 if WebMaterials.emulate_web_look() else 34.0
 	_hazard_fx.rotation.y = fmod(global_position.x * 0.53 + global_position.z * 0.29, TAU)
 	_hazard_fx.position.y = 0.02
 	_mesh.add_child(_hazard_fx)
@@ -171,7 +175,7 @@ static func _build_hazard_mesh() -> ArrayMesh:
 
 ## Puddle markers sit at slightly different heights from the road under them
 ## (Pinecrest's are at 0 on a 6-8 cm road), so the disc could end up buried.
-## Rest it just above whatever floor is under the marker.
+## Rest it above the floor and thin visual overlays such as gravel trails.
 func _settle_water() -> void:
 	await get_tree().physics_frame
 	if not is_inside_tree():
@@ -180,7 +184,7 @@ func _settle_water() -> void:
 	var query := PhysicsRayQueryParameters3D.create(from, global_position + Vector3.DOWN * 0.6, 1)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		_mesh.position.y = (hit.position as Vector3).y - global_position.y + 0.03
+		_mesh.position.y = (hit.position as Vector3).y - global_position.y + 0.06
 
 
 var _tick_elapsed := 0.0
@@ -208,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	if not _draw_water:
 		return
 	var acid := clampf((intensity - 0.7) / 0.3, 0.0, 1.0)
-	if _hazard_fx and _hazard_fx.is_visible_in_tree():
+	if _hazard_fx and _mesh.visible:
 		_hazard_mat.set_shader_parameter("growth", growth)
 		_hazard_mat.set_shader_parameter("acid", acid if raining else 0.0)
 		_hazard_mat.set_shader_parameter("rain", intensity if raining else 0.0)
@@ -289,25 +293,19 @@ func _update_hiss(acid: float) -> void:
 			_hiss.stop()
 		return
 	if _hiss == null:
-		if _hiss_stream == null:
-			var source := load(HISS_PATH) as AudioStreamWAV
-			if source == null:
-				return
-			_hiss_stream = source.duplicate() as AudioStreamWAV
-			_hiss_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			_hiss_stream.loop_end = roundi(_hiss_stream.get_length() * _hiss_stream.mix_rate)
 		_hiss = AudioStreamPlayer3D.new()
 		_hiss.name = "Hiss"
-		_hiss.stream = _hiss_stream
+		_hiss.stream = load(HISS_PATH) as AudioStreamWAV
 		_hiss.bus = &"Ambience"
 		_hiss.unit_size = 1.6
 		_hiss.max_distance = HISS_RANGE + max_radius + 1.0
 		if OS.has_feature("web"):
 			_hiss.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		add_child(_hiss)
-	_hiss.volume_db = -17.0 + 8.0 * growth + 4.0 * acid
+	_hiss.volume_db = -20.0 + 6.0 * growth + 3.0 * acid
 	if not _hiss.playing:
-		_hiss.play(randf() * _hiss_stream.get_length())
+		var offset := fposmod(global_position.x * 0.731 + global_position.z * 0.319, _hiss.stream.get_length())
+		_hiss.play(offset)
 
 
 func radius() -> float:
