@@ -71,6 +71,7 @@ var _acid := false
 var _miniboss := false
 var _boss := false
 var _boss_defeated := false
+var _signal_out := false
 var _endless := false
 var _signal_due := INF
 var _flavor_due := INF
@@ -124,6 +125,9 @@ func cue(id: StringName, context := {}) -> void:
 	if not _catalog.has(key) or (not is_instance_valid(_player) and not _ending):
 		_log("drop %s (unavailable)" % id)
 		return
+	if _signal_out and key not in ["signal_lost", "signal_restored", "run_won", "run_lost"]:
+		_log("drop %s (signal out)" % id)
+		return
 	if _learned(key):
 		_log("drop %s (learned)" % id)
 		return
@@ -174,6 +178,7 @@ func _process(delta: float) -> void:
 			_signal_due = INF
 			if not _boss_defeated:
 				cue(&"signal_lost")
+				_signal_out = true
 		if _clock >= _flavor_due:
 			_flavor_due = _clock + 83.0
 			cue(&"district_flavor")
@@ -199,7 +204,11 @@ func _play_next() -> void:
 		if _current.is_empty():
 			if request.priority < CRITICAL and _clock < _gap_until:
 				return
-		elif request.priority < CRITICAL or request.rank <= _current.rank +				or (_ending and request.id == "run_won" and _current.id == "signal_restored"):
+		elif (
+			request.priority < CRITICAL
+			or request.rank <= _current.rank
+			or (_ending and request.id == "run_won" and _current.id == "signal_restored")
+		):
 			return
 		var take := _choose_take(request)
 		var stream := _stream(take.get("file", ""))
@@ -215,6 +224,8 @@ func _play_next() -> void:
 
 
 func _still_relevant(request: Dictionary) -> bool:
+	if _signal_out and request.id not in ["signal_lost", "signal_restored", "run_won", "run_lost"]:
+		return false
 	var context: Dictionary = request.context
 	if _learned(request.id) or int(context.get("wave", WeatherManager.wave)) != WeatherManager.wave:
 		return false
@@ -241,7 +252,12 @@ func _choose_take(request: Dictionary) -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	for take: Dictionary in _catalog[request.id].takes:
 		var condition: String = take["when"]
-		if condition == "" or condition == "district=" + district +				or (condition == "coop" if coop else condition == "solo") +				or (condition == "first_run" and _first_run):
+		if (
+			condition == ""
+			or condition == "district=" + district
+			or (condition == "coop" if coop else condition == "solo")
+			or (condition == "first_run" and _first_run)
+		):
 			candidates.append(take)
 	if candidates.size() > 1:
 		candidates = candidates.filter(func(t: Dictionary): return t.file != _last_take.get(request.id))
@@ -387,6 +403,7 @@ func _reset_run() -> void:
 	_miniboss = false
 	_boss = false
 	_boss_defeated = false
+	_signal_out = false
 	_endless = false
 	_signal_due = INF
 	_drop_id = 0
@@ -418,7 +435,8 @@ func _on_phase(phase: int, wave: int) -> void:
 			if wave != WeatherManager.FINAL_WAVE:
 				cue(&"downpour", {"phase": phase})
 		WeatherManager.Phase.CLEARING:
-			cue(&"wave_clear", {"wave": wave})
+			if not _boss_defeated:
+				cue(&"wave_clear", {"wave": wave})
 
 
 func _poll_world() -> void:
@@ -436,6 +454,7 @@ func _poll_world() -> void:
 	_boss = boss
 	if GameManager.victory_locked and not _boss_defeated:
 		_boss_defeated = true
+		_signal_out = false
 		cue(&"signal_restored")
 	var miniboss := get_tree().get_first_node_in_group("miniboss") != null
 	if miniboss != _miniboss:
@@ -545,7 +564,12 @@ func _poll_supplies() -> void:
 		var id := drop.get_instance_id()
 		if id != _drop_id and not drop.opened:
 			cue(&"airdrop_inbound")
-		elif id == _drop_id and drop.opened and not _drop_open +				and _player.global_position.distance_squared_to(drop.global_position) < 3.0 * 3.0:
+		elif (
+			id == _drop_id
+			and drop.opened
+			and not _drop_open
+			and _player.global_position.distance_squared_to(drop.global_position) < 3.0 * 3.0
+		):
 			_practice("airdrop_inbound")
 		_drop_id = id
 		_drop_open = drop.opened
@@ -612,16 +636,16 @@ func _make_caption() -> void:
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(anchor)
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	anchor.offset_top = -129
-	anchor.offset_bottom = -97
+	anchor.offset_top = -134
+	anchor.offset_bottom = -102
 	_caption_panel = PanelContainer.new()
 	_caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.02, 0.054, 0.064, 0.89)
 	style.border_color = Color(0.39, 0.87, 0.85, 0.57)
 	style.border_width_left = 2
-	style.content_margin_left = 10
-	style.content_margin_right = 11
+	style.content_margin_left = 9
+	style.content_margin_right = 10
 	style.content_margin_top = 3
 	style.content_margin_bottom = 3
 	_caption_panel.add_theme_stylebox_override("panel", style)
@@ -629,13 +653,13 @@ func _make_caption() -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption_panel.add_child(row)
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10)
 	var callsign := Label.new()
 	callsign.text = "03 / MARGE"
-	BroadcastUI.text(callsign, 20, Color("#6ae1dc"), 0)
+	BroadcastUI.text(callsign, 19, Color("#6ae1dc"), 0)
 	row.add_child(callsign)
 	_caption = Label.new()
-	BroadcastUI.text(_caption, 20, Color("#ffd289"), 0)
+	BroadcastUI.text(_caption, 19, Color("#ffd289"), 0)
 	row.add_child(_caption)
 	_caption_panel.hide()
 
@@ -644,17 +668,40 @@ func _prepare_caption(line: String) -> void:
 	_caption_parts.clear()
 	_caption_weights.clear()
 	_caption_weight = 0
-	var part := ""
 	var font := _caption.get_theme_font("font")
 	var size := _caption.get_theme_font_size("font_size")
+	const MAX_WIDTH := 370.0
+	# Split into sentence/clause phrases first so lines never strand a dangling word.
+	var phrases: Array[String] = []
+	var cur := ""
 	for word in line.split(" ", false):
-		var next := word if part.is_empty() else part + " " + word
-		if not part.is_empty() and font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > 710:
+		cur = word if cur.is_empty() else cur + " " + word
+		if word.ends_with(".") or word.ends_with("?") or word.ends_with("!") or word.ends_with("—") or word.ends_with(","):
+			phrases.append(cur)
+			cur = ""
+	if not cur.is_empty():
+		phrases.append(cur)
+	var part := ""
+	for phrase in phrases:
+		var combined := phrase if part.is_empty() else part + " " + phrase
+		if font.get_string_size(combined, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= MAX_WIDTH:
+			part = combined
+			continue
+		if not part.is_empty():
 			_add_caption_part(part)
-			part = word
-		else:
-			part = next
-	_add_caption_part(part)
+			part = ""
+		if font.get_string_size(phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= MAX_WIDTH:
+			part = phrase
+			continue
+		for word in phrase.split(" ", false):
+			var next := word if part.is_empty() else part + " " + word
+			if not part.is_empty() and font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > MAX_WIDTH:
+				_add_caption_part(part)
+				part = word
+			else:
+				part = next
+	if not part.is_empty():
+		_add_caption_part(part)
 
 
 func _add_caption_part(text: String) -> void:
