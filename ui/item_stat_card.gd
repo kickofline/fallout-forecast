@@ -343,7 +343,10 @@ static func traits(id: String) -> String:
 		elif id == "service_revolver":
 			parts.append("TIGHT ADS")
 	elif ItemCatalog.is_pouch(id):
-		parts.append("[%s] POUCH" % BroadcastUI.input_hint(str(ItemCatalog.POUCH_ACTIONS.get(id, "use_item"))))
+		if FrontEndTheme.touch_glyphs():
+			parts.append("BELT POUCH")
+		else:
+			parts.append("[%s] POUCH" % BroadcastUI.input_hint(str(ItemCatalog.POUCH_ACTIONS.get(id, "use_item"))))
 		if id == "shield_dome":
 			parts.append("DRY · REPELS")
 		elif id == "frag":

@@ -78,6 +78,17 @@ static func has_target(tree: SceneTree, me: Node) -> bool:
 	return not targets(tree, me).is_empty()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not _active or not FrontEndTheme.touch_glyphs():
+		return
+	if event is InputEventScreenTouch and event.pressed:
+		var me := get_tree().get_first_node_in_group("local_player")
+		if targets(get_tree(), me).size() > 1:
+			_index += 1
+			Sound.play("ui_click")
+			get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	var me := get_tree().get_first_node_in_group("local_player")
 	var spectating := me != null and str(me.get("state")) == "out"
@@ -116,6 +127,6 @@ func _process(delta: float) -> void:
 	_strip.callsign = callsign.to_upper()
 	_strip.suit_color = suit if suit is Color else BroadcastUI.HELMET_CYAN
 	_strip.can_cycle = available.size() > 1
-	_strip.cycle_key = BroadcastUI.input_hint("fire")
+	_strip.cycle_key = "TAP" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("fire")
 	_strip.visible = true
 	_strip.queue_redraw()

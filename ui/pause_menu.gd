@@ -69,9 +69,9 @@ func _ready() -> void:
 	top_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(top_rule)
 
-	_resume_button = _button(box, "▶  RESUME", _resume, RunTheme.AMBER, true, false)
+	_resume_button = _button(box, ">  RESUME", _resume, RunTheme.AMBER, true, false)
 	var feats: Button
-	feats = _button(box, "★  FEATS", func():
+	feats = _button(box, "*  FEATS", func():
 		var screen := FeatsScreen.new()
 		_deck.hide()
 		screen.closed.connect(func():
@@ -81,7 +81,7 @@ func _ready() -> void:
 		add_child(screen), RunTheme.CYAN, false, false)
 	_button(box, "«  MAIN MENU", _main_menu, RunTheme.CYAN, false, false)
 	if not OS.has_feature("web"):
-		_button(box, "■  QUIT", get_tree().quit, RunTheme.DANGER, false, true)
+		_button(box, "X  QUIT", get_tree().quit, RunTheme.DANGER, false, true)
 
 	var rule := ColorRect.new()
 	rule.color = Color(RunTheme.MUTED, 0.22)
@@ -94,6 +94,8 @@ func _ready() -> void:
 	_glyph_bar.custom_minimum_size = Vector2(0, 24)
 	box.add_child(_glyph_bar)
 
+	if _glyph_bar:
+		_glyph_bar.visible = not FrontEndTheme.touch_glyphs()
 	visible = false
 
 	# Squad remote-pause overlay (layer 19).
@@ -111,7 +113,7 @@ func _ready() -> void:
 	_remote_layer.add_child(_remote)
 
 	_remote_resume = Button.new()
-	_remote_resume.text = "▶  RESUME"
+	_remote_resume.text = ">  RESUME"
 	_remote_resume.theme = BroadcastUI.theme()
 	RunTheme.style_key_button(_remote_resume, RunTheme.AMBER, true, false)
 	BroadcastUI.animate_button(_remote_resume)
@@ -297,4 +299,4 @@ class _RemotePauseBanner extends Control:
 		RunTheme.draw_instrument_chassis(self, rect, RunTheme.AMBER, false)
 		RunTheme.draw_led(self, Vector2(24.0, size.y * 0.5), 4.5, RunTheme.AMBER, true)
 		draw_string(RunTheme.FONT, Vector2(0.0, size.y * 0.5 + 10.0),
-			"▌▌ PAUSED  ·  " + caller, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, RunTheme.AMBER)
+			"|| PAUSED  ·  " + caller, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, RunTheme.AMBER)

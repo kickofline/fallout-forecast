@@ -53,21 +53,34 @@ func _ready() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)
-	_add_button(row, _continue, "▶▶  ENDLESS", true, RunTheme.AMBER, true)
-	_add_button(row, _stop, "■  END TAPE", false, RunTheme.CYAN, false)
+	_add_button(row, _continue, ">>  ENDLESS", true, RunTheme.AMBER, true)
+	_add_button(row, _stop, "[]  END TAPE", false, RunTheme.CYAN, false)
 
 	GameManager.tape_choice_changed.connect(_refresh)
 	Net.roster_changed.connect(_refresh)
+	TouchInput.layout_changed.connect(_layout_buttons)
+	_layout_buttons()
 	hide()
 	_refresh()
+
+
+func _exit_tree() -> void:
+	if TouchInput.layout_changed.is_connected(_layout_buttons):
+		TouchInput.layout_changed.disconnect(_layout_buttons)
+
+
+func _layout_buttons() -> void:
+	var h := maxf(52.0, 44.0 * TouchInput.units_per_css_pixel()) if TouchInput.enabled else 52.0
+	if _continue:
+		_continue.custom_minimum_size.y = h
+	if _stop:
+		_stop.custom_minimum_size.y = h
 
 
 func _add_button(row: Control, button: Button, caption: String, keep_playing: bool,
 		accent: Color, primary: bool) -> void:
 	button.text = caption
 	button.custom_minimum_size = Vector2(226, 52)
-	if TouchInput.enabled:
-		button.custom_minimum_size.y = maxf(52.0, 44.0 * TouchInput.units_per_css_pixel())
 	RunTheme.style_key_button(button, accent, primary, false)
 	BroadcastUI.animate_button(button)
 	button.pressed.connect(GameManager.choose_tape.bind(keep_playing))

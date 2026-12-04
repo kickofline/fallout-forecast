@@ -260,6 +260,34 @@
       text-transform: uppercase;
       color: var(--cyan);
     }
+    #status:empty {
+      display: none;
+    }
+    @media (max-height: 500px) and (orientation: landscape) {
+      #launch {
+        gap: .35rem;
+        padding: 2.2rem 1.2rem 2.1rem;
+      }
+      #title {
+        font-size: clamp(2.5rem, 10vmin, 4.2rem);
+      }
+      #start, #download {
+        min-height: 46px;
+        font-size: 1.55rem;
+      }
+      #install-tip {
+        margin-top: 2px;
+        font-size: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      #install-tip p {
+        margin: 0;
+      }
+    }
     #fullscreen, #audio, #controls, #rotate-controls {
       min-height: 44px;
       color: var(--paper);

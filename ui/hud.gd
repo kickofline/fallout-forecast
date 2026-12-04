@@ -207,7 +207,8 @@ func _layout_hotbar() -> void:
 	var bar_scale := ItemHotbar.touch_scale(TouchInput.units_per_css_pixel()) if touch else minf(Settings.hud_scale, 1.0)
 	_slots.scale = Vector2.ONE * bar_scale
 
-	var clearance := ItemHotbar.BOTTOM_GAP + (bar_size.y + 10.0) * bar_scale
+	var hotbar_clear := ItemHotbar.BOTTOM_GAP + (bar_size.y + 10.0) * bar_scale
+	var clearance := hotbar_clear
 	if touch and not TouchInput.bars:
 		# Overlay: clear the FIRE orb in the bottom-right corner too.
 		clearance = maxf(clearance, 118.0 * TouchInput.units_per_css_pixel())
@@ -215,6 +216,19 @@ func _layout_hotbar() -> void:
 	_armory.offset_top = -clearance - 8.0 - height
 	_armory.offset_bottom = -clearance - 8.0
 	_armory.pivot_offset = Vector2(HelmetArmoryCluster.SIZE.x, height)
+
+	var vitals_h := HelmetVitalsCluster.SIZE.y
+	if touch:
+		var vitals_clear := hotbar_clear
+		if not TouchInput.bars:
+			# Overlay: clear the floating move stick rest position at bottom-left.
+			vitals_clear = maxf(vitals_clear, 134.0 * TouchInput.units_per_css_pixel())
+		_vitals.offset_top = -vitals_clear - 8.0 - vitals_h
+		_vitals.offset_bottom = -vitals_clear - 8.0
+	else:
+		_vitals.offset_top = -138.0
+		_vitals.offset_bottom = -138.0 + vitals_h
+	_vitals.pivot_offset = Vector2(0.0, vitals_h)
 
 
 func _build_damage() -> void:

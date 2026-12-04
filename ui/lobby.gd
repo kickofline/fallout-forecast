@@ -52,6 +52,9 @@ var _touch_targets: Array[Control] = []
 var _chat_heading_row: HBoxContainer
 var _chat_quick_row: HBoxContainer
 var _quick_buttons: Array[Button] = []
+var _deck: HBoxContainer
+var _suit_aligner: VBoxContainer
+var _chat_log_frame: PanelContainer
 
 
 func _ready() -> void:
@@ -116,6 +119,7 @@ void fragment() {
 
 	# Bottom console deck: Forecast Vote Board + Radio Teletype Comms
 	var deck := HBoxContainer.new()
+	_deck = deck
 	deck.add_theme_constant_override("separation", 10)
 	deck.custom_minimum_size.y = 176.0
 	root_box.add_child(deck)
@@ -271,6 +275,7 @@ func _build_bay_nameplates() -> void:
 
 func _build_suit_drawer(parent: Control) -> void:
 	var aligner := VBoxContainer.new()
+	_suit_aligner = aligner
 	aligner.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	aligner.offset_left = 0
 	aligner.offset_right = 330
@@ -445,6 +450,7 @@ func _build_chat(parent: Control) -> void:
 	v.add_child(_chat_quick_row)
 
 	var log_frame := PanelContainer.new()
+	_chat_log_frame = log_frame
 	log_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_frame.add_theme_stylebox_override("panel", FrontEndTheme.bezel(Color(0.012, 0.022, 0.032, 0.92), Color(FrontEndTheme.CYAN, 0.22), 1, 8, 4))
 	v.add_child(log_frame)
@@ -493,7 +499,8 @@ func _process(_delta: float) -> void:
 			plate.custom_minimum_size.x = pad_w
 			plate.size.x = pad_w
 			var px := clampf(uv.x * view_sz.x - pad_w * 0.5, 16.0, view_sz.x - pad_w - 16.0)
-			var py := clampf(uv.y * view_sz.y + 4.0, 74.0, view_sz.y - 244.0)
+			var deck_top := _deck.global_position.y - 52.0 if _deck and _deck.global_position.y > 120.0 else view_sz.y - 244.0
+			var py := clampf(uv.y * view_sz.y + 4.0, 74.0, deck_top)
 			plate.position = Vector2(px, py)
 
 
@@ -731,7 +738,13 @@ func _layout_touch_actions() -> void:
 		var initial: Vector2 = control.get_meta(&"desk_minimum")
 		control.custom_minimum_size = Vector2(maxf(initial.x, target), maxf(initial.y, target))
 	_suit_rig.set_touch_target(target)
-	_suit_drawer.z_index = 1 if TouchInput.enabled else 0
+	_suit_drawer.z_index = 2 if TouchInput.enabled else 0
+	var drawer_bg := Color(0.014, 0.022, 0.032, 0.98) if TouchInput.enabled else FrontEndTheme.GLASS_DEEP
+	_suit_drawer.add_theme_stylebox_override("panel", FrontEndTheme.bezel(drawer_bg, FrontEndTheme.AMBER, 3, 12, 10))
+	if _suit_aligner:
+		_suit_aligner.alignment = BoxContainer.ALIGNMENT_BEGIN if TouchInput.enabled else BoxContainer.ALIGNMENT_CENTER
+	if _chat_log_frame:
+		_chat_log_frame.custom_minimum_size.y = 48.0 if TouchInput.enabled else 0.0
 	_chat_quick_row.visible = TouchInput.enabled
 	var quick_parent := _chat_quick_row if TouchInput.enabled else _chat_heading_row
 	for button in _quick_buttons:

@@ -138,7 +138,7 @@ func _layout() -> void:
 	var prev_home := _stick_home
 	var band_top := hot.position.y if hot.has_area() else h
 	_stick_home = Vector2(_stick_radius + 26.0, minf(h - _stick_radius - 26.0, band_top + 28.0 - _stick_radius)) * _unit
-	if not (&"move" in _contacts.values()) or _stick_center.is_equal_approx(prev_home):
+	if not _has_role(&"move") or _stick_center.is_equal_approx(prev_home):
 		_stick_center = _stick_home
 		_stick_tip = _stick_home
 	queue_redraw()
@@ -199,13 +199,18 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag) or not _refresh():
 		return
+	if _player_state == "out" and event is InputEventScreenTouch and not _contacts.has(event.index):
+		var hit: Variant = _target(event.position)
+		if hit is int and hit == -1:
+			return
 	get_viewport().set_input_as_handled()
 	if event is InputEventScreenDrag:
 		var role: Variant = _contacts.get(event.index)
-		if role == &"move":
-			_move_stick(event.position)
-		elif role == &"look" or (role == &"fire" and not (&"look" in _contacts.values())):
-			_drag_look(event.index, event.position)
+		if role is StringName:
+			if role == &"move":
+				_move_stick(event.position)
+			elif role == &"look" or (role == &"fire" and not _has_role(&"look")):
+				_drag_look(event.index, event.position)
 		return
 	if event.is_canceled():
 		_end_contact(event.index, event.position, true)
@@ -278,13 +283,17 @@ func _begin_contact(index: int, at: Vector2) -> void:
 			role = &"move"
 		elif at.x >= view_size.x * 0.4 or _css(at).y >= _keys[&"ready_up"].end.y:
 			role = &"look"
-	if (role is int and role == -1) or role in _contacts.values():
+	if (role is int and role == -1) or _has_role(role):
 		return
 	_contacts[index] = role
 	_start_pos[index] = at
 	_last_pos[index] = at
 	_look_dragging[index] = false
-	if role == &"move":
+	if role is int:
+		if hotbar != null:
+			hotbar.select_touch_cell(role, _holder())
+			_haptic(6)
+	elif role == &"move":
 		# Floating stick: centre it under the thumb, kept on screen.
 		var margin := _stick_radius * 0.8 * _unit
 		_stick_center = Vector2(
@@ -299,11 +308,15 @@ func _begin_contact(index: int, at: Vector2) -> void:
 		_actions[role] = Vector2i(Engine.get_process_frames(), Engine.get_physics_frames())
 		Input.action_press(role)
 		_haptic(12 if role == &"fire" else 8)
-	elif role is int and hotbar != null:
-		hotbar.select_touch_cell(role, _holder())
-		_haptic(6)
 	elif role in TAP_ACTIONS:
 		_haptic(6)
+
+
+func _has_role(role: Variant) -> bool:
+	for active: Variant in _contacts.values():
+		if typeof(active) == typeof(role) and active == role:
+			return true
+	return false
 
 
 func _haptic(ms: int) -> void:
@@ -317,6 +330,8 @@ func _end_contact(index: int, at: Vector2, canceled := false) -> void:
 	_last_pos.erase(index)
 	_look_dragging.erase(index)
 	if not _contacts.erase(index):
+		return
+	if role is int:
 		return
 	if role == &"move":
 		_stick_center = _stick_home
@@ -471,7 +486,7 @@ func _draw() -> void:
 	var u := _unit
 	var line := maxf(1.0, 1.5 * u)
 	if _player_state != "out":
-		var moving := &"move" in _contacts.values()
+		var moving := _has_role(&"move")
 		var r := _stick_radius * u
 		var ring_alpha := 0.85 if moving else 0.4
 		draw_circle(_stick_center, r, Color(BroadcastUI.HELMET_RIM, 0.42 if moving else 0.22), true, -1.0, true)
@@ -482,13 +497,12 @@ func _draw() -> void:
 		var knob := r * 0.4
 		draw_circle(_stick_tip, knob, Color(BroadcastUI.HELMET_AMBER, 0.32 if moving else 0.16), true, -1.0, true)
 		draw_arc(_stick_tip, knob, 0.0, TAU, 28, Color(BroadcastUI.HELMET_AMBER, 0.95 if moving else 0.5), line, true)
-	var pressed_roles := _contacts.values()
 	for action: StringName in _keys:
 		if not _button_visible(action):
 			continue
 		var box: Rect2 = _keys[action]
 		box = Rect2(box.position * u, box.size * u)
-		var pressed := action in pressed_roles
+		var pressed := _has_role(action)
 		if action == &"ready_up":
 			_draw_ready_pill(box, pressed)
 			continue
@@ -504,7 +518,7 @@ func _draw() -> void:
 		var orb: Vector3 = _orbs[action]
 		var center := Vector2(orb.x, orb.y) * u
 		var radius := orb.z * u
-		var pressed := action in pressed_roles
+		var pressed := _has_role(action)
 		var accent := _accent(action)
 		if pressed:
 			radius *= 0.94
