@@ -210,9 +210,13 @@ func _process(delta: float) -> void:
 		_near_rain_material.set_shader_parameter("lightning_boost", glow * 1.1)
 
 		if _splash_material:
-			var sp_col := color.lightened(0.22)
-			sp_col.a = lerpf(0.32, 0.62, intensity)
+			# Cold translucent rain-silver with faint acidic tint in Drizzle/Downpour;
+			# shifts to sharper eerie luminescent yellow-green sizzling mist in Acid Storm.
+			var sp_downpour := Color(0.62, 0.80, 0.70, lerpf(0.36, 0.60, storm_t))
+			var sp_acid := Color(0.64, 1.0, 0.34, 0.74)
+			var sp_col := sp_downpour.lerp(sp_acid, acid)
 			_splash_material.set_shader_parameter("splash_color", sp_col)
+			_splash_material.set_shader_parameter("acid_amount", acid)
 			_splash_material.set_shader_parameter("lightning_boost", glow)
 
 		if _mist_sheet and _mist_material:
@@ -507,22 +511,22 @@ func _build_rain() -> void:
 	_splash_material = ShaderMaterial.new()
 	_splash_material.shader = RAIN_SPLASH_SHADER
 	var splash_quad := QuadMesh.new()
-	splash_quad.size = Vector2(0.32, 0.28)
+	splash_quad.size = Vector2(0.42, 0.34)
 	splash_quad.material = _splash_material
 
 	var splash_proc := ParticleProcessMaterial.new()
 	splash_proc.direction = Vector3.UP
-	splash_proc.spread = 10.0
+	splash_proc.spread = 0.0
 	splash_proc.initial_velocity_min = 0.0
-	splash_proc.initial_velocity_max = 0.1
+	splash_proc.initial_velocity_max = 0.0
 	splash_proc.gravity = Vector3.ZERO
-	splash_proc.scale_min = 0.75
-	splash_proc.scale_max = 1.25
+	splash_proc.scale_min = 0.68
+	splash_proc.scale_max = 1.22
 
 	_splashes = GPUParticles3D.new()
 	_splashes.name = "RainSplashes"
-	_splashes.amount = 1400
-	_splashes.lifetime = 0.22
+	_splashes.amount = 1600
+	_splashes.lifetime = 0.24
 	_splashes.local_coords = false
 	_splashes.emitting = false
 	_splashes.visibility_aabb = AABB(Vector3(-area_size, -25.0, -area_size), Vector3(area_size * 2.0, 55.0, area_size * 2.0))
@@ -822,6 +826,9 @@ func configure_level(level: Node3D, map_id: String) -> void:
 				omni.distance_fade_enabled = true
 				omni.distance_fade_begin = 14.0
 				omni.distance_fade_length = 6.0
+		for node in level.find_children("*", "Node3D", true, false):
+			if node.has_method("update_atmosphere"):
+				_puddles.append(node)
 	else:
 		_enhance_streetlamps(level)
 		for node in level.find_children("*", "Node3D", true, false):

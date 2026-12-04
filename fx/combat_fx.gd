@@ -60,7 +60,7 @@ const LIGHTS := 4
 
 ## Ichor per infected family: [bright glow, body, dark].
 const ICHOR := {
-	"acid": [Color(0.62, 1.0, 0.18), Color(0.36, 0.62, 0.1), Color(0.07, 0.12, 0.03)],
+	"acid": [Color(0.68, 1.0, 0.24), Color(0.28, 0.56, 0.14), Color(0.05, 0.12, 0.04)],
 	"ice": [Color(0.62, 0.95, 1.0), Color(0.42, 0.66, 0.78), Color(0.08, 0.13, 0.18)],
 	"static": [Color(1.0, 0.92, 0.3), Color(0.7, 0.62, 0.16), Color(0.12, 0.1, 0.03)],
 	"smog": [Color(0.78, 0.55, 1.0), Color(0.42, 0.36, 0.46), Color(0.08, 0.06, 0.1)],
@@ -275,7 +275,7 @@ func _ground_hit(at: Vector3, reach := 6.0) -> Dictionary:
 
 
 static func _flash_alpha() -> float:
-	return 0.35 if Settings.reduced_flash else 1.0
+	return 0.35 if BroadcastUI.reduced_flash() else 1.0
 
 
 static func _raining() -> float:
@@ -355,6 +355,20 @@ static func zone_tick(id: String, at: Vector3, radius: float, color: Color) -> v
 	var s := system()
 	if s:
 		s._zone_tick(id, at, radius, color)
+
+
+## Corrosive acid/spore landing burst: splatter crown, arcing droplets, mist & bubbling residue.
+static func acid_burst(at: Vector3, radius := 2.5, corrosive := true, normal := Vector3.UP) -> void:
+	var s := system()
+	if s:
+		s._acid_burst(at, radius, corrosive, normal)
+
+
+## Acid/spore glob splashing harmlessly off a Shield Dome shell.
+static func acid_shield_splash(at: Vector3, outward := Vector3.UP, corrosive := true) -> void:
+	var s := system()
+	if s:
+		s._acid_shield_splash(at, outward, corrosive)
 
 
 static func ichor_kind(enemy_name: String) -> String:
@@ -511,13 +525,43 @@ func _impact_kind(at: Vector3, normal: Vector3, kind: String, small: bool) -> vo
 	var spot := at + normal * 0.04
 	match kind:
 		"water":
-			_emit(SMOKE, at + Vector3.UP * 0.05, Vector3.ZERO, 0, 0, NO_FLOOR, 0.36, 0.22, 0.42, F_SPLASH, 4, BILLBOARD,
-					Color(0.72, 0.86, 0.95, 0.9))
+			# Corrosive acid-puddle impact matching the dark oil-emerald & chartreuse puddle palette.
+			var acid_t := clampf((_raining() - 0.7) / 0.3, 0.0, 1.0)
+			var undertow := GameManager != null and GameManager.has_mutation("undertow")
+			var dark_body := Color(0.12, 0.30, 0.16, 0.94).lerp(Color(0.20, 0.48, 0.12, 0.96), acid_t)
+			var acid_hi := Color(0.52, 0.92, 0.32, 0.95).lerp(Color(0.72, 1.0, 0.24, 0.98), acid_t)
+			var mist_col := Color(0.46, 0.66, 0.46, 0.44).lerp(Color(0.60, 0.88, 0.36, 0.56), acid_t)
+			if undertow:
+				dark_body = Color(0.08, 0.34, 0.40, 0.94)
+				acid_hi = Color(0.32, 0.95, 1.0, 0.96)
+				mist_col = Color(0.42, 0.78, 0.84, 0.48)
+			# Layered dark wet-slate splash crown + faster luminous corrosive inner crown.
+			_emit(SMOKE, at + Vector3.UP * 0.12, Vector3.UP * 0.35, -1.8, 2.2, at.y + 0.04, 0.38, 0.30, 0.72, F_SPLASH, 4, BILLBOARD,
+					dark_body)
+			_emit(SMOKE, at + Vector3.UP * 0.10, Vector3.UP * 0.55, -2.4, 2.4, at.y + 0.04, 0.30, 0.22, 0.54, F_SPLASH, 4, BILLBOARD,
+					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.88), 0.0, 0.0, 0.018)
+			# Fine arcing acid droplet streaks catching light.
+			for i in _n(7, d):
+				var v := Vector3(randf_range(-1.3, 1.3), randf_range(2.8, 5.0), randf_range(-1.3, 1.3)) * randf_range(0.85, 1.25)
+				_emit(ADD, at + Vector3.UP * 0.05, v, -14.0, 0.40, 0.0, randf_range(0.26, 0.42), 0.032, 0.042, F_STREAK, 1, STREAK,
+						Color(acid_hi.r * 1.35, acid_hi.g * 1.35, acid_hi.b * 1.35, 0.88 * fa))
+			# Heavy dark corrosive liquid droplets falling back onto the puddle.
 			for i in _n(5, d):
-				var v := Vector3(randf_range(-1, 1), randf_range(2.5, 4.0), randf_range(-1, 1)) * randf_range(0.8, 1.3)
-				_emit(SMOKE, at, v, -14.0, 0.0, at.y - 0.05, randf_range(0.3, 0.45), 0.035, 0.03, F_DROP, 1, BILLBOARD,
-						Color(0.8, 0.92, 1.0, 0.95))
-			_emit(DECALS, at + Vector3.UP * 0.02, Vector3.UP, 0, 0, 0, 0.6, 0.06, 0.55, F_RING, 1, RING, Color(0.78, 0.9, 1.0, 0.7))
+				var v := Vector3(randf_range(-1.1, 1.1), randf_range(2.2, 3.8), randf_range(-1.1, 1.1)) * randf_range(0.8, 1.25)
+				_emit(SMOKE, at + Vector3.UP * 0.03, v, -14.0, 0.15, at.y - 0.02, randf_range(0.32, 0.48), 0.055, 0.035, F_DROP, 1, BILLBOARD,
+						dark_body.lerp(acid_hi, 0.35))
+			# Sizzling vapor wisp lifting off the disturbed acid.
+			for i in _n(2, d):
+				var off := Vector3(randf_range(-0.18, 0.18), 0.06, randf_range(-0.18, 0.18))
+				_emit(SMOKE, at + off, Vector3.UP * randf_range(0.55, 0.95), 0.25, 1.4, NO_FLOOR, randf_range(0.65, 1.05),
+						0.18, randf_range(0.50, 0.74), F_STEAM + randi() % 4, 1, BILLBOARD, mist_col, 0.0, 0.0, i * 0.04)
+			# Subtle corrosive glint + expanding double acidic ripple ring.
+			_emit(ADD, at + Vector3.UP * 0.06, Vector3.ZERO, 0, 0, NO_FLOOR, 0.08, 0.18, 0.34, F_SOFT, 1, BILLBOARD,
+					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.48 * fa))
+			_emit(DECALS, at + Vector3.UP * 0.02, Vector3.UP, 0, 0, 0, 0.65, 0.10, 0.88, F_RING, 1, RING,
+					Color(dark_body.lerp(acid_hi, 0.58), 0.78))
+			_emit(ADD, at + Vector3.UP * 0.025, Vector3.UP, 0, 0, 0, 0.42, 0.08, 0.56, F_RING, 1, RING,
+					Color(acid_hi.r, acid_hi.g, acid_hi.b, 0.52 * fa))
 			return
 		"metal":
 			_emit(ADD, spot, Vector3.ZERO, 0, 0, NO_FLOOR, 0.07, 0.32, 0.46, F_GLINT, 1, BILLBOARD, Color(1.6, 1.4, 1.0, fa), randf() * TAU)
@@ -672,13 +716,17 @@ func _flesh(at: Vector3, dir: Vector3, kind: String, heavy: bool) -> void:
 	for i in _n(2 if heavy else 1, d):
 		_chunk(at, _hemi(dir, 0.9) * randf_range(2.0, 3.5) + Vector3.UP * 1.5, -15.0, floor_y, randf_range(1.0, 1.6),
 				randf_range(0.045, 0.07), Color(body, 1.5))
-	if _raining() > 0.15 or randf() < 0.5:
-		_emit(SMOKE, at + Vector3.UP * 0.05, Vector3.UP * 0.6, 0.4, 1.2, NO_FLOOR, 1.0, 0.2, 0.6, F_STEAM + randi() % 4, 1, BILLBOARD,
-				Color(0.62, 0.68, 0.6, 0.34))
-	if floor_y > NO_FLOOR and (heavy or randf() < 0.4) and at.y - floor_y < 2.4:
+	if _raining() > 0.15 or randf() < 0.5 or kind == "acid":
+		var steam_tint := Color(0.56, 0.74, 0.46, 0.40) if kind == "acid" else Color(0.62, 0.68, 0.6, 0.34)
+		_emit(SMOKE, at + Vector3.UP * 0.05, Vector3.UP * 0.65, 0.4, 1.2, NO_FLOOR, 1.0, 0.22, 0.64, F_STEAM + randi() % 4, 1, BILLBOARD,
+				steam_tint)
+	if floor_y > NO_FLOOR and (heavy or randf() < 0.45) and at.y - floor_y < 2.4:
 		var spot := Vector3(at.x, floor_y, at.z) + Vector3(dir.x, 0, dir.z) * randf_range(0.2, 0.6)
 		_emit(DECALS, spot, Vector3.UP, 0, 0, 0, 9.0, 0.08, randf_range(0.28, 0.42) * size, F_SPLAT + randi() % 4, 1, DECAL,
 				Color(body.lerp(dark, 0.35), 1.0), randf() * TAU, 0.0, 0.12)
+		if kind == "acid":
+			_emit(DECALS, spot + Vector3.UP * 0.015, Vector3.UP, 0, 0, 0, 0.45, 0.08, 0.42 * size, F_RING, 1, RING,
+					Color(glow.lerp(body, 0.45), 0.62), 0.0, 0.0, 0.10)
 
 
 func _death(at: Vector3, throw_vec: Vector3, critical: bool, kind: String) -> void:
@@ -853,3 +901,88 @@ func _zone_tick(id: String, at: Vector3, radius: float, color: Color) -> void:
 						F_STREAK, 1, STREAK, Color(color * 1.6, 1.0))
 			_emit(SMOKE, tip, Vector3.UP * 0.8, 0.6, 0.6, NO_FLOOR, 1.6, 0.12, 0.7, F_SMOKE, 8, BILLBOARD, Color(0.62, 0.5, 0.48, 0.55),
 					randf() * TAU, 0.6)
+
+
+func _acid_burst(at: Vector3, radius: float, corrosive: bool, normal: Vector3) -> void:
+	var s := clampf(radius / 2.5, 0.75, 1.45)
+	var d := _density(at)
+	var fa := _flash_alpha()
+	var up := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	var ground := _ground_hit(at + Vector3.UP * 0.45, 3.0)
+	var floor_y: float = (ground.position as Vector3).y if not ground.is_empty() else at.y - 0.02
+	var base := Vector3(at.x, floor_y, at.z)
+	var gnorm: Vector3 = ground.normal if not ground.is_empty() else up
+
+	# Cohesive corrosive puddle palette: dark oil-emerald core + chartreuse-lime glow.
+	var glow := Color(0.76, 1.0, 0.24) if corrosive else Color(0.52, 0.96, 0.32)
+	var body := Color(0.26, 0.54, 0.12) if corrosive else Color(0.20, 0.50, 0.16)
+	var dark := Color(0.05, 0.13, 0.04)
+	var mist := Color(0.56, 0.82, 0.32, 0.56) if corrosive else Color(0.44, 0.74, 0.36, 0.48)
+
+	# Core corrosive splash flash + short shared light pulse (respects reduced_flash).
+	_emit(ADD, base + up * 0.20, Vector3.ZERO, 0, 0, NO_FLOOR, 0.12, 0.55 * s, 1.15 * s, F_SOFT, 1, BILLBOARD,
+			Color(glow.r * 1.2, glow.g * 1.2, glow.b * 1.2, 0.62 * fa))
+	_light(base + up * 0.45, glow, 3.2 if corrosive else 2.2, radius * 2.1, 0.18)
+
+	# Heavy dark-emerald splash crown + luminous toxic spray bursts rising clear of the pool.
+	_emit(SMOKE, base + up * 0.34, up * 1.15, -3.0, 1.8, floor_y + 0.08, 0.48, 0.62 * s, 1.55 * s, F_SPLASH, 4, BILLBOARD,
+			Color(dark.lerp(body, 0.55), 0.98))
+	_emit(SMOKE, base + up * 0.28, up * 1.45, -3.5, 2.0, floor_y + 0.08, 0.38, 0.46 * s, 1.20 * s, F_SPLASH, 4, BILLBOARD,
+			Color(glow.lerp(body, 0.25), 0.95), 0.0, 0.0, 0.02)
+	for i in _n(4, d):
+		var v := _hemi(up, 1.15) * randf_range(2.0, 3.6) * s + Vector3.UP * 1.2
+		_emit(SMOKE, base + up * 0.24 + _jitter(0.20), v, -7.5, 1.8, floor_y + 0.06, randf_range(0.36, 0.52),
+				0.42 * s, randf_range(1.10, 1.55) * s, F_SPRAY, 4, BILLBOARD,
+				Color(body if i % 2 == 0 else dark.lerp(body, 0.35), 0.98), randf() * TAU, 0.0, i * 0.02)
+
+	# Sharp multi-droplet arcing acid splatter streaks radiating outward in a wide fountain.
+	var arc_count := _n(14 if corrosive else 10, d)
+	for i in arc_count:
+		var ang := (float(i) / maxf(float(arc_count), 1.0)) * TAU + randf_range(-0.24, 0.24)
+		var horiz := Vector3(cos(ang), 0.0, sin(ang)) * randf_range(2.0, 5.4) * s
+		var v := horiz + Vector3.UP * randf_range(3.6, 6.4) * s
+		_emit(ADD, base + up * 0.14, v, -13.5, 0.35, 0.0, randf_range(0.34, 0.58), 0.048 * s, 0.055, F_STREAK, 1, STREAK,
+				Color(glow.r * 1.50, glow.g * 1.50, glow.b * 1.50, 0.92 * fa))
+
+	# Heavy dark-acid droplets & glossy viscous globs arcing onto surrounding pavement.
+	for i in _n(8, d):
+		var v := _hemi(up, 1.25) * randf_range(2.4, 4.8) * s + Vector3.UP * randf_range(2.0, 3.6)
+		_emit(SMOKE, base + up * 0.12, v, -14.0, 0.16, floor_y + 0.03, randf_range(0.45, 0.72), 0.11 * s, 0.055, F_DROP, 1, BILLBOARD,
+				Color(dark.lerp(body, 0.45), 1.0))
+	for i in _n(4, d):
+		var v := _hemi(up, 1.15) * randf_range(2.2, 4.2) * s + Vector3.UP * randf_range(2.2, 3.8)
+		_chunk(base + up * 0.16, v, -15.5, floor_y, randf_range(0.65, 1.15), randf_range(0.05, 0.085) * s,
+				Color(glow.lerp(body, 0.45), 1.6), 1.5)
+
+	# Rising corrosive sizzling vapor & mist plumes.
+	for i in _n(5, d):
+		var off := Vector3(randf_range(-0.75, 0.75), 0.16, randf_range(-0.75, 0.75)) * s
+		_emit(SMOKE, base + off, Vector3.UP * randf_range(0.95, 1.65) + off * 0.35, 0.35, 1.0, NO_FLOOR,
+				randf_range(1.05, 1.65), 0.40 * s, randf_range(1.15, 1.65) * s, F_STEAM + randi() % 4, 1, BILLBOARD,
+				mist, 0.0, 0.0, 0.03 + i * 0.04)
+
+	# Expanding corrosive ground ripple ring + brief bubbling splatter residue.
+	_emit(DECALS, base + gnorm * 0.02, gnorm, 0, 0, 0, 0.72, 0.25 * s, radius * 0.92, F_RING, 1, RING,
+			Color(body.lerp(glow, 0.55), 0.82))
+	_emit(ADD, base + gnorm * 0.025, gnorm, 0, 0, 0, 0.45, 0.20 * s, radius * 0.72, F_RING, 1, RING,
+			Color(glow.r, glow.g, glow.b, 0.58 * fa))
+	for i in _n(3, d):
+		var off := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * randf_range(0.25, radius * 0.58)
+		_emit(DECALS, base + off, gnorm, 0, 0, 0, 3.8, 0.12 * s, randf_range(0.38, 0.62) * s, F_SPLAT + randi() % 4, 1, DECAL,
+				Color(dark.lerp(body, 0.65), 0.92), randf() * TAU, 0.0, 0.08 + i * 0.05)
+
+
+func _acid_shield_splash(at: Vector3, outward: Vector3, corrosive: bool) -> void:
+	var dir := outward.normalized() if outward.length_squared() > 0.001 else Vector3.UP
+	var d := _density(at)
+	var fa := _flash_alpha()
+	var acid_col := Color(0.72, 1.0, 0.24) if corrosive else Color(0.50, 0.96, 0.32)
+	var shield_col := Color(0.45, 0.95, 1.0)
+	_emit(ADD, at, Vector3.ZERO, 0, 0, NO_FLOOR, 0.12, 0.32, 0.68, F_SOFT, 1, BILLBOARD, Color(shield_col * 1.2, 0.65 * fa))
+	_emit(SMOKE, at, dir * 1.1, -4.5, 2.2, NO_FLOOR, 0.34, 0.22, 0.62, F_SPRAY, 4, BILLBOARD, Color(acid_col.lerp(shield_col, 0.35), 0.85), randf() * TAU)
+	for i in _n(6, d):
+		var v := _hemi(dir, 0.95) * randf_range(2.2, 4.8)
+		var c := acid_col if i % 2 == 0 else shield_col
+		_emit(ADD, at, v, -12.0, 0.5, 0.0, randf_range(0.20, 0.36), 0.022, 0.032, F_STREAK, 1, STREAK, Color(c * 1.3, 0.82 * fa))
+	_emit(SMOKE, at, Vector3.UP * 0.55 + dir * 0.3, 0.2, 1.4, NO_FLOOR, 0.65, 0.20, 0.58, F_STEAM + randi() % 4, 1, BILLBOARD,
+			Color(shield_col.lerp(acid_col, 0.45), 0.45))

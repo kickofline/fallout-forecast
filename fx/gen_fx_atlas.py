@@ -181,14 +181,33 @@ def droplet() -> np.ndarray:
 
 def crown(p: float, seed: int) -> np.ndarray:
     n = value_noise(CELL, 10, seed)
-    base_y = 0.85
-    height = (0.25 + 0.9 * np.abs(np.sin(U * 7 + n * 3))) * (0.4 + 0.6 * np.sin(np.pi * min(p * 1.4, 1)))
-    width = 0.35 + 0.6 * p
-    wall = (np.abs(U) < width) & (np.abs(U) > width - 0.3 - 0.1 * n) & (V < base_y) & (V > base_y - height)
-    pool = (np.abs(V - base_y) < 0.08) & (np.abs(U) < width + 0.1)
-    drops = (value_noise(CELL, 14, seed + 1) > 0.9) & (V < base_y - height * 0.6) & (np.abs(U) < width + 0.2) & (p > 0.2)
-    a = (wall | pool | drops).astype(float) * (1 - max(p - 0.65, 0) * 2)
-    shade = np.where(V < base_y - 0.2, 1.0, 0.8)
+    base_y = 0.88
+    y_up = np.clip(base_y - V, 0.0, 2.0)
+    arc = np.sin(np.pi * min(p * 1.05 + 0.15, 0.96))
+    # Flared liquid splash cup with jagged asymmetric upward spikes.
+    flare = (0.24 + 0.44 * p) + y_up * (0.28 + 0.16 * p)
+    spikes = (0.34 + 0.62 * np.abs(np.sin(U * 8.2 + n * 4.0)) ** 1.25
+              + 0.18 * np.sin(U * 14.5 + seed * 0.7)) * (0.45 + 0.72 * arc)
+    in_cup = (V <= base_y) & (y_up < spikes) & (np.abs(U) < flare)
+    # Hollow the upper center slightly on later frames so it breaks into a true crown.
+    hollow_w = np.maximum(0.0, flare - (0.32 - 0.12 * p) - 0.12 * n)
+    hollow = (y_up > 0.22 + 0.14 * (1.0 - p)) & (np.abs(U) < hollow_w)
+    wall = in_cup & (~hollow)
+    pool = (np.abs(V - base_y) < 0.09) & (np.abs(U) < (0.38 + 0.50 * p))
+    # Arcing satellite droplets flicked off the jagged crown tips.
+    r2 = np.random.default_rng(seed + 17)
+    drops = np.zeros_like(wall)
+    for _ in range(9):
+        vx = (r2.random() * 2.0 - 1.0) * 0.92
+        vy = 0.55 + r2.random() * 0.85
+        cx = vx * (0.22 + 0.82 * p)
+        cy = base_y - (vy * (0.25 + 0.95 * p) - 0.42 * p * p)
+        rad = (0.075 + r2.random() * 0.05) * (1.0 - 0.35 * p)
+        drops |= (U - cx) ** 2 + (V - cy) ** 2 < rad * rad
+    fade = 1.0 - max(p - 0.68, 0.0) * 1.85
+    a = np.where(wall | pool | drops, fade, 0.0)
+    # Darker dense base -> bright luminous tips and flying droplets.
+    shade = np.where(drops, 1.0, np.where(y_up > spikes * 0.55, 1.0, np.where(y_up > 0.20, 0.82, 0.62)))
     return rgba(np.repeat(shade[..., None], 3, 2), a)
 
 

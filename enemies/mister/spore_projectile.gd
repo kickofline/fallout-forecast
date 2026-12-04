@@ -188,7 +188,7 @@ func _physics_process(delta: float) -> void:
 	# A Shield Dome stops globs at its shell: they splash off it harmlessly.
 	if SporeCloud._in_dome(global_position + step, get_tree()) and not SporeCloud._in_dome(global_position, get_tree()):
 		if _has_visuals:
-			ShotFX.puff(get_parent(), global_position, Color(0.55, 0.95, 1.0, 0.8), 0.35, 0.45)
+			CombatFX.acid_shield_splash(global_position, -_velocity.normalized(), acid)
 		Sound.play_at("spore_burst", global_position, -8.0)
 		queue_free()
 		return
@@ -196,9 +196,9 @@ func _physics_process(delta: float) -> void:
 	_trail_left -= delta
 	if _trail_left <= 0.0 and _has_visuals:
 		# Stagger trail spawns in large salvos to cap live puff geometry.
-		_trail_left = 0.11 if _desktop_visuals and _warning != Warning.DEFAULT else 0.05
-		var color := Color(.84, .83, .18, .8) if acid else Color(0.55, 1.0, 0.3, 0.7)
-		ShotFX.puff(get_parent(), global_position, color, 0.1, 0.35)
+		_trail_left = 0.11 if _desktop_visuals and _warning != Warning.DEFAULT else 0.055
+		var color := Color(0.54, 0.82, 0.18, 0.62) if acid else Color(0.38, 0.76, 0.24, 0.55)
+		ShotFX.puff(get_parent(), global_position, color, 0.09, 0.30)
 
 
 func _exit_tree() -> void:
@@ -209,6 +209,8 @@ func _exit_tree() -> void:
 func _burst(at: Vector3) -> void:
 	if acid:
 		at = _acid_floor(at)
+	if _has_visuals:
+		CombatFX.acid_burst(at, ACID_RADIUS if acid else SPORE_RADIUS, acid)
 	Sound.play_at("smog_splash" if acid else "spore_burst", at)
 	SporeCloud.spawn(get_parent(), at, acid, ACID_RADIUS if acid else 2.5, 6.0 if acid else 4.0, damage_per_second, source if is_instance_valid(source) else null, hazard_id)
 	queue_free()
