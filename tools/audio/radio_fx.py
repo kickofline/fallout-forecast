@@ -31,6 +31,7 @@ REEL = (
     ("run_intro_8", 0.0, None, 0.55),
     ("district_flavor_14", 0.0, None, 0.55),
     ("enemy_sleet_1", 0.45, None, 0.50),
+    ("mut_swarm_1", 0.35, None, 0.55),
     ("low_health_1", 0.65, None, 0.45),
     ("calm_chatter_3", 0.0, None, 0.55),
     ("wave4_leak_1", 0.55, None, 0.60),
@@ -331,7 +332,7 @@ def reports(bank: Path, raw: Path, out: Path, metrics: list[dict]) -> None:
         if name in ("seek_cover_1", "signal_lost_1"):
             sf.write(out / f"{name}_clean.wav", normalize(clean_take(raw / f"{name}.wav")), RATE)
     reel_audio = limit(np.concatenate(reel), db(-1.2))
-    write_ogg(out / "sample_reel_v4.ogg", reel_audio, compression=0.5)
+    write_ogg(out / "sample_reel_v5.ogg", reel_audio, compression=0.5)
     write_ogg(out / "sample_reel.ogg", reel_audio, compression=0.5)
 
 
