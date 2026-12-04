@@ -21,10 +21,23 @@ var _room: CommandRoom3D
 var _ui_root := MarginContainer.new()
 var _desk_view := Control.new()
 var _menu := VBoxContainer.new()
+## Secondary switches: one column with keys, two side by side on touch so
+## 44 CSS px tap targets still fit a landscape phone.
+var _menu_grid := GridContainer.new()
+var _desk_col: VBoxContainer
+var _download: Button
 var _settings_panel := PanelContainer.new()
 var _settings := VBoxContainer.new()
 var _settings_initial: HSlider
 var _suit_panel := PanelContainer.new()
+## Touch re-layout handles for the CRT terminal and the suit locker.
+var _settings_grid := GridContainer.new()
+var _settings_left := VBoxContainer.new()
+var _settings_tail: Array[Control] = []
+var _settings_rows: Array[Control] = []
+var _settings_meters: Array = []
+var _suit_aligner: VBoxContainer
+var _suit_actions := GridContainer.new()
 var _suit_rig: SuitRigDrawer
 var _intro := Control.new()
 var _deck := VcrDeck.new()
@@ -105,7 +118,7 @@ void fragment() {
 	skip_wrap.offset_bottom = -12
 	skip_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intro.add_child(skip_wrap)
-	var skip_caps := FrontEndTheme.KeyCapBar.new([{"glyph": "ANY KEY", "label": "FAST-FORWARD >>"}])
+	var skip_caps := FrontEndTheme.KeyCapBar.new([{"glyph": "ANY KEY", "label": "FAST-FORWARD >>", "touch": "TAP"}])
 	skip_caps.custom_minimum_size = Vector2(210, 24)
 	skip_wrap.add_child(skip_caps)
 
@@ -229,6 +242,7 @@ func _build_desk_station(parent: Control) -> void:
 	parent.add_child(_desk_view)
 
 	var col := VBoxContainer.new()
+	_desk_col = col
 	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	col.offset_left = 10
 	col.offset_top = 18
@@ -293,17 +307,21 @@ func _build_desk_station(parent: Control) -> void:
 		_menu.add_child(row)
 		var play := _switch(row, "01  PLAY SOLO", _on_play, "primary")
 		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var download := _switch(row, "DESKTOP", _on_download, "channel")
-		download.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		download.custom_minimum_size.x = 132
-		download.tooltip_text = "Windows / Linux build"
+		# Desktop build download: hidden on touch devices (see _layout_touch_menu).
+		_download = _switch(row, "DESKTOP", _on_download, "channel")
+		_download.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_download.custom_minimum_size.x = 132
+		_download.tooltip_text = "Windows / Linux build"
 	else:
 		_switch(_menu, "01  PLAY SOLO", _on_play, "primary")
-	_switch(_menu, "02  CLOUD PLAY", _on_join, "system")
-	_suit_button = _switch(_menu, "03  SUIT LOCKER", _on_suit, "default")
-	_feats_button = _switch(_menu, "04  PATCH WALL", func(): _open_feats(FeatsScreen.Filter.ALL, _feats_button), "default")
-	_settings_button = _switch(_menu, "05  CRT TERMINAL", _on_settings, "default")
-	var quit := _switch(_menu, "06  EJECT TAPE", _on_quit, "ghost")
+	_menu_grid.add_theme_constant_override("h_separation", 7)
+	_menu_grid.add_theme_constant_override("v_separation", 7)
+	_menu.add_child(_menu_grid)
+	_switch(_menu_grid, "02  CLOUD PLAY", _on_join, "system")
+	_suit_button = _switch(_menu_grid, "03  SUIT LOCKER", _on_suit, "default")
+	_feats_button = _switch(_menu_grid, "04  PATCH WALL", func(): _open_feats(FeatsScreen.Filter.ALL, _feats_button), "default")
+	_settings_button = _switch(_menu_grid, "05  CRT TERMINAL", _on_settings, "default")
+	var quit := _switch(_menu_grid, "06  EJECT TAPE", _on_quit, "ghost")
 	quit.visible = not OS.has_feature("web")
 	_set_menu_enabled(false)
 
@@ -360,13 +378,26 @@ func _build_settings_terminal(parent: Control) -> void:
 	head.add_child(FrontEndTheme.label("REV 4.7", 17, FrontEndTheme.CYAN, 1))
 	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.AMBER, 0.35)))
 
+	# Sliders and rocker switches: one column with keys and mouse, two side by
+	# side on touch (the relay row and buttons then join the slider column).
+	_settings_grid.add_theme_constant_override("h_separation", 18)
+	_settings_grid.add_theme_constant_override("v_separation", 6)
+	_settings.add_child(_settings_grid)
+	_settings_left.add_theme_constant_override("separation", 6)
+	_settings_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_grid.add_child(_settings_left)
+	var rockers := VBoxContainer.new()
+	rockers.add_theme_constant_override("separation", 6)
+	rockers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_grid.add_child(rockers)
+
 	# Calibration sliders (segmented phosphor bars)
 	var sens_meter := FrontEndTheme.MeterSlider.new(
 		"AIM SENSITIVITY", 0.0005, 0.006, Settings.mouse_sensitivity,
 		func(v: float): Settings.mouse_sensitivity = v,
 		func(v: float) -> String: return "%d%%" % int(round(inverse_lerp(0.0005, 0.006, v) * 100.0))
 	)
-	_settings.add_child(sens_meter)
+	_settings_left.add_child(sens_meter)
 	_settings_initial = sens_meter.slider
 
 	var vol_meter := FrontEndTheme.MeterSlider.new(
@@ -374,22 +405,30 @@ func _build_settings_terminal(parent: Control) -> void:
 		_set_volume,
 		func(v: float) -> String: return "%d%%" % int(round(v * 100.0))
 	)
-	_settings.add_child(vol_meter)
+	_settings_left.add_child(vol_meter)
+	_settings_meters = [sens_meter, vol_meter]
 
-	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22)))
+	var rocker_rule := FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22))
+	rockers.add_child(rocker_rule)
+	_settings_rows.append(rocker_rule)
 
 	# Bakelite Rocker Switches
-	_settings.add_child(FrontEndTheme.RockerSwitch.new("RETRO VHS SIGNAL", Settings.retro_enabled, Settings.set_retro))
-	_settings.add_child(FrontEndTheme.RockerSwitch.new("REDUCED FLASHING", Settings.reduced_flash, Settings.set_reduced_flash))
-	_settings.add_child(FrontEndTheme.RockerSwitch.new("LARGE HELMET HUD", Settings.hud_scale > 1.0, Settings.set_large_hud))
-	_settings.add_child(FrontEndTheme.RockerSwitch.new("FPS TELEMETRY", Settings.perf_overlay, func(on: bool):
-		Settings.perf_overlay = on
-		Settings.save()))
-	_settings.add_child(FrontEndTheme.RockerSwitch.new("SEND DIAGNOSTICS", Settings.telemetry_enabled, func(on: bool):
-		Settings.telemetry_enabled = on
-		Settings.save()))
+	for rocker: Button in [
+		FrontEndTheme.RockerSwitch.new("RETRO VHS SIGNAL", Settings.retro_enabled, Settings.set_retro),
+		FrontEndTheme.RockerSwitch.new("REDUCED FLASHING", Settings.reduced_flash, Settings.set_reduced_flash),
+		FrontEndTheme.RockerSwitch.new("LARGE HELMET HUD", Settings.hud_scale > 1.0, Settings.set_large_hud),
+		FrontEndTheme.RockerSwitch.new("FPS TELEMETRY", Settings.perf_overlay, func(on: bool):
+			Settings.perf_overlay = on
+			Settings.save()),
+		FrontEndTheme.RockerSwitch.new("SEND DIAGNOSTICS", Settings.telemetry_enabled, func(on: bool):
+			Settings.telemetry_enabled = on
+			Settings.save()),
+	]:
+		rockers.add_child(rocker)
+		_settings_rows.append(rocker)
 
-	_settings.add_child(FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22)))
+	var tail_rule := FrontEndTheme.hairline(Color(FrontEndTheme.CYAN, 0.22))
+	_settings.add_child(tail_rule)
 
 	# Server Relay Address
 	var srv_row := HBoxContainer.new()
@@ -407,6 +446,7 @@ func _build_settings_terminal(parent: Control) -> void:
 		Settings.save())
 	BroadcastUI.focus_sound(server_edit)
 	srv_row.add_child(server_edit)
+	_settings_rows.append(server_edit)
 
 	# Bottom action row: Export Perf + Back
 	var foot := HBoxContainer.new()
@@ -421,10 +461,13 @@ func _build_settings_terminal(parent: Control) -> void:
 	var settings_back := _switch(foot, "BACK", _on_back, "primary", 38, true)
 	settings_back.custom_minimum_size.x = 128
 	settings_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_settings_rows.append_array([export, settings_back])
+	_settings_tail = [tail_rule, srv_row, foot]
 
 
 func _build_suit_locker_station(parent: Control) -> void:
 	var aligner := VBoxContainer.new()
+	_suit_aligner = aligner
 	aligner.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	aligner.offset_left = 10
 	aligner.offset_right = 398
@@ -463,11 +506,44 @@ func _build_suit_locker_station(parent: Control) -> void:
 			_room.set_suit_look(c, s, locked))
 	col.add_child(_suit_rig)
 
+	# Stacked with keys and mouse; side by side on touch.
+	_suit_actions.add_theme_constant_override("h_separation", 8)
+	_suit_actions.add_theme_constant_override("v_separation", 10)
+	col.add_child(_suit_actions)
 	var suit_feats: Button
-	suit_feats = _switch(col, "PATCH WALL  //  UNLOCKS", func(): _open_feats(FeatsScreen.Filter.SUITS, suit_feats), "system", 40, true)
+	suit_feats = _switch(_suit_actions, "PATCH WALL  //  UNLOCKS", func(): _open_feats(FeatsScreen.Filter.SUITS, suit_feats), "system", 40, true)
 	suit_feats.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var suit_back := _switch(col, "BACK TO DESK", _on_back, "primary", 40, true)
+	suit_feats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var suit_back := _switch(_suit_actions, "BACK TO DESK", _on_back, "primary", 40, true)
 	suit_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	suit_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## Touch: 44 CSS px rows. The terminal splits into sliders + relay | rockers,
+## the suit locker widens its chips and pairs its two switches.
+func _layout_touch_terminal(touch: bool, target: float) -> void:
+	_settings_grid.columns = 2 if touch else 1
+	_settings_panel.custom_minimum_size.x = 880.0 if touch else 486.0
+	var tail_parent: Control = _settings_left if touch else _settings
+	for node in _settings_tail:
+		if node.get_parent() != tail_parent:
+			node.reparent(tail_parent, false)
+	for row in _settings_rows:
+		if row is ColorRect:
+			row.visible = not touch
+		elif row is LineEdit:
+			row.custom_minimum_size.y = target if touch else 34.0
+		elif row is Button:
+			row.custom_minimum_size.y = target if touch else (34.0 if row is FrontEndTheme.RockerSwitch else 38.0)
+	for meter: FrontEndTheme.MeterSlider in _settings_meters:
+		meter.set_track_height(target if touch else 22.0)
+	_suit_actions.columns = 2 if touch else 1
+	_suit_panel.custom_minimum_size.x = 540.0 if touch else 388.0
+	if _suit_aligner:
+		_suit_aligner.offset_right = 560.0 if touch else 398.0
+	for button in _suit_actions.get_children():
+		(button as Control).custom_minimum_size.y = target if touch else 40.0
+	_suit_rig.set_touch_target(target if touch else 0.0)
 
 
 func _layout_touch_menu() -> void:
@@ -475,6 +551,15 @@ func _layout_touch_menu() -> void:
 	var target := maxf(44.0, 44.0 * TouchInput.units_per_css_pixel()) if touch else 44.0
 	for button in _menu_buttons():
 		button.custom_minimum_size.y = target
+		if button.get_parent() == _menu_grid:
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A phone can't stack six 44 CSS px switches under the title: pair them up.
+	_menu_grid.columns = 2 if touch else 1
+	if _desk_col:
+		_desk_col.offset_right = 560 if touch else 430
+	if _download:
+		_download.visible = not touch
+	_layout_touch_terminal(touch, target)
 
 
 func _process(delta: float) -> void:
@@ -633,7 +718,7 @@ func _menu_buttons() -> Array[Button]:
 	for child in _menu.get_children():
 		if child is Button:
 			out.append(child)
-		elif child is HBoxContainer:
+		elif child is Container:
 			for inner in child.get_children():
 				if inner is Button:
 					out.append(inner)

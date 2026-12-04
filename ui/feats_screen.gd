@@ -99,6 +99,12 @@ func _ready() -> void:
 	FrontEndTheme.wire_switch(back, "ui_click")
 	back.pressed.connect(close)
 	tabs.add_child(back)
+	var layout_tabs := func():
+		for button in _tabs:
+			button.custom_minimum_size.y = maxf(36.0, FrontEndTheme.touch_target())
+		back.custom_minimum_size.y = maxf(36.0, FrontEndTheme.touch_target())
+	TouchInput.layout_changed.connect(layout_tabs)
+	layout_tabs.call()
 
 	# --- Scrollable 2-Column Patch Board ---
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
