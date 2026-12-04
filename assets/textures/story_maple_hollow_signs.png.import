@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1e3rq45417jb"
-path="res://.godot/imported/story_maple_hollow_map_flyer.png-0923e102d9d267838969f381b3fd9669.ctex"
+uid="uid://cvj21hufkbyov"
+path="res://.godot/imported/story_maple_hollow_signs.png-dc1bea70f80b1937c6ebc131c3de1bdc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/story_maple_hollow_map_flyer.png"
-dest_files=["res://.godot/imported/story_maple_hollow_map_flyer.png-0923e102d9d267838969f381b3fd9669.ctex"]
+source_file="res://assets/textures/story_maple_hollow_signs.png"
+dest_files=["res://.godot/imported/story_maple_hollow_signs.png-dc1bea70f80b1937c6ebc131c3de1bdc.ctex"]
 
 [params]
 
