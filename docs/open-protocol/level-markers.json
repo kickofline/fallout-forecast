@@ -3691,9 +3691,9 @@
           "name": "Drain-40_4",
           "path": "Main/Level/StormDrains/Drain-40_4",
           "pos": [
-            -40.0,
+            -38.0,
             0.0,
-            4.0
+            -3.0
           ],
           "yaw": 0.0
         },
@@ -3701,9 +3701,9 @@
           "name": "Drain-12_-4",
           "path": "Main/Level/StormDrains/Drain-12_-4",
           "pos": [
-            -12.0,
+            -16.0,
             0.0,
-            -4.0
+            -3.0
           ],
           "yaw": 0.0
         },
@@ -3711,9 +3711,9 @@
           "name": "Drain14_4",
           "path": "Main/Level/StormDrains/Drain14_4",
           "pos": [
-            14.0,
+            17.0,
             0.0,
-            4.0
+            -1.0
           ],
           "yaw": 0.0
         },
@@ -3721,9 +3721,9 @@
           "name": "Drain46_-4",
           "path": "Main/Level/StormDrains/Drain46_-4",
           "pos": [
-            46.0,
+            55.0,
             0.0,
-            -4.0
+            -2.0
           ],
           "yaw": 0.0
         },
@@ -3751,9 +3751,9 @@
           "name": "Drain-50_8",
           "path": "Main/Level/StormDrains/Drain-50_8",
           "pos": [
-            -50.0,
+            -48.0,
             0.0,
-            8.5
+            0.5
           ],
           "yaw": 0.0
         }
@@ -3803,9 +3803,9 @@
           "name": "CulDeSacNorth",
           "path": "Main/Level/EnemySpawns/CulDeSacNorth",
           "pos": [
-            -8.0,
+            3.0,
             0.0,
-            -62.0
+            -63.5
           ],
           "yaw": 0.0
         },
@@ -4008,9 +4008,9 @@
           "name": "LotE",
           "path": "Main/Level/Puddles/LotE",
           "pos": [
-            16.0,
+            31.5,
             0.0,
-            40.0
+            22.0
           ],
           "sync_key": "/root/Main/Level/Puddles/LotE"
         },
@@ -4047,9 +4047,9 @@
           "name": "Park",
           "path": "Main/Level/Puddles/Park",
           "pos": [
-            -40.0,
+            -44.0,
             0.0,
-            -36.0
+            -17.5
           ],
           "sync_key": "/root/Main/Level/Puddles/Park"
         },

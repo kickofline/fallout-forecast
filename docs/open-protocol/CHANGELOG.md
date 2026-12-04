@@ -24,6 +24,21 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Pinecrest layout pass: moved spawn, drain and puddle markers
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (not bumped: no RPC, payload or node path changed)
+- **Tiers affected:** Full (level data), Server config. Thin is unaffected.
+- **Breaking:** No. Node names and paths are unchanged; only positions moved, so `WeatherManager._sync_puddles` keys (`/root/Main/Level/Puddles/<name>`) still match.
+- **Changes:** (`docs/open-protocol/level-markers.json`, map `pinecrest`)
+  - `enemy_spawn` `CulDeSacNorth`: `(-8, 0, -62)` → `(3, 0, -63.5)` (was inside the `HouseNorthWestCarport` shelter; now behind House North at the north fence).
+  - `drain_spawn` (names keep their old coordinate suffixes): `Drain-40_4` `(-40, 0, 4)` → `(-38, 0, -3)`; `Drain-12_-4` `(-12, 0, -4)` → `(-16, 0, -3)`; `Drain14_4` `(14, 0, 4)` → `(17, 0, -1)`; `Drain46_-4` `(46, 0, -4)` → `(55, 0, -2)`; `Drain-50_8` `(-50, 0, 8.5)` → `(-48, 0, 0.5)`.
+  - `puddles` (same `max_radius`, grow and dry times): `LotE` `(16, 0, 40)` → `(31.5, 0, 22)`; `Park` `(-40, 0, -36)` → `(-44, 0, -17.5)`.
+  - New static collision (server-side, not markers): interior cover built by `props/borders/pinecrest/pinecrest_border.gd` (`_build_combat_cover`), side/back doors cut into the three Pinecrest garages, and a re-baked Pinecrest NavigationMesh. Shelter areas, crate spawns, decon showers, vending stations, player spawns and the boss anchor did not move.
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Reload Pinecrest marker positions from the regenerated `level-markers.json` (drains, `CulDeSacNorth`, puddles `LotE` and `Park`). If you ship your own Pinecrest collision or navmesh for client-side prediction, re-export it; server collision is authoritative either way.
+- **Docs updated:** `level-markers.json` (Pinecrest drain/enemy spawn and puddle positions only).
+
 ## 2026-12-03 — Tarp removed
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (ships in the same release as replicated crouch below, so no separate bump)
