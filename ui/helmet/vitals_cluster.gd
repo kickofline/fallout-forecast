@@ -32,6 +32,15 @@ var _dosimeter := 0.0
 var _dosimeter_needle := 0.0
 var _geiger_kick := 0.0
 var _geiger_timer := 0.0
+## Suit gauge: the host's drain rate (integrity/s), the needle's tremble while
+## draining, and how settled the sealed (sheltered) state is.
+const SEALED_GREEN := Color("#52f59a")
+var _drain_rate := 0.0
+var _tremble := 0.0
+var _sealed := 0.0
+## Keeps the cluster awake for a moment after reaching cover so the sealed
+## state is seen.
+var _seal_show := 0.0
 
 var _hazard_kind := ""
 var _hazard_color := BroadcastUI.HELMET_CYAN
@@ -159,6 +168,13 @@ func update_vitals(player: Player, delta: float) -> bool:
 	_breach = (hazard in ["rain", "puddle"] or _leaky) and _suit < 25.0
 	_draining = (hazard in ["rain", "puddle"] or _leaky) and not repairing_zone
 	_repairing = repairing_zone
+	_drain_rate = player.suit_drain_rate(hazard) if _state == "ok" and _draining else 0.0
+	# Sheltered in a live storm: the gauge settles into a steady sealed state.
+	var sealed_now := protected and _state == "ok" and not _leaky
+	if sealed_now and _sealed <= 0.0:
+		_seal_show = 3.0
+	_seal_show = maxf(0.0, _seal_show - delta)
+	_sealed = move_toward(_sealed, 1.0 if sealed_now else 0.0, delta * 4.0)
 
 	if _leaky:
 		_hazard_kind = "leak"
@@ -188,10 +204,7 @@ func update_vitals(player: Player, delta: float) -> bool:
 		if hazard == "puddle":
 			dose_target = clampf(0.74 + WeatherManager.storm_intensity * 0.26, 0.74, 1.0)
 		elif hazard == "rain":
-			var rate := clampf(WeatherManager.suit_loss_per_second() / 10.0, 0.25, 1.0)
-			if flare_dry:
-				rate *= 0.30
-			dose_target = clampf(maxf(rate, WeatherManager.storm_intensity * 0.78), 0.22, 0.96)
+			dose_target = clampf(0.2 + _drain_rate / 7.5, 0.22, 0.96)
 		elif _leaky:
 			dose_target = 0.62
 		elif WeatherManager.is_raining():
@@ -204,10 +217,15 @@ func update_vitals(player: Player, delta: float) -> bool:
 	if _geiger_timer <= 0.0:
 		var click_rate := lerpf(0.28, 0.045, _dosimeter)
 		_geiger_timer = click_rate * randf_range(0.65, 1.35)
-		if not Settings.reduced_flash:
+		if not Settings.reduced_flash and not sealed_now:
 			_geiger_kick = randf_range(-0.04, 0.11) * (0.2 + _dosimeter)
 	_geiger_kick = move_toward(_geiger_kick, 0.0, delta * 1.4)
-	_dosimeter_needle = clampf(_dosimeter + _geiger_kick, 0.0, 1.05)
+	# While the suit is being eaten the needle trembles with the drain rate;
+	# under cover it settles.
+	var tremble_goal := clampf(0.012 + _drain_rate * 0.008, 0.0, 0.06) if _drain_rate > 0.0 else 0.0
+	_tremble = move_toward(_tremble, tremble_goal * (0.3 if Settings.reduced_flash else 1.0), delta * 0.5)
+	var shake := (sin(_clock * 47.0) * 0.6 + sin(_clock * 71.0 + 1.3) * 0.4) * _tremble
+	_dosimeter_needle = clampf(_dosimeter + _geiger_kick + shake, 0.0, 1.05)
 
 	# Advance ECG oscilloscope waveform.
 	var hp_frac := _hp / _max_hp
@@ -234,7 +252,7 @@ func update_vitals(player: Player, delta: float) -> bool:
 	_static_val = player.static_charge
 
 	queue_redraw()
-	return _draining or _repairing or _hp < _max_hp * 0.55 or _suit < 55.0 or _state != "ok"
+	return _draining or _repairing or _seal_show > 0.0 or _hp < _max_hp * 0.55 or _suit < 55.0 or _state != "ok"
 
 
 func _sample_ecg(t: float, hp_frac: float) -> float:
@@ -433,9 +451,30 @@ func _draw() -> void:
 	draw_circle(dial_center, 3.2, BroadcastUI.HELMET_BEZEL)
 	draw_circle(dial_center, 1.8, BroadcastUI.HELMET_PAPER)
 
+	# Sealed: the safe arc lights steady green around a green pivot ring.
+	if _sealed > 0.01:
+		var seal_col := Color(SEALED_GREEN, 0.9 * _sealed)
+		draw_arc(dial_center, dial_r, a_start, a_start + a_span * 0.48, 12, seal_col, 3.0, true)
+		draw_arc(dial_center, 5.5, 0.0, TAU, 16, seal_col, 1.4, true)
+	# Draining: red chevrons pour out under the dial's red end, faster as the
+	# suit drains faster (steady with Reduced Flash).
+	if _drain_rate > 0.0:
+		var chev_x := dial_center.x + 25.0
+		var flow := 0.0 if Settings.reduced_flash else fmod(_clock * (1.2 + _drain_rate * 0.35), 1.0)
+		for i in 3:
+			var slot := fmod(float(i) / 3.0 + flow, 1.0)
+			var cy := dial_center.y + 20.0 + slot * 22.0
+			var a := 0.9 if Settings.reduced_flash else 0.3 + 0.7 * sin(slot * PI)
+			var chevron := PackedVector2Array([
+				Vector2(chev_x - 5.0, cy - 3.0), Vector2(chev_x, cy + 2.0), Vector2(chev_x + 5.0, cy - 3.0),
+			])
+			draw_polyline(chevron, Color(BroadcastUI.HELMET_RIM, 0.7 * a), 3.6, true)
+			draw_polyline(chevron, Color(BroadcastUI.HELMET_RED, a), 2.0, true)
+
 	# Compact numeric suit % tucked directly under the dial pivot.
+	var pct_col := suit_col.lerp(SEALED_GREEN, _sealed) if not _breach else suit_col
 	BroadcastUI.helmet_draw_text(self, dial_center + Vector2(-24.0, 18.0), "%d%%" % roundi(_suit), 16,
-		Color(suit_col, 0.88), HORIZONTAL_ALIGNMENT_CENTER, 48.0)
+		Color(pct_col, 0.88), HORIZONTAL_ALIGNMENT_CENTER, 48.0)
 
 	# =========================================================================
 	# 4. BOTTOM STRIP: DECON CHARGES + STATIC CHARGE

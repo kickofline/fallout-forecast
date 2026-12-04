@@ -1,11 +1,17 @@
 shader_type canvas_item;
 // Procedural 1987 hazmat helmet visor glass overlay.
 // Zero screen-texture reads (WebGL2/Compatibility safe & fast).
-// Renders subtle peripheral glass tint, curved specular sheen, crisp micro rain
-// droplets & thin trickle streaks when exposed, rhythmic breath fog rising from
-// the lower respirator valves, faint edge smudge, and suit-breach gasket glow.
+// Renders subtle peripheral glass tint, curved specular sheen, acid drops that
+// hit, bead and run down the glass while the wearer is exposed (and slide off
+// when they reach shelter), rhythmic breath fog rising from the lower
+// respirator valves, faint edge smudge, and suit-breach gasket glow.
 
+// Acid drops: density (0 = clean glass), slide-off progress on reaching
+// shelter (0..1), time since the wet spell began, and the Acid Storm tint.
 uniform float rain_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float rain_wipe : hint_range(0.0, 1.0) = 0.0;
+uniform float rain_time = 0.0;
+uniform float rain_acid : hint_range(0.0, 1.0) = 0.0;
 uniform float acid_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float breath_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float breath_phase = 0.0;
@@ -31,33 +37,68 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-// Crisp polycarbonate rain bead + slender trickle trail. Returns vec2(body, specular).
-vec2 rain_layer(vec2 uv, float scale_x, float scale_y, float t) {
-	vec2 grid = vec2(scale_x, scale_y);
-	vec2 st = uv * grid;
-	float col = floor(st.x);
-	float seed = hash21(vec2(col, scale_x));
-	float speed = 0.16 + seed * 0.24;
-	st.y -= t * speed + seed * 19.0;
-	vec2 id = floor(st);
-	vec2 f = fract(st) - 0.5;
-	float n = hash21(id + vec2(scale_x * 3.1, 7.3));
-	if (n < 0.62) {
-		return vec2(0.0);
+// The drops live on the 240-line grid so they read as chunky tape pixels.
+const vec2 VIRT = vec2(320.0, 240.0);
+
+// One drop per tall cell: it hits (splash ring), beads, then runs down the
+// cell leaving a thin wet trail, and reseeds each cycle. `big` drops run;
+// small ones only bead. Returns vec4(body, outline, glint, trail) and the
+// lit lower crescent (light refracted through the bead).
+vec4 drop_layer(vec2 puv, vec2 grid, float seed, float big, float rad_px, float t, out float crescent) {
+	crescent = 0.0;
+	vec2 st = puv * grid;
+	vec2 cell = floor(st);
+	vec2 cell_px = VIRT / grid;
+	vec2 at = fract(st) * cell_px;
+	// The small beads sit high in each row and never run. Skip the rest of
+	// that row before hashing its cell, including space for an impact ring.
+	if (big < 0.5 && at.y > cell_px.y * 0.3 + (rad_px * 3.7 + 0.6) * (1.0 + rain_wipe * 1.6)) {
+		return vec4(0.0);
 	}
-	float x_off = (n - 0.80) * 0.52 + sin(st.y * 2.2 + seed * 6.28) * 0.05;
-	float y_off = -0.28 + 0.56 * fract(t * (0.24 + seed * 0.18) + n * 5.0);
-	// Slightly teardrop-elongated aspect.
-	vec2 d = vec2((f.x - x_off) * (scale_y / scale_x) * 2.3, (f.y - y_off) * 1.15);
+	// Fewer drops across the middle of the view than at the edges.
+	vec2 centre = ((cell + 0.5) / grid * 2.0 - 1.0) * vec2(0.92, 1.04);
+	float zone = mix(0.42, 1.0, smoothstep(0.0225, 0.64, dot(centre, centre)));
+	float h_period = hash21(cell + vec2(seed, 3.7));
+	float h_phase = hash21(cell + vec2(11.3, seed));
+	float period = mix(2.6, 5.4, h_period);
+	float cyc_f = t / period + h_phase;
+	float cyc = floor(cyc_f);
+	float ph = fract(cyc_f);
+	float h_on = hash21(cell + vec2(cyc * 1.37 + seed, 5.1));
+	if (h_on > rain_amount * zone * 0.9) {
+		return vec4(0.0);
+	}
+	float h_x = hash21(cell + vec2(seed * 2.1, cyc * 2.71 + 0.3));
+	// The drop lands at its cycle start, or staggered just after this wet
+	// spell began, whichever is later.
+	float cycle_start = (cyc - h_phase) * period;
+	float land = max(cycle_start, h_x * 0.9);
+	float age = t - land;
+	if (age < 0.0) {
+		return vec4(0.0);
+	}
+	float h_y = hash21(cell + vec2(cyc * 0.53 + 9.0, seed));
+	float r = rad_px * mix(0.75, 1.3, h_y) * mix(0.55, 1.0, smoothstep(0.0, 0.1, age));
+	vec2 c = vec2(mix(0.2, 0.8, h_x), mix(0.1, 0.3, h_y)) * cell_px;
+	float run = big * smoothstep(mix(0.4, 0.6, h_period), 1.0, age / period);
+	float run_px = run * run * cell_px.y * 0.55;
+	vec2 d = at - (c + vec2(0.0, run_px));
+	// A running drop stretches; a sliding one (wipe) stretches more.
+	d.y /= 1.0 + run * 0.5 + rain_wipe * 1.6;
+	r *= 1.0 - run * 0.25;
 	float dist = length(d);
-	float bead = smoothstep(0.16, 0.09, dist);
-	// Dark meniscus edge + sharp top-left specular highlight makes droplets read as glass!
-	float rim = smoothstep(0.18, 0.12, dist) * (1.0 - smoothstep(0.11, 0.05, dist));
-	float glint = smoothstep(0.065, 0.015, length(d - vec2(-0.035, -0.045)));
-	// Slender wet trickle behind the sliding bead.
-	float behind = step(f.y, y_off) * smoothstep(y_off - 0.42, y_off, f.y);
-	float trail = smoothstep(0.055, 0.012, abs(d.x)) * behind * 0.34;
-	return vec2(clamp(bead * 0.48 + rim * 0.45 + trail, 0.0, 1.0), clamp(glint * 0.95 + rim * 0.35, 0.0, 1.0));
+	float body = step(dist, r);
+	float rim = body * step(r - 1.0, dist);
+	crescent = body * (1.0 - rim) * step(r * 0.2, d.y);
+	float glint = body * step(length(d + vec2(r * 0.4, r * 0.45)), 0.7);
+	// Splash ring for the first moment after impact.
+	float k = clamp(age / 0.16, 0.0, 1.0);
+	float splash = (1.0 - reduced_flash) * step(abs(dist - r * (1.0 + 1.8 * k)), 0.6) * (1.0 - k);
+	// Wet trail above a running drop.
+	float trail = big * step(abs(d.x), 0.5) * step(c.y, at.y) * step(at.y, c.y + run_px) * (1.0 - ph) * 0.8;
+	float fade = smoothstep(0.0, mix(0.06, 0.2, reduced_flash), age) * (1.0 - smoothstep(0.9, 1.0, ph));
+	crescent *= fade;
+	return vec4(body * fade, rim * fade, max(glint * fade, splash), trail);
 }
 
 void fragment() {
@@ -84,18 +125,33 @@ void fragment() {
 	col = mix(col, vec3(0.50, 0.64, 0.68), smudge_vis * 2.0);
 	alpha += smudge_vis;
 
-	// 4. Crisp micro rain droplets & trickle trails on outer/upper visor glass.
+	// 4. Acid drops on the outer glass (no screen reads: tinted beads with a
+	// dark meniscus and a one-pixel glint). They slide off as a sheet when the
+	// wearer reaches shelter.
 	if (rain_amount > 0.01) {
-		float t = mod(TIME, 900.0) * (1.0 - reduced_flash * 0.45);
-		float drop_zone = clamp(smoothstep(0.38, 0.86, rad) + smoothstep(-0.42, -0.96, p.y) * 0.42, 0.0, 1.0);
-		vec2 r1 = rain_layer(uv, 26.0, 11.0, t);
-		vec2 r2 = rain_layer(uv + vec2(0.37, 0.19), 42.0, 17.0, t * 0.68) * 0.72;
-		float body = clamp(r1.x + r2.x, 0.0, 1.0) * rain_amount * drop_zone;
-		float spec = clamp(r1.y + r2.y, 0.0, 1.0) * rain_amount * drop_zone;
-		vec3 rain_tint = mix(vec3(0.52, 0.86, 0.90), vec3(0.58, 0.94, 0.36), clamp(acid_amount * 0.75 + 0.22, 0.0, 1.0));
-		col = mix(col, rain_tint, clamp(body * 1.15, 0.0, 1.0));
-		col = mix(col, vec3(0.92, 1.0, 0.96), clamp(spec * 0.85, 0.0, 1.0));
-		alpha += body * 0.28 + spec * 0.26;
+		vec2 puv = (floor(UV * VIRT) + 0.5) / VIRT;
+		float slide = rain_wipe * rain_wipe * mix(0.62, 0.86, abs(puv.x * 2.0 - 1.0));
+		puv.y -= slide;
+		float lit_big;
+		float lit_small;
+		vec4 big = drop_layer(puv, vec2(14.0, 4.0), 1.0, 1.0, 2.8, rain_time, lit_big);
+		vec4 small = drop_layer(puv + vec2(0.031, 0.017), vec2(30.0, 9.0), 7.0, 0.0, 1.5, rain_time * 0.9, lit_small);
+		float clear = step(0.0, puv.y) * (1.0 - smoothstep(0.22, 1.0, rain_wipe));
+		float body = max(big.x, small.x) * clear;
+		float rim = max(big.y, small.y) * clear;
+		float glint = max(big.z, small.z * 0.7) * clear;
+		float lit = max(lit_big, lit_small) * clear;
+		float trail = big.w * clear;
+		// Pixel-art bead: dark outline, see-through tinted body, a lit lower
+		// crescent and a one-pixel glint. Acid Storm drops go sickly green.
+		vec3 tint = mix(vec3(0.5, 0.72, 0.66), vec3(0.6, 0.95, 0.12), rain_acid);
+		float soft = 1.0 - reduced_flash * 0.3;
+		col = mix(col, tint * 0.6, trail * 0.7);
+		col = mix(col, tint * 0.35, body);
+		col = mix(col, tint, lit * 0.85);
+		col = mix(col, vec3(0.01, 0.03, 0.02), rim);
+		col = mix(col, vec3(0.95, 1.0, 0.88), glint * soft);
+		alpha = max(alpha, body * 0.34 + rim * 0.22 + lit * 0.14 + trail * 0.2 + glint * 0.4 * soft);
 	}
 
 	// 5. Rhythmic breath fog rising from the twin lower respirator exhalation valves.

@@ -27,6 +27,8 @@ const PROFILES := {
 	"suit_patch": ["press", "Patch", -0.035],
 }
 const G := preload("res://weapons/gun_models.gd")
+const GLOVE_WEAR := preload("res://weapons/glove_wear.gdshader")
+const ExposureFX := preload("res://player/exposure_fx.gd")
 const Kit := preload("res://weapons/models/model_kit.gd")
 const RIGHT_GRIP := Vector3(0.026, -0.045, 0.033)
 const RUBBER := Color("#333f3d")
@@ -54,6 +56,12 @@ var _flash := 0.0
 var _sway := Vector3.ZERO
 var _last_forward := Vector3.ZERO
 var _clock := 0.0
+## Held first-person gloves only: acid wear overlay (scorch grows as the
+## suit's integrity falls) and steam wisps while exposed.
+var _wear_mat: ShaderMaterial
+var _wear := 0.0
+var _wear_meshes: Array[MeshInstance3D] = []
+var _steam: Array[CPUParticles3D] = []
 
 func bind(model: Node3D, id: String) -> void:
 	var row: Array = PROFILES[id]
@@ -86,6 +94,7 @@ func bind(model: Node3D, id: String) -> void:
 	Kit.finish(model)
 	_material = Kit.viewmodel_material()
 	Kit.apply(model, _material)
+	_bind_glove_fx(holder)
 	for dot in model.find_children("*", "MeshInstance3D", true, false):
 		if dot.has_meta(&"sight_dot"):
 			(dot as MeshInstance3D).material_override = G.dot_material(dot.get_meta(&"sight_dot"), true)
@@ -232,6 +241,53 @@ func _ambient(model: Node3D, delta: float) -> void:
 	_material.set_shader_parameter("rim_color", acid.lerp(Color(0.85, 0.9, 1.0), _flash))
 	_material.set_shader_parameter("rim", 0.3 + 0.15 * storm)
 	_material.set_shader_parameter("snap", Kit.snap_value())
+	_glove_fx(player, weather, storm, delta)
+
+## Steam while the rain is on you; wear tracks lost suit integrity.
+func _glove_fx(player: Variant, weather: Node, storm: float, delta: float) -> void:
+	if _wear_mat == null or not player is Node:
+		return
+	var acid := float(weather != null and weather.get("storm_state") == 3)
+	var hazard: String = player.call("acid_hazard")
+	var steaming: bool = hazard == "rain" or (hazard == "puddle" and not player.get("sheltered"))
+	for steam in _steam:
+		if steam.emitting != steaming:
+			steam.emitting = steaming
+		if steaming:
+			steam.color = Color(0.85, 0.95, 0.8).lerp(Color(0.72, 1.0, 0.5), acid) * Color(1, 1, 1, lerpf(0.5, 1.0, storm))
+	var goal := clampf(1.0 - float(player.get("suit_integrity")) / 100.0, 0.0, 1.0)
+	_wear = move_toward(_wear, goal, delta * (0.25 if goal > _wear else 0.6))
+	_wear_mat.set_shader_parameter("wear", _wear)
+	_wear_mat.set_shader_parameter("acid", acid)
+	_wear_mat.set_shader_parameter("snap", Kit.snap_value())
+	# Skip the overlay pass entirely on a fresh suit.
+	var overlay: Material = _wear_mat if _wear > 0.02 else null
+	for mesh in _wear_meshes:
+		if mesh.material_overlay != overlay:
+			mesh.material_overlay = overlay
+
+## Wear overlay and steam emitters for gloves in a camera's WeaponHolder.
+func _bind_glove_fx(holder: Node) -> void:
+	_wear_meshes.clear()
+	_steam.clear()
+	_wear_mat = null
+	if holder == null or not holder.has_method("selected_weapon") or DisplayServer.get_name() == "headless":
+		return
+	var player: Node = holder.get("player")
+	_wear = clampf(1.0 - float(player.get("suit_integrity")) / 100.0, 0.0, 1.0) if player else 0.0
+	_wear_mat = ShaderMaterial.new()
+	_wear_mat.shader = GLOVE_WEAR
+	_wear_mat.set_shader_parameter("detail", Kit.detail_texture())
+	_wear_mat.set_shader_parameter("snap", Kit.snap_value())
+	for sleeve in sleeves:
+		var hand := sleeve.get_parent() as Node3D
+		for mesh in hand.find_children("*", "MeshInstance3D", true, false):
+			if (mesh as MeshInstance3D).material_override == _material:
+				_wear_meshes.append(mesh)
+		var steam := ExposureFX.make_steam(8, 0.045, Vector3(0.022, 0.012, 0.03), 0.85)
+		steam.position = Vector3(0, 0.036, 0)
+		hand.add_child(steam)
+		_steam.append(steam)
 
 ## Swing each sleeve from its glove cuff toward a shoulder behind the camera,
 ## so the arm always leaves the screen whatever the pose, FOV or aspect.
