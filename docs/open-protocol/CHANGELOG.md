@@ -24,6 +24,33 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Maple Hollow layout pass: creek exits, drain and spawn markers moved
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (not bumped: no RPC, payload or node path changed)
+- **Tiers affected:** Full (level geometry and markers). Thin: none.
+- **Breaking:** No. Only marker positions and level geometry changed. Markers keep their node names and paths.
+- **Changes:**
+  - `maple_hollow` `drain_spawn` positions (x, z; y 0.06 unless noted):
+    - `Grate` (-39, -34) → (-33, -30.5)
+    - `Grate3` (-39, 30) → (-31.5, 42.5)
+    - `Grate4` (-46.75, -28) → (-46.2, -21), y -2.76, at the foot of a creek bank cut
+    - `Grate5` (-46.75, 5.5) → (-46.2, 9), y -2.76, at the foot of a creek bank cut
+    - `Grate7` (4.5, 28) → (6, 17)
+    - `Grate8` (38, 17.5) → (41, 12)
+  - `maple_hollow` `EnemySpawn4` moved from (-59, -58) to (-56.5, -59.5).
+  - `maple_hollow` shelter areas `Culvert` and `Culvert2`: the centre y changed from -1.58 to -1.40 and the height from 2.42 to 2.10 (x, z and the other sizes are unchanged). They now sit over dry concrete aprons.
+  - The `CreekWater` puddle-layer (layer 5) area no longer covers z -34 ± 5.4 or z 32 ± 5.4 under the two culverts, so players standing on an apron are not `in_puddle`.
+  - New collision geometry:
+    - four dirt ramps (bank cuts) from the east bank down into the creek at z -52, -21, 9 and 50
+    - two flush log crossings over the creek at z -57.5 and 56.5
+    - a back gate in the cemetery's north wall (x 44 to 50), with a spur wall closing the old north-east strip
+    - 30 spruce thickets, each a round collider of radius 1.3 (none of them shelter)
+  - The Maple Hollow canopy `shelter_areas` entries (generated `@Area3D@N` names) were renumbered and some repositioned because forest trees moved. The count is unchanged. Only the `maple_hollow` block of `level-markers.json` was regenerated.
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Reload `level-markers.json` if you cache Maple Hollow marker positions or shelter and puddle volumes for local exposure checks. Rebuild any exported Maple Hollow collision or navmesh from the current `levels/maple_hollow/level_maple_hollow.tscn`. Look up canopy areas by position, not by their generated names.
+- **Docs updated:** `level-markers.json` (`maple_hollow` block regenerated).
+
 ## 2026-12-03 — Tarp removed
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (ships in the same release as replicated crouch below, so no separate bump)

@@ -238,9 +238,11 @@ func register_clearances() -> void:
 	# West Bank Footpath
 	_reserve_trail(Vector2(-56.5, -60), Vector2(-56.5, 60), 3.6)
 
-	# Creek Bank Ramps
-	_reserve_rect(-41.0, -25.0, 7.0, 7.0)
-	_reserve_rect(-41.0, 22.0, 7.0, 7.0)
+	# East-bank cuts down into Mill Creek and the log crossings over its tails
+	for cut_z: float in BANK_CUTS:
+		_reserve_rect(BANK_CUT_TOP - 3.0, cut_z, 10.0, BANK_CUT_HALF * 2.0 + 4.0)
+	for log_z: float in LOG_CROSSINGS:
+		_reserve_rect(-38.5, log_z, 8.0, 5.0)
 
 
 func _no_shadow_model(kit: String, id: String, at: Vector3, length: float, yaw: float = 0.0, block: bool = true, tint: String = "") -> Node3D:
@@ -768,7 +770,18 @@ func terrain_and_trails() -> void:
 	section("ForestGround")
 	_cast_shadow = false
 	var floor_mat := surface("#9ea492", "forest_floor", 0.20)
-	box(Vector3(10.75, -1.55, 0.0), Vector3(106.5, 3.1, 128.0), floor_mat)
+	# East forest floor. The strip along Mill Creek is split so each bank cut
+	# is a notch in the ground, not a ramp squeezed into the creek bed.
+	var main_w := 64.0 - BANK_CUT_TOP
+	box(Vector3(BANK_CUT_TOP + main_w * 0.5, -1.55, 0.0), Vector3(main_w, 3.1, 128.0), floor_mat)
+	var strip_w := BANK_CUT_TOP + 42.5
+	var z0 := -64.0
+	var cuts: Array = BANK_CUTS.duplicate()
+	cuts.append(64.0 + BANK_CUT_HALF)
+	for cut_z: float in cuts:
+		var z1 := cut_z - BANK_CUT_HALF
+		box(Vector3(-42.5 + strip_w * 0.5, -1.55, (z0 + z1) * 0.5), Vector3(strip_w, 3.1, z1 - z0), floor_mat)
+		z0 = cut_z + BANK_CUT_HALF
 	box(Vector3(-57.5, -1.55, 0.0), Vector3(13.0, 3.1, 128.0), floor_mat)
 
 	# Mossy churchyard lawn (fits neatly inside the stone cemetery walls) & organic campground meadow
@@ -822,25 +835,38 @@ func creek() -> void:
 	_cast_shadow = false
 	box(Vector3(-46.75, -3.05, 0.0), Vector3(8.8, 0.4, 128.0), stone)
 	box(Vector3(-46.75, -2.55, 0.0), Vector3(8.5, 0.06, 128.0), surface("#5f9ca1", "water", 0.17), false)
+	# Acid creek water (puddle layer): wading the bed always exposes you. The
+	# concrete aprons under the two road culverts stay dry, so the culverts
+	# are real shelter with an exit up and down the bed.
 	var water := add(part, Area3D.new(), "CreekWater") as Area3D
 	water.collision_layer = 16
 	water.collision_mask = 0
 	water.monitoring = false
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(8.4, 0.88, 128.0)
-	var hit := add(water, CollisionShape3D.new(), "Waterline") as CollisionShape3D
-	hit.shape = shape
-	hit.position = Vector3(-46.75, -2.70, 0.0)
+	var wet_from := -64.0
+	var dry_spans: Array = []
+	for culvert_z: float in CULVERTS:
+		dry_spans.append(Vector2(culvert_z - APRON_HALF, culvert_z + APRON_HALF))
+	dry_spans.append(Vector2(64.0, 64.0))
+	for dry: Vector2 in dry_spans:
+		if dry.x > wet_from:
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(8.4, 0.88, dry.x - wet_from)
+			var hit := add(water, CollisionShape3D.new(), "Waterline") as CollisionShape3D
+			hit.shape = shape
+			hit.position = Vector3(-46.75, -2.70, (wet_from + dry.x) * 0.5)
+		wet_from = dry.y
 
-	# Mossy rocky retaining banks along creek sides
+	# Mossy rocky retaining banks along creek sides (east runs stop at the cuts)
 	for z: float in [-50.0, -18.0, 14.0, 48.0]:
 		box(Vector3(-51.1, -1.5, z), Vector3(0.45, 2.8, 18.0), moss_stone, false)
-	for z: float in [-50.0, 48.0]:
-		box(Vector3(-42.4, -1.5, z), Vector3(0.45, 2.8, 20.0), moss_stone, false)
+	for run: Vector2 in [Vector2(-60.0, -55.5), Vector2(-48.5, -40.0), Vector2(38.0, 46.5), Vector2(53.5, 58.0)]:
+		box(Vector3(-42.4, -1.5, (run.x + run.y) * 0.5), Vector3(0.45, 2.8, run.y - run.x), moss_stone, false)
 	_cast_shadow = true
+	bank_cuts(stone)
+	log_crossings()
 
 	# Two stone/timber Culvert Crossings (North Z = -34, South Z = +32)
-	for z: float in [-34.0, 32.0]:
+	for z: float in CULVERTS:
 		box(Vector3(-46.75, -0.15, z), Vector3(9.0, 0.36, 7.8), stone)
 		_cast_shadow = false
 		box(Vector3(-46.75, 0.035, z), Vector3(9.0, 0.04, 6.2), gravel, false)
@@ -849,17 +875,20 @@ func creek() -> void:
 			box(Vector3(-46.75, 0.42, z + s * 3.72), Vector3(9.0, 0.78, 0.34), moss_stone)
 			for x: float in [-49.1, -44.4]:
 				box(Vector3(x, -1.48, z + s * 3.75), Vector3(0.58, 2.65, 0.52), stone)
-		shelter("Culvert", Vector3(-46.75, -1.58, z), Vector3(8.2, 2.42, 7.6))
+		# Dry concrete apron under the deck, eased in from the bed at both ends.
+		box(Vector3(-46.75, -2.75, z), Vector3(8.5, 0.6, APRON_HALF * 2.0 - 3.2), stone)
+		for s: float in [-1.0, 1.0]:
+			var ease_len := 1.75
+			var rise := 0.4
+			var ang := rad_to_deg(atan2(rise, ease_len))
+			var mid_z := z + s * (APRON_HALF - 1.6 + ease_len * 0.5 - 0.05)
+			box(Vector3(-46.75, -2.85 + rise * 0.5 - 0.3, mid_z), Vector3(8.5, 0.6, ease_len + 0.1), stone, true, Vector3(s * ang, 0.0, 0.0))
+		shelter("Culvert", Vector3(-46.75, -1.40, z), Vector3(8.2, 2.1, 7.6))
 
 	# Central Wooden Footbridge at Z = -2 + warm bridge lantern light
 	prop("footbridge", Vector3(-46.75, 0.04, -2.0))
 	lamp(Vector3(-42.5, 2.6, 0.0), "#ffbe74")
 
-	# Two gentle East-bank maintenance ramps down into the creek bed (~11 deg slope)
-	for ramp_z: float in [-18.0, 15.0]:
-		var dir := -1.0 if ramp_z < 0.0 else 1.0
-		box(Vector3(-44.6, -1.50, ramp_z), Vector3(3.8, 0.24, 14.8), stone, true, Vector3(-dir * 11.2, 0.0, 0.0))
-		box(Vector3(-43.6, -0.14, ramp_z + dir * 7.2), Vector3(5.6, 0.30, 1.8), stone)
 
 	# Distant Landmark: Municipal Water Tower on the west wooded rise
 	prop("municipal_tank", Vector3(-56.5, 0.0, -47.0), 20.0)
@@ -868,7 +897,52 @@ func creek() -> void:
 	prop("rock_outcrop", Vector3(-41.2, -0.2, 3.2), 18.0)
 	prop("rock_outcrop", Vector3(-52.6, -0.2, -7.0), -25.0)
 	prop("rock_outcrop", Vector3(-52.4, -0.2, 9.5), 42.0)
-	prop("rock_outcrop", Vector3(-41.0, -0.2, -44.0), -12.0)
+	prop("rock_outcrop", Vector3(-39.5, -0.2, -45.5), -12.0)
+
+
+## East-bank cuts: notches in the bank with a ~20 degree dirt ramp from the
+## forest floor down to the creek bed, so the bed always has a way out within
+## ~15 m and never pinches beside a wall.
+func bank_cuts(stone: Material) -> void:
+	var dirt := surface("#8f7f70", "dirt_trail", 0.26)
+	var run := BANK_CUT_TOP + 42.5
+	var theta := atan2(2.85, run)
+	var bottom_x := -43.3
+	var drop := 2.85 * (BANK_CUT_TOP - bottom_x) / run
+	var length := Vector2(BANK_CUT_TOP - bottom_x, drop).length()
+	var mid := Vector2((BANK_CUT_TOP + bottom_x) * 0.5, -drop * 0.5)
+	var normal := Vector2(-sin(theta), cos(theta))
+	var t := 0.7
+	for cut_z: float in BANK_CUTS:
+		var c := mid - normal * (t * 0.5)
+		box(Vector3(c.x, c.y, cut_z), Vector3(length, t, BANK_CUT_HALF * 2.0), dirt, true, Vector3(0.0, 0.0, rad_to_deg(theta)))
+		# Dry-stone walls line both edges of the cut, so its rim is a wall to
+		# slide along, never a shin-high lip at the top corners.
+		var wall_from := -42.5
+		var wall_to := BANK_CUT_TOP + 1.2
+		for s: float in [-1.0, 1.0]:
+			box(Vector3((wall_from + wall_to) * 0.5, 0.35, cut_z + s * (BANK_CUT_HALF + 0.25)), Vector3(wall_to - wall_from, 1.1, 0.5), stone)
+
+
+## Storm-felled pines the rangers squared off and laid across the creek's
+## two tails: a second way off each west-bank strip, flush with the ground.
+func log_crossings() -> void:
+	var bark := surface("#5b463b", "wood", 0.42)
+	var plank := surface("#8a6c52", "wood", 0.36)
+	var rope := paint("#b79f74")
+	for log_z: float in LOG_CROSSINGS:
+		collider(Vector3(-46.75, -0.15, log_z), Vector3(10.9, 0.3, 2.4))
+		_cast_shadow = false
+		for s: float in [-1.0, 1.0]:
+			tube(Vector3(-46.75, -0.58, log_z + s * 0.6), 0.56, 12.2, bark, 0.92, false, Vector3(0.0, 0.0, 90.0))
+		for k: int in 13:
+			var x := -52.0 + float(k) * 0.88
+			box(Vector3(x, -0.04, log_z), Vector3(0.8, 0.08, 2.3), plank, false, Vector3(0.0, float((k * 7) % 5) - 2.0, 0.0))
+		# Rope hand-line on the downstream side (posts sit outside the deck).
+		for x: float in [-51.6, -46.75, -41.9]:
+			box(Vector3(x, 0.45, log_z + 1.32), Vector3(0.12, 1.0, 0.12), bark, false)
+		box(Vector3(-46.75, 0.9, log_z + 1.32), Vector3(9.8, 0.035, 0.035), rope, false)
+		_cast_shadow = true
 
 
 func chapel_and_cemetery() -> void:
@@ -897,7 +971,7 @@ func chapel_and_cemetery() -> void:
 
 	var gravel := surface("#a9a2a8", "dirt_trail", 0.28)
 	_cast_shadow = false
-	box(Vector3(47.0, 0.022, -26.0), Vector3(3.0, 0.04, 34.0), gravel, false)
+	box(Vector3(47.0, 0.022, -30.5), Vector3(3.0, 0.04, 43.0), gravel, false)
 	_cast_shadow = true
 
 	# Mossy Stone Walls surrounding the cemetery (with generous gates for kiting!)
@@ -907,7 +981,12 @@ func chapel_and_cemetery() -> void:
 		[Vector3(31.8, 0.65, -45.0), Vector3(0.65, 1.3, 13.0)],
 		[Vector3(31.8, 0.65, -28.0), Vector3(0.65, 1.3, 5.2)],
 		[Vector3(31.8, 0.65, -7.5), Vector3(0.65, 1.3, 21.0)],
-		[Vector3(46.8, 0.65, -52.0), Vector3(29.5, 1.3, 0.65)],
+		# North wall, split by the back gate onto the candle walk.
+		[Vector3(38.025, 0.65, -52.0), Vector3(11.95, 1.3, 0.65)],
+		[Vector3(55.775, 0.65, -52.0), Vector3(11.55, 1.3, 0.65)],
+		# Spur wall from the back gate to the treeline: closes the dead-end
+		# strip behind the cemetery's north-east corner.
+		[Vector3(50.3, 0.65, -57.65), Vector3(0.65, 1.3, 10.7)],
 		[Vector3(61.5, 0.65, -24.0), Vector3(0.65, 1.3, 56.0)],
 		[Vector3(36.0, 0.65, 4.2), Vector3(8.5, 1.3, 0.65)],
 		[Vector3(54.5, 0.65, 4.2), Vector3(14.0, 1.3, 0.65)],
@@ -924,6 +1003,7 @@ func chapel_and_cemetery() -> void:
 		Vector3(31.8, 0.0, -38.3), Vector3(31.8, 0.0, -30.7),
 		Vector3(31.8, 0.0, -25.3), Vector3(31.8, 0.0, -18.2),
 		Vector3(40.3, 0.0, 4.2), Vector3(47.6, 0.0, 4.2),
+		Vector3(43.7, 0.0, -52.0), Vector3(50.3, 0.0, -52.0),
 	]:
 		_no_shadow_model("graveyard", "pillar-square", pier, 1.25)
 
@@ -933,8 +1013,9 @@ func chapel_and_cemetery() -> void:
 		var z := -46.0 + float(i) * 6.8
 		_no_shadow_model("graveyard", stones[i % stones.size()], Vector3(34.6, 0.0, z), 1.4, float(i) * 4.0)
 		_no_shadow_model("graveyard", stones[(i + 2) % stones.size()], Vector3(58.6, 0.0, z), 1.45, -float(i) * 5.0)
+	var back_row: Array[float] = [36.8, 40.8, 53.2, 56.4]
 	for i: int in 4:
-		_no_shadow_model("graveyard", stones[(i + 1) % stones.size()], Vector3(39.0 + float(i) * 5.2, 0.0, -49.2), 1.5, float(i - 2) * 6.0)
+		_no_shadow_model("graveyard", stones[(i + 1) % stones.size()], Vector3(back_row[i], 0.0, -49.2), 1.5, float(i - 2) * 6.0)
 
 	_no_shadow_model("graveyard", "bench", Vector3(36.0, 0.0, -12.0), 2.8, 90.0)
 	_no_shadow_model("graveyard", "bench", Vector3(55.5, 0.0, -18.0), 2.8, -90.0)
@@ -1042,14 +1123,14 @@ func logging_yard() -> void:
 	prop("fallen_log", Vector3(28.0, 0.0, -5.0), 75.0)
 	prop("fallen_log", Vector3(5.0, 0.0, -28.0), 12.0)
 	prop("fallen_log", Vector3(-22.0, 0.0, -26.0), -35.0)
-	prop("fallen_log", Vector3(-36.0, 0.0, -14.0), 62.0)
+	prop("fallen_log", Vector3(-29.5, 0.0, -15.5), 62.0)
 	prop("fallen_log", Vector3(14.0, 0.0, 47.0), -8.0)
-	prop("fallen_log", Vector3(-36.0, 0.0, 44.0), 40.0)
+	prop("fallen_log", Vector3(-30.0, 0.0, 47.5), 40.0)
 
 	prop("rock_outcrop", Vector3(12.0, 0.0, -4.0), 15.0)
 	prop("rock_outcrop", Vector3(32.0, 0.0, 18.0), -30.0)
 	prop("rock_outcrop", Vector3(-18.0, 0.0, 16.0), 50.0)
-	prop("rock_outcrop", Vector3(-36.0, 0.0, -24.0), -15.0)
+	prop("rock_outcrop", Vector3(-26.5, 0.0, -29.5), -15.0)
 	prop("rock_outcrop", Vector3(4.0, 0.0, -42.0), 72.0)
 	prop("rock_outcrop", Vector3(52.0, 0.0, 44.0), -55.0)
 
@@ -1081,6 +1162,35 @@ func _add_fern(p: Vector3, scale_f: float, mat: Material, yaw_deg: float) -> voi
 		var dir := Vector3(sin(rad), 0.0, cos(rad))
 		box(p + Vector3(0.0, 0.28 * scale_f, 0.0) + dir * (0.26 * scale_f),
 			Vector3(0.24 * scale_f, 0.04, 0.95 * scale_f), mat, false, Vector3(-28.0, yaw, 0.0))
+
+
+## A clump of three young spruce whose needles reach the ground: it blocks
+## eye-level sight (and the spawn director's hidden check) where the mature
+## forest is all bare trunks. One round collider, no canopy shelter.
+func _add_thicket(p: Vector2, seed_i: int, bark: Material, crown: Material, fern: Material, body_parent: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7781 + seed_i * 97
+	var base := Vector3(p.x, 0.0, p.y)
+	var spin := rng.randf() * TAU
+	for k: int in 3:
+		var a := spin + float(k) * TAU / 3.0
+		var at := base + Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.45, 0.7)
+		var h := rng.randf_range(3.0, 4.4)
+		var w := rng.randf_range(0.9, 1.1)
+		tube(at + Vector3(0.0, h * 0.2, 0.0), 0.11, h * 0.4, bark, 0.7)
+		tube(at + Vector3(0.0, h * 0.27, 0.0), w, h * 0.52, crown, 0.32)
+		tube(at + Vector3(0.0, h * 0.62, 0.0), w * 0.7, h * 0.42, crown, 0.12)
+		tube(at + Vector3(0.0, h * 0.9, 0.0), w * 0.32, h * 0.22, crown, 0.02)
+	var keep_shadow := _cast_shadow
+	_cast_shadow = false
+	for k: int in 3:
+		var a := spin + float(k) * TAU / 3.0 + PI / 3.0
+		_add_fern(base + Vector3(cos(a), 0.0, sin(a)) * 1.45 + Vector3.UP * 0.02, rng.randf_range(0.8, 1.1), fern, rad_to_deg(a))
+	_cast_shadow = keep_shadow
+	var keep := part
+	part = body_parent
+	collider(base + Vector3(0.0, 1.35, 0.0), Vector3(THICKET_RADIUS * 2.0, 2.7, THICKET_RADIUS * 2.0), Vector3.ZERO, true)
+	part = keep
 
 
 func forest_trees_and_undergrowth() -> void:
@@ -1154,6 +1264,15 @@ func forest_trees_and_undergrowth() -> void:
 			var trunks: StaticBody3D = bodies[part]
 			trunks.add_to_group("tree_canopy_trunks", true)
 			trunks.set_meta("canopy_radius", 1.8)
+		# Young-spruce thickets in this quadrant: same materials and section as
+		# the trees (no extra draw calls), their own body so they aren't canopy.
+		var forest_part := part
+		var thicket_body := add(forest_part, Node3D.new(), "Thickets") as Node3D
+		for t_idx: int in THICKETS.size():
+			var tp: Vector2 = THICKETS[t_idx]
+			if (1 if tp.x >= 0.0 else 0) + (2 if tp.y >= 0.0 else 0) != qi:
+				continue
+			_add_thicket(tp, t_idx, bark, pine_mats[t_idx % pine_mats.size()], fern_mat, thicket_body)
 		_cast_shadow = false
 		var f_list: Array = quad_ferns[qi]
 		for f_item: Array in f_list:
@@ -1265,7 +1384,7 @@ func markers() -> void:
 		Vector2(-60.0, 52.0),
 		Vector2(-60.0, 12.0),
 		Vector2(-60.0, -22.0),
-		Vector2(-59.0, -58.0),
+		Vector2(-56.5, -59.5),
 		Vector2(-36.0, -59.0),
 		Vector2(-10.0, -59.0),
 		Vector2(14.0, -59.0),
@@ -1294,14 +1413,17 @@ func markers() -> void:
 	])
 
 	_cast_shadow = false
-	drain(Vector3(-39.0, 0.06, -34.0))
+	# Drains sit >= 12 m from player spawns and roofed shelters, out of sight of
+	# the spawn porch. The two creek outfalls are at the foot of a bank cut, so
+	# Gutters walk straight up and out of the bed.
+	drain(Vector3(-33.0, 0.06, -30.5))
 	drain(Vector3(-39.0, 0.06, -2.0))
-	drain(Vector3(-39.0, 0.06, 30.0))
-	drain(Vector3(-46.75, -2.76, -28.0))
-	drain(Vector3(-46.75, -2.76, 5.5))
+	drain(Vector3(-31.5, 0.06, 42.5))
+	drain(Vector3(-46.2, -2.76, -21.0))
+	drain(Vector3(-46.2, -2.76, 9.0))
 	drain(Vector3(18.5, 0.06, -15.5))
-	drain(Vector3(4.5, 0.06, 28.0))
-	drain(Vector3(38.0, 0.06, 17.5))
+	drain(Vector3(6.0, 0.06, 17.0))
+	drain(Vector3(41.0, 0.06, 12.0))
 	_cast_shadow = true
 
 	shower("RangerDecon", Vector3(-21.0, 0.0, 38.5))
@@ -1341,6 +1463,29 @@ func markers() -> void:
 # ==============================================================================
 
 const EDGE := 63.0
+## Mill Creek east-bank cuts (z centres), half width and where the ramp tops out.
+const BANK_CUTS := [-52.0, -21.0, 9.0, 50.0]
+const BANK_CUT_HALF := 3.0
+const BANK_CUT_TOP := -34.5
+## Log crossings over the creek tails, and the two road culverts.
+const LOG_CROSSINGS := [-57.5, 56.5]
+const CULVERTS := [-34.0, 32.0]
+## Half length of the dry concrete apron under each culvert.
+const APRON_HALF := 5.4
+## Young-spruce thickets that break the long eye-level lanes between the
+## trails (placed from a sightline probe; trails, clearings, markers and the
+## cemetery arena are kept open).
+const THICKET_RADIUS := 1.3
+const THICKETS := [
+	Vector2(2.5, 8.5), Vector2(2.5, 21.5), Vector2(-23.5, -20.5), Vector2(-33.5, -9.5),
+	Vector2(24.5, 12.5), Vector2(-5.5, -17.5), Vector2(15.5, 36.5), Vector2(10.5, 7.5),
+	Vector2(5.5, -21.5), Vector2(3.5, 0.5), Vector2(-21.5, 6.5), Vector2(-15.5, 23.5),
+	Vector2(-1.5, -24.0), Vector2(-38.5, 22.5), Vector2(-30.5, 3.5), Vector2(8.5, 15.5),
+	Vector2(22.5, 46.5), Vector2(27.5, 2.5), Vector2(15.5, 50.5), Vector2(-19.5, -50.5),
+	Vector2(7.5, 56.5), Vector2(50.5, 26.5), Vector2(8.5, 42.5), Vector2(26.5, -6.5),
+	Vector2(37.5, 44.5), Vector2(-32.5, 50.5), Vector2(-7.5, -50.5), Vector2(10.5, -42.5),
+	Vector2(-23.5, -57.5), Vector2(9.5, -8.5),
+]
 ## The east edge sits right behind the cemetery's back wall.
 const EDGE_CEMETERY := 61.85
 const CEMETERY_SPAN := Vector2(-52.3, 4.5)

@@ -841,6 +841,7 @@ func _dress_maple_hollow() -> void:
 	# 1. Gothic wrought-iron cemetery entrance archways (high 4.4m clearance, zero collision).
 	_iron_archway(Vector3(31.8, 0.0, -21.8), 7.0, 4.4, 90.0)
 	_iron_archway(Vector3(44.0, 0.0, 4.2), 7.2, 4.4, 0.0)
+	_iron_archway(Vector3(47.0, 0.0, -52.0), 6.0, 4.4, 0.0)
 
 	# 2. Flickering wrought-iron shepherd's hook lanterns lining the cemetery path & chapel lot!
 	for lp in [
