@@ -7,8 +7,9 @@ extends Area3D
 ## Growth follows WeatherManager.storm_intensity, which every client already
 ## has, so each client grows its puddles locally; nothing is networked.
 ##
-## It looks and sounds harmful before you step in: a sickly acid tint that
-## deepens as it grows, steam wisps and popping bubbles (puddle_hazard.gdshader,
+## It looks and sounds harmful before you step in: a dark reflective toxic pool
+## with a damp wet-asphalt bleed border, swirling subsurface acid veins,
+## delicate fizzing blisters and curling vapor wisps (puddle_hazard.gdshader,
 ## animated on the GPU) and a quiet hiss you only hear up close.
 
 @export var max_radius := 2.5
@@ -16,10 +17,10 @@ extends Area3D
 @export var grow_time := 45.0
 ## Seconds to dry from full size once the rain stops.
 @export var dry_time := 25.0
-## Fallout rain pools green from the first Drizzle: murky toxic green, glowing
-## brighter toward acid_color as the storm builds, and still green as it dries.
-@export var color := Color(0.3, 0.62, 0.27, 0.7)
-@export var acid_color := Color(0.42, 0.88, 0.2, 0.82)
+## Fallout rain pools dark oil-emerald from the first Drizzle, shifting richer
+## and more actively corrosive toward acid_color as the storm builds.
+@export var color := Color(0.08, 0.28, 0.14, 0.86)
+@export var acid_color := Color(0.18, 0.56, 0.12, 0.92)
 
 ## 0 = dry, 1 = full size.
 var growth := 0.0
@@ -27,21 +28,18 @@ var growth := 0.0
 var _shape := CylinderShape3D.new()
 var _collision := CollisionShape3D.new()
 var _mesh := MeshInstance3D.new()
-var _hazard_rim: MeshInstance3D
-var _material := StandardMaterial3D.new()
 var _shader_material: ShaderMaterial
-var _use_shader := false
 var _draw_water := false
 static var _marked_first_wet := false
-static var _hazard_mesh: TorusMesh
 static var _quad_mesh: QuadMesh
 const PUDDLE_SHADER := preload("res://weather/puddle.gdshader")
+const PUDDLE_WEB_SHADER := preload("res://weather/puddle_web.gdshader")
 const HAZARD_SHADER := preload("res://weather/puddle_hazard.gdshader")
 const HISS_PATH := "res://assets/audio/sfx/puddle_hiss.wav"
 ## The hiss only plays within this many metres of the puddle's edge.
 const HISS_RANGE := 7.0
-const STEAM_SPRITES := 5
-const BUBBLE_SPRITES := 9
+const STEAM_SPRITES := 7
+const BUBBLE_SPRITES := 12
 static var _hazard_fx_mesh: ArrayMesh
 var _hazard_fx: MeshInstance3D
 var _hazard_mat: ShaderMaterial
@@ -62,61 +60,24 @@ func _ready() -> void:
 		_mesh.free()
 		_apply()
 		return
-	_use_shader = not WebMaterials.emulate_web_look()
-	if _use_shader:
-		if _quad_mesh == null:
-			_quad_mesh = QuadMesh.new()
-			_quad_mesh.size = Vector2(2.2, 2.2)
-			_quad_mesh.orientation = PlaneMesh.FACE_Y
-		_shader_material = ShaderMaterial.new()
-		_shader_material.shader = PUDDLE_SHADER
-		var seed_val := fmod(absf(global_position.x * 0.37 + global_position.z * 0.71 + 1.3), 100.0)
-		_shader_material.set_shader_parameter("puddle_seed", seed_val)
-		_shader_material.set_shader_parameter("water_color", color)
-		_shader_material.set_shader_parameter("rim_color", Color(0.72, 1.0, 0.34, 0.88))
-		_mesh.mesh = _quad_mesh
-		_mesh.material_override = _shader_material
-		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_mesh.position.y = 0.075
-		add_child(_mesh)
-	else:
-		var disc := CylinderMesh.new()
-		disc.top_radius = 1.0
-		disc.bottom_radius = 1.0
-		disc.height = 0.01
-		disc.radial_segments = 20
-		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		# Reads as a sheet of toxic water against wet asphalt: green, glossy, sky-lit.
-		_material.roughness = 0.02
-		_material.metallic = 0.3
-		_material.metallic_specular = 1.0
-		_material.albedo_color = color
-		disc.material = _material
-		_mesh.mesh = disc
-		_mesh.position.y = 0.075
-		add_child(_mesh)
-		if _hazard_mesh == null:
-			var edge := StandardMaterial3D.new()
-			edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			edge.albedo_color = Color(0.72, 1.0, 0.34, 0.58)
-			_hazard_mesh = TorusMesh.new()
-			_hazard_mesh.inner_radius = 0.955
-			_hazard_mesh.outer_radius = 1.0
-			_hazard_mesh.rings = 24
-			_hazard_mesh.ring_segments = 4
-			_hazard_mesh.material = edge
-		_hazard_rim = MeshInstance3D.new()
-		_hazard_rim.mesh = _hazard_mesh
-		_hazard_rim.position.y = 0.008
-		_hazard_rim.scale.y = 0.1
-		_hazard_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_mesh.add_child(_hazard_rim)
-		# Sickly glow that deepens with growth (set in _physics_process).
-		_material.emission_enabled = true
-		_material.emission = Color(0.36, 0.75, 0.12)
-		_material.emission_energy_multiplier = 0.0
-	_add_hazard_fx()
+	var web_look := WebMaterials.emulate_web_look()
+	if _quad_mesh == null:
+		_quad_mesh = QuadMesh.new()
+		# Extra margin past unit radius (1.0) holds the organic wet-asphalt bleed ring.
+		_quad_mesh.size = Vector2(2.8, 2.8)
+		_quad_mesh.orientation = PlaneMesh.FACE_Y
+	_shader_material = ShaderMaterial.new()
+	_shader_material.shader = PUDDLE_WEB_SHADER if web_look else PUDDLE_SHADER
+	var seed_val := fmod(absf(global_position.x * 0.37 + global_position.z * 0.71 + 1.3), 100.0)
+	_shader_material.set_shader_parameter("puddle_seed", seed_val)
+	_shader_material.set_shader_parameter("water_color", color)
+	_shader_material.set_shader_parameter("rim_color", Color(0.46, 0.94, 0.26, 0.85))
+	_mesh.mesh = _quad_mesh
+	_mesh.material_override = _shader_material
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh.position.y = 0.075
+	add_child(_mesh)
+	_add_hazard_fx(web_look)
 	_apply()
 	_settle_water.call_deferred()
 
@@ -126,8 +87,9 @@ func _exit_tree() -> void:
 		_hiss.stop()
 
 
-## Steam and bubbles: one shared sprite mesh, animated in the shader.
-func _add_hazard_fx() -> void:
+## Steam wisps and low-profile fizzing surface blisters: one shared sprite mesh,
+## animated entirely on the GPU.
+func _add_hazard_fx(web_look: bool) -> void:
 	if _hazard_fx_mesh == null:
 		_hazard_fx_mesh = _build_hazard_mesh()
 	_hazard_mat = ShaderMaterial.new()
@@ -138,9 +100,9 @@ func _add_hazard_fx() -> void:
 	_hazard_fx.mesh = _hazard_fx_mesh
 	_hazard_fx.material_override = _hazard_mat
 	_hazard_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hazard_fx.visibility_range_end = 24.0 if WebMaterials.emulate_web_look() else 34.0
+	_hazard_fx.visibility_range_end = 22.0 if web_look else 34.0
 	_hazard_fx.rotation.y = fmod(global_position.x * 0.53 + global_position.z * 0.29, TAU)
-	_hazard_fx.position.y = 0.02
+	_hazard_fx.position.y = 0.012
 	_mesh.add_child(_hazard_fx)
 
 
@@ -157,10 +119,10 @@ static func _build_hazard_mesh() -> ArrayMesh:
 		var index := i if steam else i - STEAM_SPRITES
 		# Evenly spread seeds so a small puddle shows a few of each.
 		var seed_value := (index + rng.randf_range(0.05, 0.95)) / count
-		var spread := 0.55 if steam else 0.78
+		var spread := 0.58 if steam else 0.78
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * spread
-		var at := Vector3(cos(a) * r, 0.0 if steam else 0.05, sin(a) * r)
+		var at := Vector3(cos(a) * r, 0.0 if steam else 0.008, sin(a) * r)
 		for k: int in [0, 1, 2, 0, 2, 3]:
 			st.set_color(Color(seed_value, 0.0 if steam else 1.0, 0.0, 1.0))
 			st.set_uv(uvs[k])
@@ -169,7 +131,7 @@ static func _build_hazard_mesh() -> ArrayMesh:
 			st.add_vertex(at)
 	var mesh := st.commit()
 	# Sprites expand in view space and steam rises: cull on the real volume.
-	mesh.custom_aabb = AABB(Vector3(-1.2, -0.2, -1.2), Vector3(2.4, 2.4, 2.4))
+	mesh.custom_aabb = AABB(Vector3(-1.3, -0.2, -1.3), Vector3(2.6, 2.2, 2.6))
 	return mesh
 
 
@@ -212,15 +174,16 @@ func _physics_process(delta: float) -> void:
 	if not _draw_water:
 		return
 	var acid := clampf((intensity - 0.7) / 0.3, 0.0, 1.0)
+	var undertow := 0.0
+	if GameManager.has_mutation("undertow"):
+		undertow = 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 	if _hazard_fx and _mesh.visible:
 		_hazard_mat.set_shader_parameter("growth", growth)
 		_hazard_mat.set_shader_parameter("acid", acid if raining else 0.0)
 		_hazard_mat.set_shader_parameter("rain", intensity if raining else 0.0)
+		_hazard_mat.set_shader_parameter("undertow", undertow)
 	_update_hiss(acid if raining else 0.0)
-	var undertow := 0.0
-	if GameManager.has_mutation("undertow"):
-		undertow = 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
-	if _use_shader:
+	if _shader_material:
 		var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
 		_shader_material.set_shader_parameter("water_color", base)
 		_shader_material.set_shader_parameter("rain_intensity", intensity if raining else 0.0)
@@ -228,59 +191,16 @@ func _physics_process(delta: float) -> void:
 		_shader_material.set_shader_parameter("is_raining", 1.0 if raining else 0.0)
 		_shader_material.set_shader_parameter("undertow_mix", undertow)
 		_shader_material.set_shader_parameter("growth", growth)
-	else:
-		var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
-		if undertow > 0.0:
-			base = base.lerp(Color(0.22, 0.82, 0.9, 0.88), undertow)
-		_material.albedo_color = base
-		_material.emission_energy_multiplier = growth * (0.12 + 0.4 * (acid if raining else 0.0))
-		if raining and growth > 0.3 and randf() < intensity * 0.35:
-			_ripple()
 
 
-## Called by WeatherFX on desktop so puddles reflect the live sky tint, moon and lightning flashes.
+## Called by WeatherFX so puddles reflect the live sky tint, moon and lightning flashes.
 func update_atmosphere(sky_reflect: Color, moon_dir: Vector3, lightning_flash: float) -> void:
-	if not _use_shader or _shader_material == null:
-		return
-	_shader_material.set_shader_parameter("sky_reflect_color", sky_reflect)
-	_shader_material.set_shader_parameter("moon_dir", moon_dir)
-	_shader_material.set_shader_parameter("lightning_flash", lightning_flash)
-
-
-static var _ripple_mesh: TorusMesh
-var _ripples := 0
-
-
-## A raindrop ring: expands and fades at a random spot on the puddle.
-func _ripple() -> void:
-	if _ripples >= 3:
-		return
-	if _ripple_mesh == null:
-		_ripple_mesh = TorusMesh.new()
-		_ripple_mesh.inner_radius = 0.85
-		_ripple_mesh.outer_radius = 1.0
-		_ripple_mesh.rings = 16
-		_ripple_mesh.ring_segments = 3
-	var ring := MeshInstance3D.new()
-	ring.mesh = _ripple_mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.84, 1.0, 0.42, 0.65)
-	ring.material_override = mat
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	var r := radius() * 0.8
-	var a := randf() * TAU
-	ring.position = Vector3(cos(a), 0.0, sin(a)) * randf() * r + Vector3.UP * (_mesh.position.y + 0.012)
-	ring.scale = Vector3(0.05, 0.05, 0.05)
-	_ripples += 1
-	var tween := ring.create_tween().set_parallel(true)
-	tween.tween_property(ring, "scale", Vector3(0.35, 0.05, 0.35), 0.6)
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.6)
-	tween.chain().tween_callback(func():
-		_ripples -= 1
-		ring.queue_free())
+	if _shader_material:
+		_shader_material.set_shader_parameter("sky_reflect_color", sky_reflect)
+		_shader_material.set_shader_parameter("moon_dir", moon_dir)
+		_shader_material.set_shader_parameter("lightning_flash", lightning_flash)
+	if _hazard_mat:
+		_hazard_mat.set_shader_parameter("lightning", lightning_flash)
 
 
 ## Gentle fizz, only for the local camera and only up close.
@@ -339,10 +259,9 @@ func _apply() -> void:
 		_mesh.visible = wet
 		if not wet and _hiss and _hiss.playing:
 			_hiss.stop()
-		if _hazard_rim:
-			_hazard_rim.visible = wet and WeatherManager.is_raining()
-		if _use_shader and _shader_material:
+		if _shader_material:
 			_shader_material.set_shader_parameter("is_raining", 1.0 if WeatherManager.is_raining() else 0.0)
+			_shader_material.set_shader_parameter("growth", growth)
 		if wet:
 			_mesh.scale = Vector3(r, 1.0, r)
 

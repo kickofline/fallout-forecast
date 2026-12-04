@@ -1,18 +1,20 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert, specular_schlick_ggx;
 
-// Glossy toxic-rain puddle (desktop Forward+):
-// - Organic irregular wet silhouette matching physics radius
-// - Multi-octave animated raindrop ripple rings perturbing normal & reflections
-// - Screen-space reflections (neon signs, buildings, streetlamps) + storm sky/lightning fallback
-// - Luminous toxic hazard meniscus rim when raining (shifts cyan-teal under Undertow mutation)
+// Grounded atmospheric acid-rain puddle (desktop Forward+):
+// - Organic multi-frequency silhouette with darkened porous wet-asphalt bleed ring
+// - Deep oil-dark reflective water with 5-step SSR (neon signs, streetlamps, skyline)
+//   plus storm sky, moon glint and lightning flash fallback
+// - Swirling subsurface toxic emerald/chartreuse veins & subtle oil-film iridescence
+// - Fine multi-scale raindrop ripple rings + micro-effervescent surface fizz
+// - Broken natural chemical shoreline meniscus (shifts cyan-teal under Undertow)
 
 uniform sampler2D screen_texture : hint_screen_texture, filter_nearest, repeat_disable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
 
-uniform vec4 water_color : source_color = vec4(0.14, 0.36, 0.16, 0.78);
-uniform vec4 rim_color : source_color = vec4(0.68, 1.0, 0.32, 0.85);
-uniform vec3 sky_reflect_color : source_color = vec3(0.16, 0.20, 0.28);
+uniform vec4 water_color : source_color = vec4(0.06, 0.22, 0.12, 0.88);
+uniform vec4 rim_color : source_color = vec4(0.46, 0.94, 0.26, 0.85);
+uniform vec3 sky_reflect_color : source_color = vec3(0.14, 0.20, 0.26);
 uniform vec3 moon_dir = vec3(-0.78, 0.34, -0.52);
 
 uniform float rain_intensity : hint_range(0.0, 1.0) = 0.5;
@@ -21,7 +23,6 @@ uniform float is_raining : hint_range(0.0, 1.0) = 1.0;
 uniform float undertow_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning_flash : hint_range(0.0, 1.5) = 0.0;
 uniform float puddle_seed = 0.0;
-// 0 = just wet, 1 = full size: the acid tint and fizz deepen as it grows.
 uniform float growth : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_world_pos;
@@ -38,31 +39,49 @@ vec2 hash22(vec2 p) {
 	return fract((p3.xx + p3.yz) * p3.zy);
 }
 
-// Single animated expanding raindrop ripple layer in world XZ.
-// Returns vec3(grad_x, grad_z, ring_crest_highlight).
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// Fine animated raindrop ripple ring in world XZ.
+// Returns vec3(grad_x, grad_z, crisp_crest).
 vec3 ripple_layer(vec2 xz, float scale, float speed, float seed_offset) {
 	vec2 p = xz * scale;
 	vec2 cell = floor(p);
 	vec2 f = fract(p);
 
 	vec2 rnd = hash22(cell + seed_offset);
-	float phase = fract(TIME * speed + rnd.x * 7.13 + rnd.y * 3.71);
-	// Center of drop within cell, kept away from borders to avoid seam clipping.
-	vec2 center = 0.24 + 0.52 * rnd;
+	float cycle = TIME * speed + rnd.x * 7.13 + rnd.y * 3.71;
+	float phase = fract(cycle);
+	float gen = floor(cycle);
+
+	// Stagger active drops by rain intensity so drizzle feels sparse and downpour lively.
+	float active = step(1.0 - clamp(rain_intensity * 0.92 + 0.08, 0.0, 0.96), hash21(cell + seed_offset * 1.3 + gen * 17.1));
+	if (active < 0.5) {
+		return vec3(0.0);
+	}
+
+	vec2 center = 0.22 + 0.56 * hash22(cell + seed_offset + gen * 3.1);
 	vec2 delta = f - center;
 	float dist = length(delta);
 
-	float ring_r = phase * 0.44;
-	float width = mix(0.045, 0.085, phase);
+	float ring_r = mix(0.02, 0.40, pow(phase, 0.78));
+	float width = mix(0.015, 0.032, phase);
 	float diff = dist - ring_r;
-	float env = exp(-(diff * diff) / max(width * width, 0.0004));
-	float life = smoothstep(0.0, 0.08, phase) * (1.0 - smoothstep(0.45, 1.0, phase));
-	// Only some cells fire at lower rain intensities.
-	float active = step(1.0 - clamp(rain_intensity * 1.15 + 0.12, 0.0, 1.0), hash21(cell + seed_offset + floor(TIME * speed + rnd.x * 7.13)));
+	float env = exp(-(diff * diff) / max(width * width, 0.00018));
+	float life = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.40, 1.0, phase));
 
-	float wave = sin(diff * 42.0) * env * life * active;
+	// Tight leading crest + subtle trailing oscillation.
+	float wave = sin(diff * 74.0) * env * life;
+	float crest = exp(-(diff * diff) / max((width * 0.52) * (width * 0.52), 0.00008)) * life;
 	vec2 dir = dist > 0.0001 ? delta / dist : vec2(0.0);
-	float crest = max(0.0, cos(diff * 36.0)) * env * life * active;
 	return vec3(dir * wave, crest);
 }
 
@@ -71,34 +90,49 @@ void vertex() {
 }
 
 void fragment() {
-	// Local puddle coordinates [-1.1, +1.1] on the quad.
-	vec2 lp = (UV - 0.5) * 2.2;
+	// Local puddle coordinates [-1.4, +1.4] on the 2.8x2.8 quad.
+	// Physics hazard radius = 1.0; wet-asphalt bleed extends smoothly past 1.0.
+	vec2 lp = (UV - 0.5) * 2.8;
 	float ang = atan(lp.y, lp.x);
-	// Organic irregular puddle edge staying close to unit physics radius.
-	float wobble = 0.065 * sin(ang * 3.0 + puddle_seed * 6.28)
-		+ 0.04 * cos(ang * 5.0 - puddle_seed * 11.4)
-		+ 0.022 * sin(ang * 7.0 + puddle_seed * 19.2);
-	float edge_r = 0.98 + wobble;
 	float dist = length(lp);
 
-	if (dist > edge_r) {
+	// Multi-frequency organic shoreline silhouette (angular harmonics + 2D noise lobes).
+	vec2 seed_v = vec2(puddle_seed * 3.71, puddle_seed * 1.93);
+	float n_lobe = vnoise(lp * 1.85 + seed_v);
+	float n_detail = vnoise(lp * 5.2 - seed_v * 1.4);
+	float wobble = 0.060 * sin(ang * 2.0 + puddle_seed * 5.1)
+		+ 0.044 * cos(ang * 3.0 - puddle_seed * 8.7)
+		+ 0.024 * sin(ang * 5.0 + puddle_seed * 14.3)
+		+ (n_lobe - 0.5) * 0.14
+		+ (n_detail - 0.5) * 0.045;
+	float edge_r = clamp(0.97 + wobble, 0.79, 1.09);
+
+	// Outer damp/darkened ground bleed extending organically past the liquid edge.
+	float bleed_w = mix(0.16, 0.28, n_lobe) * mix(0.55, 1.0, growth);
+	float outer_r = edge_r + bleed_w;
+	if (dist > outer_r) {
 		discard;
 	}
 
-	float edge_t = smoothstep(edge_r, edge_r - 0.14, dist);
-	float rim_band = smoothstep(edge_r - 0.085, edge_r - 0.025, dist) * smoothstep(edge_r, edge_r - 0.012, dist);
+	float grit = vnoise(v_world_pos.xz * 7.2 + seed_v);
+	float bleed_t = smoothstep(outer_r, edge_r - 0.015, dist);
+	float bleed_mask = bleed_t * bleed_t * mix(0.68, 1.08, grit);
 
-	// Animated multi-layer raindrop ripples (pixel-crisp quantize slightly for retro texture).
-	vec2 q_xz = floor(v_world_pos.xz * 24.0) / 24.0;
+	// Smooth transition from damp ground into liquid water at edge_r.
+	float liquid_mask = smoothstep(edge_r + 0.018, edge_r - 0.024, dist);
+	float depth_t = smoothstep(edge_r, edge_r - 0.34, dist);
+
+	// Multi-scale crisp raindrop ripples + directional wind micro-chop.
 	vec3 rip = vec3(0.0);
-	if (rain_intensity > 0.02) {
-		rip += ripple_layer(q_xz, 1.25, 1.35, 1.7);
-		rip += ripple_layer(q_xz + vec2(3.1, 1.9), 1.85, 1.75, 19.3) * 0.85;
-		rip += ripple_layer(q_xz + vec2(-2.4, 4.7), 0.85, 1.05, 43.1) * 0.7;
+	if (rain_intensity > 0.02 && liquid_mask > 0.01) {
+		rip += ripple_layer(v_world_pos.xz, 2.35, 1.45, 1.7);
+		rip += ripple_layer(v_world_pos.xz + vec2(3.1, 1.9), 3.65, 2.05, 19.3) * 0.80;
+		rip += ripple_layer(v_world_pos.xz + vec2(-2.4, 4.7), 5.10, 2.65, 43.1) * 0.55;
 	}
-	// Gentle wind micro-shimmer even as puddle dries.
-	float shimmer = sin(v_world_pos.x * 5.2 + TIME * 2.1) * cos(v_world_pos.z * 4.7 - TIME * 1.7);
-	vec2 grad = rip.xy * (0.20 + 0.24 * rain_intensity) + vec2(shimmer, -shimmer) * 0.014;
+	float wind_a = sin(v_world_pos.x * 7.5 + v_world_pos.z * 3.2 + TIME * 2.6);
+	float wind_b = cos(v_world_pos.x * 4.1 - v_world_pos.z * 8.4 - TIME * 2.1);
+	vec2 wind_grad = vec2(wind_a, wind_b) * (0.012 + 0.014 * rain_intensity);
+	vec2 grad = (rip.xy * (0.14 + 0.18 * rain_intensity) + wind_grad) * liquid_mask;
 
 	// Perturbed world & view normal.
 	vec3 n_world = normalize(vec3(grad.x, 1.0, grad.y));
@@ -107,25 +141,25 @@ void fragment() {
 
 	vec3 v_view = normalize(-VERTEX);
 	float ndotv = clamp(dot(n_view, v_view), 0.0, 1.0);
-	float fresnel = mix(0.32, 0.98, pow(1.0 - ndotv, 2.4));
+	float fresnel = mix(0.24, 0.96, pow(1.0 - ndotv, 2.3));
 
-	// Screen-space reflection: 4-step raymarch along reflected view vector.
 	vec3 r_view = reflect(-v_view, n_view);
 	vec3 r_world = normalize((INV_VIEW_MATRIX * vec4(r_view, 0.0)).xyz);
 
 	// Analytical storm sky + moon + lightning reflection fallback.
 	float sky_up = clamp(r_world.y, 0.0, 1.0);
-	vec3 sky_refl = mix(sky_reflect_color * 1.45, sky_reflect_color * 0.45, pow(sky_up, 0.7));
-	float moon_spec = pow(max(dot(r_world, normalize(moon_dir)), 0.0), 28.0);
-	sky_refl += vec3(0.75, 0.92, 0.88) * moon_spec * (0.65 - 0.35 * rain_intensity);
-	sky_refl += vec3(0.72, 0.95, 1.0) * lightning_flash * (0.55 + 0.75 * rip.z);
+	vec3 sky_refl = mix(sky_reflect_color * 1.45, sky_reflect_color * 0.42, pow(sky_up, 0.65));
+	float moon_spec = pow(max(dot(r_world, normalize(moon_dir)), 0.0), 36.0);
+	sky_refl += vec3(0.76, 0.94, 0.88) * moon_spec * (0.60 - 0.30 * rain_intensity);
+	sky_refl += vec3(0.76, 0.96, 1.0) * lightning_flash * (0.50 + 0.85 * clamp(rip.z, 0.0, 1.0));
 
+	// 5-step Screen-Space Reflection (neon signs, streetlamps, buildings, trees).
 	vec3 ssr_col = sky_refl;
-	float ssr_hit = 0.0;
-	if (r_view.z < 0.25) {
-		float step_dists[4] = float[4](1.0, 2.6, 5.8, 12.0);
+	if (liquid_mask > 0.05 && r_view.z < 0.25) {
+		float step_dists[5] = float[5](0.85, 2.1, 4.6, 9.2, 17.5);
 		vec2 best_uv = vec2(-1.0);
-		for (int i = 0; i < 4; i++) {
+		float ssr_hit = 0.0;
+		for (int i = 0; i < 5; i++) {
 			vec3 probe = VERTEX + r_view * step_dists[i];
 			if (probe.z > -0.15) {
 				continue;
@@ -139,16 +173,14 @@ void fragment() {
 			vec4 sview = INV_PROJECTION_MATRIX * vec4(suv * 2.0 - 1.0, sd, 1.0);
 			sview.xyz /= sview.w;
 			float dz = sview.z - probe.z;
-			// Hit opaque geometry (neon sign, facade, streetlamp, car, sky backdrop).
-			if (dz > -0.25 && dz < 5.0 && suv.y < SCREEN_UV.y + 0.02) {
+			if (dz > -0.28 && dz < 5.5 && suv.y < SCREEN_UV.y + 0.02) {
 				best_uv = suv;
 				ssr_hit = 1.0;
 				break;
 			}
 		}
-		// If no close hit, sample the upper sky/horizon direction on screen for neon/lamp bounce.
 		if (ssr_hit < 0.5) {
-			vec3 far_probe = VERTEX + r_view * 10.0;
+			vec3 far_probe = VERTEX + r_view * 11.0;
 			if (far_probe.z < -0.2) {
 				vec4 clip = PROJECTION_MATRIX * vec4(far_probe, 1.0);
 				vec2 suv = (clip.xy / clip.w) * 0.5 + 0.5;
@@ -159,52 +191,98 @@ void fragment() {
 			}
 		}
 		if (ssr_hit > 0.01) {
-			// Soft screen-edge vignette so reflections fade cleanly into sky fallback.
 			vec2 edge_d = min(best_uv, 1.0 - best_uv);
-			float border = smoothstep(0.01, 0.11, min(edge_d.x, edge_d.y));
-			vec3 sampled = texture(screen_texture, best_uv).rgb;
-			sampled = min(sampled, vec3(2.8));
+			float border = smoothstep(0.01, 0.10, min(edge_d.x, edge_d.y));
+			vec3 sampled = min(texture(screen_texture, best_uv).rgb, vec3(2.8));
 			ssr_col = mix(sky_refl, sampled, ssr_hit * border);
 		}
 	}
 
-	// Water body: deep murky fallout green in the core, brighter toxic sheen in Acid Storm.
-	vec3 body_col = mix(water_color.rgb * 0.45, water_color.rgb * 0.75, acid_amount);
-	// Undertow mutation gives an unmistakable eerie cyan-teal bioluminescent pulse.
-	body_col = mix(body_col, vec3(0.08, 0.52, 0.58), undertow_mix * 0.75);
-	// The bigger it gets, the sicklier: yellow-green and lit from within.
-	body_col = mix(body_col, body_col * vec3(1.2, 1.3, 0.55) + vec3(0.06, 0.08, 0.0), growth * 0.65);
-	vec3 sick_glow = vec3(0.30, 0.62, 0.06) * growth * (0.10 + 0.26 * acid_amount) * edge_t;
-	// Fizz: pixel specks winking on and off across the surface.
-	vec2 fcell = floor(v_world_pos.xz * 9.0);
-	float fh = hash21(fcell + puddle_seed);
-	float wink = step(0.86, fract(TIME * (0.9 + fh) + fh * 7.0));
-	float fizz = step(0.94 - 0.08 * growth, fh) * wink * growth * edge_t;
+	// Domain-warped swirling chemical currents & subsurface toxic veins.
+	float t_flow = TIME * (0.14 + 0.10 * acid_amount);
+	vec2 wuv = v_world_pos.xz * 0.85 + seed_v * 0.35;
+	vec2 warp = vec2(
+		vnoise(wuv + vec2(t_flow, -t_flow * 0.7)),
+		vnoise(wuv * 1.45 - vec2(t_flow * 0.65, t_flow * 0.95))
+	) - 0.5;
+	float swirl = vnoise(wuv * 1.65 + warp * 1.45 + vec2(0.0, t_flow * 0.55));
+	float swirl2 = vnoise(wuv * 3.4 - warp * 0.9 - vec2(t_flow * 0.4, 0.0));
+	float vein_ridge = 1.0 - abs(swirl * 2.0 - 1.0);
+	float veins = pow(clamp(vein_ridge, 0.0, 1.0), 3.6) * (0.50 + 0.50 * swirl2);
 
-	// Ripple crest highlights catch acid rain glow & overhead lights.
-	vec3 crest_col = mix(vec3(0.55, 0.98, 0.40), vec3(0.42, 0.95, 1.0), undertow_mix);
-	float crest = clamp(rip.z, 0.0, 1.0) * (0.45 + 0.55 * rain_intensity);
+	// Subtle thin-film oil/chemical iridescence visible at oblique viewing angles.
+	float film_p = swirl * 4.8 + swirl2 * 2.1 + ndotv * 3.4 + puddle_seed;
+	vec3 oil_irid = 0.5 + 0.5 * cos(film_p + vec3(0.7, 2.1, 3.8));
+	oil_irid = mix(oil_irid, vec3(0.18, 0.72, 0.36), 0.42);
+	float oil_mask = smoothstep(0.32, 0.82, swirl2) * depth_t * (0.05 + 0.11 * (1.0 - ndotv));
 
-	// Luminous hazard meniscus rim when raining so combat puddle boundaries read instantly.
-	vec3 hazard_col = mix(rim_color.rgb, vec3(0.32, 0.94, 1.0), undertow_mix);
-	float rim_pulse = 0.82 + 0.18 * sin(TIME * 4.5 + ang * 4.0 + puddle_seed * 10.0);
-	float rim_glow = rim_band * is_raining * rim_pulse * (0.72 + 0.38 * acid_amount);
+	// Deep oil-dark reflective liquid base (preserves huge contrast for reflections & toxic veins).
+	vec3 deep_downpour = vec3(0.012, 0.034, 0.025);
+	vec3 deep_acid = vec3(0.018, 0.054, 0.016);
+	vec3 body_col = mix(deep_downpour, deep_acid, acid_amount);
+	body_col = mix(body_col, water_color.rgb * 0.14, 0.28);
+	body_col = mix(body_col, vec3(0.014, 0.068, 0.092), undertow_mix * 0.82);
 
-	// Tint reflection slightly green-teal so it sits inside the toxic water rather than pure chrome.
-	vec3 refl_tinted = ssr_col * mix(vec3(0.86, 0.98, 0.88), vec3(0.78, 1.0, 0.74), acid_amount);
+	// Subsurface toxic luminescence concentrated in sinuous veins (dark reflective pockets between them).
+	vec3 vein_col = mix(vec3(0.18, 0.62, 0.16), vec3(0.36, 0.88, 0.16), acid_amount);
+	vein_col = mix(vein_col, vec3(0.16, 0.86, 0.95), undertow_mix);
+	float vein_strength = (0.14 + 0.22 * growth) * (0.46 + 0.48 * acid_amount) * (0.65 + 0.35 * is_raining);
+	vec3 subsurface = vein_col * veins * vein_strength * (0.45 + 0.55 * depth_t);
+	// Soft inner depth murk so center still reads as corrosive liquid, never washed out.
+	subsurface += vein_col * (0.030 + 0.052 * acid_amount) * growth * depth_t;
 
-	ALBEDO = body_col;
-	ROUGHNESS = mix(0.03, 0.12, crest);
-	METALLIC = 0.24;
-	SPECULAR = 1.0;
+	// Natural broken shoreline chemical meniscus (replaces thick solid cartoon sticker border).
+	float shore_band = smoothstep(edge_r - 0.004, edge_r - 0.036, dist)
+		* smoothstep(edge_r - 0.130, edge_r - 0.026, dist);
+	float shore_break = smoothstep(0.18, 0.88, swirl2 * 0.65 + grit * 0.35);
+	float shore_pulse = 0.86 + 0.14 * sin(TIME * 3.1 + ang * 3.0 + puddle_seed * 7.0);
+	vec3 shore_col = mix(rim_color.rgb * 0.72, vec3(0.50, 0.94, 0.22), acid_amount);
+	shore_col = mix(shore_col, vec3(0.28, 0.94, 1.0), undertow_mix);
+	float shore_glow = shore_band * mix(0.40, 1.0, shore_break) * shore_pulse
+		* (0.28 + 0.46 * is_raining) * (0.55 + 0.42 * acid_amount) * smoothstep(0.05, 0.45, growth);
 
-	// Combine glossy reflection + ripple glints + hazard meniscus rim into emission.
-	EMISSION = refl_tinted * fresnel * 0.95
-		+ crest_col * crest * 0.46
-		+ hazard_col * rim_glow * 0.95
-		+ sick_glow
-		+ vec3(0.70, 1.0, 0.36) * fizz * 0.55;
+	// Delicate dark contact crease right at liquid shoreline to anchor it to asphalt/gravel.
+	float contact_crease = exp(-pow((dist - edge_r) / 0.022, 2.0)) * 0.55;
 
-	float base_alpha = mix(water_color.a * 0.72, 0.94, fresnel * 0.75);
-	ALPHA = clamp(max(base_alpha * edge_t, rim_glow * 0.92), 0.0, 0.96);
+	// Effervescent micro-fizz flecks along veins and shallow edges.
+	vec2 fgrid = v_world_pos.xz * 18.0;
+	vec2 fcell = floor(fgrid);
+	vec2 fpos = fract(fgrid);
+	vec2 frnd = hash22(fcell + puddle_seed * 1.9);
+	float fphase = fract(TIME * (1.2 + frnd.x * 1.4) + frnd.y * 9.3);
+	float fdot = smoothstep(0.24, 0.08, length(fpos - (0.25 + 0.5 * frnd)));
+	float fpop = smoothstep(0.0, 0.15, fphase) * (1.0 - smoothstep(0.22, 0.42, fphase));
+	float fizz_zone = clamp(veins * 1.4 + shore_band * 1.2 + 0.18 * acid_amount, 0.0, 1.0);
+	float fizz = fdot * fpop * step(0.68 - 0.22 * acid_amount, frnd.x) * fizz_zone * growth * liquid_mask;
+
+	// Crisp delicate raindrop ripple crest glints (sky + muted toxic catch-light).
+	float crest = clamp(rip.z, 0.0, 1.0) * (0.26 + 0.44 * rain_intensity) * liquid_mask;
+	vec3 crest_col = mix(mix(sky_refl * 1.6 + vec3(0.18, 0.34, 0.22), vec3(0.56, 0.96, 0.32), 0.30 + 0.42 * acid_amount),
+		vec3(0.36, 0.95, 1.0), undertow_mix);
+
+	// Tinted liquid reflection: crisp on dark water, damped slightly in heavy murk.
+	vec3 refl_tint = mix(vec3(0.84, 0.96, 0.90), vec3(0.76, 1.0, 0.72), acid_amount);
+	vec3 liquid_refl = ssr_col * refl_tint * fresnel * (0.88 + 0.22 * lightning_flash);
+
+	// Wet-asphalt bleed zone appearance outside the liquid edge.
+	vec3 wet_albedo = vec3(0.010, 0.015, 0.012);
+	vec3 wet_emission = sky_refl * fresnel * 0.14 * bleed_mask;
+
+	vec3 final_albedo = mix(wet_albedo, body_col * (1.0 - contact_crease * 0.6), liquid_mask);
+	vec3 liquid_emission = liquid_refl
+		+ oil_irid * oil_mask
+		+ subsurface
+		+ shore_col * shore_glow * 0.62
+		+ crest_col * crest * 0.42
+		+ mix(vec3(0.66, 1.0, 0.38), vec3(0.45, 0.98, 1.0), undertow_mix) * fizz * (0.48 + 0.35 * acid_amount);
+
+	ALBEDO = final_albedo;
+	ROUGHNESS = mix(0.28, mix(0.03, 0.11, crest), liquid_mask);
+	METALLIC = mix(0.04, 0.22, liquid_mask);
+	SPECULAR = mix(0.45, 1.0, liquid_mask);
+	EMISSION = mix(wet_emission, liquid_emission, liquid_mask);
+
+	float wet_alpha = clamp(bleed_mask * 0.60 * smoothstep(0.02, 0.28, growth), 0.0, 0.68);
+	float liq_alpha = clamp(mix(0.76, 0.95, fresnel * 0.65 + depth_t * 0.30), 0.0, 0.96);
+	ALPHA = mix(wet_alpha, liq_alpha, liquid_mask);
 }
