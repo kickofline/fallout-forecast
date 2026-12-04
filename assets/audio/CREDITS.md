@@ -8,3 +8,4 @@
 - Cassette transport sounds synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_vcr_sfx.py`.
 - Team ping radio cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_ping_sfx.py`.
 - Weather infected and incoming-group cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_weather_enemy_sfx.py`.
+- Acid puddle hiss loop synthesized for Fallout Forecast. Regenerate it with `tools/audio/gen_puddle_sfx.py`.

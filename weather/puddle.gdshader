@@ -21,6 +21,8 @@ uniform float is_raining : hint_range(0.0, 1.0) = 1.0;
 uniform float undertow_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning_flash : hint_range(0.0, 1.5) = 0.0;
 uniform float puddle_seed = 0.0;
+// 0 = just wet, 1 = full size: the acid tint and fizz deepen as it grows.
+uniform float growth : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_world_pos;
 
@@ -170,6 +172,14 @@ void fragment() {
 	vec3 body_col = mix(water_color.rgb * 0.45, water_color.rgb * 0.75, acid_amount);
 	// Undertow mutation gives an unmistakable eerie cyan-teal bioluminescent pulse.
 	body_col = mix(body_col, vec3(0.08, 0.52, 0.58), undertow_mix * 0.75);
+	// The bigger it gets, the sicklier: yellow-green and lit from within.
+	body_col = mix(body_col, body_col * vec3(1.2, 1.3, 0.55) + vec3(0.06, 0.08, 0.0), growth * 0.65);
+	vec3 sick_glow = vec3(0.30, 0.62, 0.06) * growth * (0.10 + 0.26 * acid_amount) * edge_t;
+	// Fizz: pixel specks winking on and off across the surface.
+	vec2 fcell = floor(v_world_pos.xz * 9.0);
+	float fh = hash21(fcell + puddle_seed);
+	float wink = step(0.86, fract(TIME * (0.9 + fh) + fh * 7.0));
+	float fizz = step(0.94 - 0.08 * growth, fh) * wink * growth * edge_t;
 
 	// Ripple crest highlights catch acid rain glow & overhead lights.
 	vec3 crest_col = mix(vec3(0.55, 0.98, 0.40), vec3(0.42, 0.95, 1.0), undertow_mix);
@@ -191,7 +201,9 @@ void fragment() {
 	// Combine glossy reflection + ripple glints + hazard meniscus rim into emission.
 	EMISSION = refl_tinted * fresnel * 0.95
 		+ crest_col * crest * 0.46
-		+ hazard_col * rim_glow * 0.95;
+		+ hazard_col * rim_glow * 0.95
+		+ sick_glow
+		+ vec3(0.70, 1.0, 0.36) * fizz * 0.55;
 
 	float base_alpha = mix(water_color.a * 0.72, 0.94, fresnel * 0.75);
 	ALPHA = clamp(max(base_alpha * edge_t, rim_glow * 0.92), 0.0, 0.96);

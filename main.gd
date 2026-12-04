@@ -50,6 +50,8 @@ func _ready() -> void:
 	$WeatherFX.configure_level(_level, map_id)
 	add_child(_level)
 	preload("res://props/tree_shelter.gd").install(_level)
+	# Fallout Shelter signs and warm light pools at every shelter (visual only).
+	ShelterBeacons.install(_level)
 	if web_materials:
 		WebMaterials.install(get_tree())
 	Perf.mark("map %s inst %.1f ms" % [map_id, (Time.get_ticks_usec() - inst_started) / 1000.0])
