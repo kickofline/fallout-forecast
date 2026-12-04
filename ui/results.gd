@@ -51,6 +51,7 @@ class Tally:
 
 var _tallies: Array[Tally] = []
 var _lamps: Array[_WaveLamp] = []
+var _action_buttons: Array[Button] = []
 var _deck: _ResultsDeck
 var _header_strip: _TapeHeader
 var _survived := 0
@@ -106,15 +107,28 @@ func _ready() -> void:
 	_build_mutations(box, result)
 
 	var actions := _row(box, 16)
-	var back_caption := "▶  LOBBY" if Net.is_online() else "▶  PLAY AGAIN"
+	var back_caption := ">  LOBBY" if Net.is_online() else ">  PLAY AGAIN"
 	var back := _button(actions, back_caption, func():
 		if Net.is_online():
 			SceneLoader.cut_to(LOBBY_SCENE)
 		else:
 			SceneLoader.goto(Maps.RUN_SCENE, map_id), accent, true)
 	_button(actions, "«  MAIN MENU", _on_menu, RunTheme.CYAN, false)
+	TouchInput.layout_changed.connect(_layout_buttons)
+	_layout_buttons()
 	back.grab_focus()
 	_render_tally(0.0)
+
+
+func _exit_tree() -> void:
+	if TouchInput.layout_changed.is_connected(_layout_buttons):
+		TouchInput.layout_changed.disconnect(_layout_buttons)
+
+
+func _layout_buttons() -> void:
+	var h := maxf(50.0, 44.0 * TouchInput.units_per_css_pixel()) if TouchInput.enabled else 50.0
+	for button in _action_buttons:
+		button.custom_minimum_size.y = h
 
 
 func _build_lamps(box: Control, accent: Color) -> void:
@@ -189,7 +203,7 @@ func _build_players(box: Control, players: Dictionary) -> void:
 			best = contribution
 			mvp = name_label
 	if players.size() > 1 and mvp:
-		mvp.text = "★ " + mvp.text
+		mvp.text = "* " + mvp.text
 		mvp.add_theme_color_override("font_color", RunTheme.AMBER)
 
 
@@ -226,7 +240,7 @@ func _build_feats(box: Control) -> void:
 		var names := PackedStringArray()
 		for i in mini(others.size(), 3):
 			names.append(str(Feats.entry(others[i]).name))
-		var line := "★ FEATS  //  " + " · ".join(names)
+		var line := "* FEATS  //  " + " · ".join(names)
 		if others.size() > 3:
 			line += "  +%d" % (others.size() - 3)
 		var label := _label(box, line, 18, RunTheme.AMBER)
@@ -347,12 +361,11 @@ func _button(parent: Control, caption: String, action: Callable, accent: Color, 
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(224, 50)
-	if TouchInput.enabled:
-		button.custom_minimum_size.y = maxf(50.0, 44.0 * TouchInput.units_per_css_pixel())
 	RunTheme.style_key_button(button, accent, primary, false)
 	BroadcastUI.animate_button(button)
 	button.pressed.connect(action)
 	parent.add_child(button)
+	_action_buttons.append(button)
 	return button
 
 

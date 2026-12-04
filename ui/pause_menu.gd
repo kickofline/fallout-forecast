@@ -15,6 +15,13 @@ var _remote_layer: CanvasLayer
 var _start_held := false
 var _start_device := -1
 var _start_time := 0.0
+## Radio settings: under the glyph bar with keys and mouse, a second column
+## beside the main switches on touch so 44 CSS px rows fit a landscape phone.
+var _box: VBoxContainer
+var _columns := HBoxContainer.new()
+var _main_col := VBoxContainer.new()
+var _radio_col := VBoxContainer.new()
+var _voice: FrontEndTheme.MeterSlider
 
 
 func _ready() -> void:
@@ -69,9 +76,18 @@ func _ready() -> void:
 	top_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(top_rule)
 
-	_resume_button = _button(box, "▶  RESUME", _resume, RunTheme.AMBER, true, false)
+	_box = box
+	_columns.add_theme_constant_override("separation", 14)
+	box.add_child(_columns)
+	_main_col.add_theme_constant_override("separation", 10)
+	_main_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns.add_child(_main_col)
+	_radio_col.add_theme_constant_override("separation", 10)
+	_radio_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var main_box := _main_col
+	_resume_button = _button(main_box, ">  RESUME", _resume, RunTheme.AMBER, true, false)
 	var feats: Button
-	feats = _button(box, "★  FEATS", func():
+	feats = _button(main_box, "*  FEATS", func():
 		var screen := FeatsScreen.new()
 		_deck.hide()
 		screen.closed.connect(func():
@@ -79,9 +95,9 @@ func _ready() -> void:
 			if is_instance_valid(feats):
 				feats.grab_focus())
 		add_child(screen), RunTheme.CYAN, false, false)
-	_button(box, "«  MAIN MENU", _main_menu, RunTheme.CYAN, false, false)
+	_button(main_box, "«  MAIN MENU", _main_menu, RunTheme.CYAN, false, false)
 	if not OS.has_feature("web"):
-		_button(box, "■  QUIT", get_tree().quit, RunTheme.DANGER, false, true)
+		_button(main_box, "X  QUIT", get_tree().quit, RunTheme.DANGER, false, true)
 
 	var rule := ColorRect.new()
 	rule.color = Color(RunTheme.MUTED, 0.22)
@@ -94,6 +110,8 @@ func _ready() -> void:
 	_glyph_bar.custom_minimum_size = Vector2(0, 24)
 	box.add_child(_glyph_bar)
 
+	_glyph_bar.visible = not FrontEndTheme.touch_glyphs()
+	box.add_child(_radio_col)
 	var voice := FrontEndTheme.MeterSlider.new(
 		"DISPATCH GAIN", 0.0, 1.0, Settings.voice_volume,
 		func(value: float):
@@ -102,12 +120,13 @@ func _ready() -> void:
 			Settings.queue_save(),
 		func(value: float) -> String: return "%d%%" % roundi(value * 100.0)
 	)
-	box.add_child(voice)
-	box.add_child(FrontEndTheme.RockerSwitch.new("RADIO SUBTITLES", Settings.dispatch_subtitles,
+	_voice = voice
+	_radio_col.add_child(voice)
+	_radio_col.add_child(FrontEndTheme.RockerSwitch.new("RADIO SUBTITLES", Settings.dispatch_subtitles,
 		func(enabled: bool):
 			Settings.dispatch_subtitles = enabled
 			Settings.queue_save()))
-	var reset_tips := _button(box, "RESET RADIO TIPS", Settings.reset_dispatch_lessons, RunTheme.CYAN, false, true)
+	var reset_tips := _button(_radio_col, "RESET RADIO TIPS", Settings.reset_dispatch_lessons, RunTheme.CYAN, false, true)
 	reset_tips.pressed.connect(func(): reset_tips.text = "RADIO TIPS RESET")
 
 	visible = false
@@ -127,7 +146,7 @@ func _ready() -> void:
 	_remote_layer.add_child(_remote)
 
 	_remote_resume = Button.new()
-	_remote_resume.text = "▶  RESUME"
+	_remote_resume.text = ">  RESUME"
 	_remote_resume.theme = BroadcastUI.theme()
 	RunTheme.style_key_button(_remote_resume, RunTheme.AMBER, true, false)
 	BroadcastUI.animate_button(_remote_resume)
@@ -147,10 +166,18 @@ func _ready() -> void:
 func _layout_buttons() -> void:
 	if _resume_button == null:
 		return
-	var target := maxf(46.0, 44.0 * TouchInput.units_per_css_pixel()) if TouchInput.enabled else 46.0
-	for control in _resume_button.get_parent().get_children():
+	var touch := TouchInput.enabled
+	var target := maxf(46.0, FrontEndTheme.touch_target())
+	var radio_parent: Control = _columns if touch else _box
+	if _radio_col.get_parent() != radio_parent:
+		_radio_col.reparent(radio_parent, false)
+		if not touch:
+			_box.move_child(_radio_col, -1)
+	_deck.custom_minimum_size.x = 700.0 if touch else 366.0
+	for control: Control in _main_col.get_children() + _radio_col.get_children():
 		if control is Button:
-			control.custom_minimum_size.y = target
+			control.custom_minimum_size.y = target if touch or not control is FrontEndTheme.RockerSwitch else 34.0
+	_voice.set_track_height(target if touch else 22.0)
 	_remote_resume.offset_bottom = _remote_resume.offset_top + target
 
 
@@ -205,7 +232,7 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if visible and _glyph_bar:
-		_glyph_bar.visible = not TouchInput.enabled
+		_glyph_bar.visible = not FrontEndTheme.touch_glyphs()
 		if _glyph_bar.visible:
 			_glyph_bar.items = [
 				[BroadcastUI.input_hint("inventory"), "RIG", RunTheme.CYAN],
@@ -313,4 +340,4 @@ class _RemotePauseBanner extends Control:
 		RunTheme.draw_instrument_chassis(self, rect, RunTheme.AMBER, false)
 		RunTheme.draw_led(self, Vector2(24.0, size.y * 0.5), 4.5, RunTheme.AMBER, true)
 		draw_string(RunTheme.FONT, Vector2(0.0, size.y * 0.5 + 10.0),
-			"▌▌ PAUSED  ·  " + caller, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, RunTheme.AMBER)
+			"|| PAUSED  ·  " + caller, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, RunTheme.AMBER)

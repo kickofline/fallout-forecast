@@ -64,9 +64,15 @@ func update_state(delta: float, params: Dictionary) -> void:
 	_name_alpha = clampf(float(params.get("name_alpha", 0.0)), 0.0, 1.0)
 	_tier = int(params.get("tier", 0))
 	_pouch_id = str(params.get("pouch_id", ""))
-	_fire_key = BroadcastUI.input_hint("fire")
-	_pouch_key = BroadcastUI.input_hint(ItemCatalog.POUCH_ACTIONS[_pouch_id]) if not _pouch_id.is_empty() and ItemCatalog.POUCH_ACTIONS.has(_pouch_id) else ""
-	_reload_key = BroadcastUI.input_hint("reload")
+	if FrontEndTheme.touch_glyphs():
+		# Touch: FIRE throws a readied pouch, tapping its cell stows it again.
+		_fire_key = "FIRE"
+		_pouch_key = "TAP" if not _pouch_id.is_empty() else ""
+		_reload_key = "RELOAD"
+	else:
+		_fire_key = BroadcastUI.input_hint("fire")
+		_pouch_key = BroadcastUI.input_hint(ItemCatalog.POUCH_ACTIONS[_pouch_id]) if not _pouch_id.is_empty() and ItemCatalog.POUCH_ACTIONS.has(_pouch_id) else ""
+		_reload_key = BroadcastUI.input_hint("reload")
 
 	pips.visible = _is_gun
 	pips.rounds = _count
@@ -91,7 +97,22 @@ func _draw() -> void:
 
 	# --- Row 1 (top): Pure icon + key-cap tactical cue (replaces verbose weapon hint text) ---
 	var cue_y := 6.0
-	if _jammed:
+	var touch_caps := FrontEndTheme.touch_glyphs()
+	if _jammed and touch_caps:
+		# Word caps are wider than key letters: lay them out right to left.
+		var jcol := Color(BroadcastUI.HELMET_RED, pulse)
+		var x := right_x - _cap_width(_reload_key, 14)
+		BroadcastUI.helmet_draw_key_cap(self, Vector2(x, cue_y), _reload_key, 14, jcol)
+		GameIcon.helmet_draw_glyph(self, Vector2(x - 12.0, cue_y + 8.0), "jam", jcol, 14.0)
+	elif not _pouch_id.is_empty() and touch_caps:
+		var pcol := BroadcastUI.HELMET_CYAN
+		var x := right_x - _cap_width(_pouch_key, 13)
+		BroadcastUI.helmet_draw_key_cap(self, Vector2(x, cue_y), _pouch_key, 13, BroadcastUI.HELMET_AMBER_DIM)
+		GameIcon.helmet_draw_glyph(self, Vector2(x - 10.0, cue_y + 8.0), "drop_arrow", BroadcastUI.HELMET_AMBER_DIM, 11.0)
+		x -= 22.0 + _cap_width(_fire_key, 13)
+		BroadcastUI.helmet_draw_key_cap(self, Vector2(x, cue_y), _fire_key, 13, pcol)
+		GameIcon.helmet_draw_glyph(self, Vector2(x - 10.0, cue_y + 8.0), "ready", pcol, 10.0)
+	elif _jammed:
 		var jcol := Color(BroadcastUI.HELMET_RED, pulse)
 		var kw := BroadcastUI.helmet_draw_key_cap(self, Vector2(right_x - 24.0, cue_y), _reload_key, 14, jcol)
 		GameIcon.helmet_draw_glyph(self, Vector2(right_x - kw - 18.0, cue_y + 8.0), "jam", jcol, 14.0)
@@ -141,3 +162,9 @@ func _draw() -> void:
 	BroadcastUI.helmet_draw_text(self, Vector2(main_x, 68.0), main_str, 42, ammo_col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.34)
 	if not res_str.is_empty():
 		BroadcastUI.helmet_draw_text(self, Vector2(res_x, 66.0), res_str, 20, Color(BroadcastUI.HELMET_AMBER, 0.72), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 0.16)
+
+
+## Width helmet_draw_key_cap() gives `glyph` at `font_size`.
+static func _cap_width(glyph: String, font_size: int) -> float:
+	var h := float(font_size) + 3.0
+	return maxf(BroadcastUI.FONT.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 9.0, h)
