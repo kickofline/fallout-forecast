@@ -62,14 +62,26 @@ void vertex() {
 }
 
 void fragment() {
+	// ModelKit packs (kind + 0.5) / 8.0, centered in each kind's bin.
 	float kind = floor(COLOR.a * 8.0);
 	vec3 base = to_linear(COLOR.rgb);
 	vec2 uv = UV * density;
 	vec4 t = texture(detail, uv / 64.0);
 	float grime = t.r;
-	float edge = UV2.x;
-	// Chips only where the noise lets them through, in whole texels.
+	highp float edge = UV2.x;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// At Web's half resolution, point-sampled chips can turn into a dotted
+	// white outline. Average coverage across the pixel and fade shallow chips.
+	// Compute the overlap relative to edge to retain small pixel widths.
+	highp float pixel_width = max(fwidth(edge), 1e-4);
+	highp float half_pixel = pixel_width * 0.5;
+	highp float chip_start = max((1.0 - (t.r * 0.6 + t.b * 0.5)) / 0.85, 0.05);
+	highp float overlap = min(half_pixel, 1.0 - edge) - max(-half_pixel, chip_start - edge);
+	highp float coverage = clamp(overlap / pixel_width, 0.0, 1.0);
+	float chip = coverage * smoothstep(0.6, 1.6, (1.0 - chip_start) / pixel_width);
+#else
 	float chip = step(1.0 - edge * 0.85, t.r * 0.6 + t.b * 0.5) * step(0.05, edge);
+#endif
 	float rough = 0.8;
 	float metal = 0.0;
 	float spec = 0.35;
