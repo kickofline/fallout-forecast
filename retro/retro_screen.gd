@@ -90,17 +90,6 @@ func _ready() -> void:
 	WeatherManager.lightning_struck.connect(_on_lightning_struck)
 	WeatherManager.ambient_lightning_struck.connect(_on_ambient_lightning_struck)
 	_snap_grade()
-	# Web uses a zero-screen-copy VHS overlay + lowered 3D render scale for
-	# crisp retro pixels and high WebGL2 framerates.
-	if _web:
-		layer = 5
-		var mat := ShaderMaterial.new()
-		mat.shader = WEB_VHS
-		mat.set_shader_parameter("interface_only", 1.0 if interface_only else 0.0)
-		screen.material = mat
-		_add_ui_grain()
-		_apply_enabled()
-		return
 	# Interface pass: no screen copy, just a faint scanline/vignette overlay.
 	_interface_mat = ShaderMaterial.new()
 	_interface_mat.shader = INTERFACE
@@ -112,7 +101,15 @@ func _ready() -> void:
 		_interface_mat.set_shader_parameter("hum", 0.0 if Settings.reduced_flash else 0.025)
 		screen.material = _interface_mat
 	else:
-		screen.material = screen.material.duplicate()
+		if _web:
+			# Web runs a streamlined 3-tap single-pass VHS signal shader on
+			# layer 0 (under the HUD) over Web's lowered 3D render scale,
+			# matching desktop's 240-line camcorder look without heavy taps.
+			var mat := ShaderMaterial.new()
+			mat.shader = WEB_VHS
+			screen.material = mat
+		else:
+			screen.material = screen.material.duplicate()
 		_interface_layer = CanvasLayer.new()
 		_interface_layer.layer = 5
 		add_child(_interface_layer)
@@ -123,9 +120,10 @@ func _ready() -> void:
 		_interface_layer.add_child(overlay)
 
 	_add_ui_grain()
-	get_tree().node_added.connect(_on_node_added)
-	_convert_tree.call_deferred(get_tree().root)
-	get_viewport().size_changed.connect(_apply_enabled)
+	if not _web:
+		get_tree().node_added.connect(_on_node_added)
+		_convert_tree.call_deferred(get_tree().root)
+		get_viewport().size_changed.connect(_apply_enabled)
 	_apply_enabled()
 
 
@@ -256,13 +254,7 @@ func _process(delta: float) -> void:
 			roll = _roll_amp * sin(PI * pow(p, 0.6)) * (1.0 - p * 0.3)
 	_update_grade(delta)
 
-	if _web:
-		var web := screen.material as ShaderMaterial
-		if web:
-			web.set_shader_parameter("glitch", _glitch)
-			web.set_shader_parameter("storm", _storm)
-			web.set_shader_parameter("flash", _flash)
-	elif not interface_only and screen.material is ShaderMaterial:
+	if not interface_only and screen.material is ShaderMaterial:
 		var m := screen.material as ShaderMaterial
 		m.set_shader_parameter("glitch", _glitch)
 		m.set_shader_parameter("storm", _storm)

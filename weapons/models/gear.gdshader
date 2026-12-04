@@ -64,7 +64,13 @@ void vertex() {
 void fragment() {
 	// ModelKit packs (kind + 0.5) / 8.0, centered in each kind's bin.
 	float kind = floor(COLOR.a * 8.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Compatibility shades directly in sRGB; linearizing vertex colour would
+	// crush dark gunmetal and wood toward black.
+	vec3 base = COLOR.rgb;
+#else
 	vec3 base = to_linear(COLOR.rgb);
+#endif
 	vec2 uv = UV * density;
 	vec4 t = texture(detail, uv / 64.0);
 	float grime = t.r;

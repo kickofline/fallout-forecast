@@ -50,12 +50,22 @@ float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
 	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// 3 octaves on WebGL2/Compatibility: ~40% cheaper sky ALU with matching 240p silhouette.
+	for (int i = 0; i < 3; i++) {
+		v += a * value_noise(p);
+		p = rot * p * 2.08 + vec2(11.3, 7.7);
+		a *= 0.50;
+	}
+	return v * 1.07;
+#else
 	for (int i = 0; i < 5; i++) {
 		v += a * value_noise(p);
 		p = rot * p * 2.08 + vec2(11.3, 7.7);
 		a *= 0.48;
 	}
 	return v;
+#endif
 }
 
 void sky() {
@@ -70,7 +80,11 @@ void sky() {
 	// Subtle distant town/suburb horizon haze glow (warm amber-magenta in calm/clearing, sickly green in acid).
 	vec3 town_glow_col = mix(vec3(0.38, 0.18, 0.28), vec3(0.18, 0.44, 0.14), acid_amount);
 	town_glow_col = mix(town_glow_col, vec3(0.68, 0.36, 0.24), clearing_amount * 0.82);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	float town_band = exp(-abs(y) * 9.0) * (0.36 + 0.28 * clearing_amount);
+#else
 	float town_band = exp(-abs(y) * 9.5) * (0.24 + 0.24 * clearing_amount);
+#endif
 	sky_col += town_glow_col * town_band;
 
 	if (y < 0.0) {
@@ -153,7 +167,13 @@ void sky() {
 			// Toxic green radioactive under-lighting on cloud bellies in Downpour / Acid Storm.
 			float acid_belly = 0.28 * smoothstep(0.28, 0.72, storm_intensity) + 0.88 * acid_amount;
 			float belly_pattern = smoothstep(0.20, 0.78, (1.0 - core_dark * 0.62) * (0.55 + 0.45 * crevice));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+			// Compatibility renders in sRGB where small additive terms lift less than in linear Forward+.
+			c_col += cloud_belly_color * (0.52 * storm_intensity) * belly_pattern;
+			c_col += vec3(0.28, 0.88, 0.26) * acid_belly * belly_pattern * (0.56 + 0.60 * (1.0 - up));
+#else
 			c_col += vec3(0.20, 0.82, 0.16) * acid_belly * belly_pattern * (0.35 + 0.48 * (1.0 - up));
+#endif
 
 			// Warm post-storm amber-rose rim on cloud undersides during Clearing.
 			if (clearing_amount > 0.01) {

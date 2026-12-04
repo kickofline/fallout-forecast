@@ -10,8 +10,9 @@ static func visible_client() -> bool:
 
 
 static func desktop() -> bool:
-	return visible_client() and not WebMaterials.enabled() and not WebMaterials.emulate_web_look() \
-		and RenderingServer.get_current_rendering_method() == "forward_plus"
+	# StormSurface, StormVeil, AcidSurface and BossWarning are unshaded,
+	# texture-free shaders that run fast on WebGL2 / Compatibility too.
+	return visible_client()
 
 
 static func surface(kind: int, dark: Color, mid: Color, light: Color) -> ShaderMaterial:
@@ -21,7 +22,8 @@ static func surface(kind: int, dark: Color, mid: Color, light: Color) -> ShaderM
 	material.set_shader_parameter("shadow_color", dark)
 	material.set_shader_parameter("mid_color", mid)
 	material.set_shader_parameter("rim_color", light)
-	material.set_shader_parameter("snap", 120.0 if Settings.retro_enabled else 0.0)
+	var snap := 0.0 if (OS.has_feature("web") or WebMaterials.emulate_web_look() or not Settings.retro_enabled) else 120.0
+	material.set_shader_parameter("snap", snap)
 	return material
 
 
