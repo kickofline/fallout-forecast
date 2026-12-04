@@ -323,9 +323,9 @@ func _build_desk_station(parent: Control) -> void:
 	_menu.add_child(_menu_grid)
 	_switch(_menu_grid, "02  CLOUD PLAY", _on_join, "system")
 	_suit_button = _switch(_menu_grid, "03  SUIT LOCKER", _on_suit, "default")
-	_feats_button = _switch(_menu_grid, "04  PATCH WALL", _open_feats, "default")
-	_settings_button = _switch(_menu_grid, "05  CRT TERMINAL", _on_settings, "default")
-	var quit := _switch(_menu_grid, "06  EJECT TAPE", _on_quit, "ghost")
+	_feats_button = _switch(_menu_grid, "04  ACHIEVEMENTS", _open_feats, "default")
+	_settings_button = _switch(_menu_grid, "05  SETTINGS", _on_settings, "default")
+	var quit := _switch(_menu_grid, "06  QUIT", _on_quit, "ghost")
 	quit.visible = not OS.has_feature("web")
 	_set_menu_enabled(false)
 

@@ -56,7 +56,7 @@ func _ready() -> void:
 	var led := FrontEndTheme.StatusLed.new(9.0, FrontEndTheme.ACID, true)
 	led.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(led)
-	var title := FrontEndTheme.label("SERVICE PATCH WALL  //  1987", 30, FrontEndTheme.AMBER_BRIGHT, 1)
+	var title := FrontEndTheme.label("ACHIEVEMENTS  //  1987", 30, FrontEndTheme.AMBER_BRIGHT, 1)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 

@@ -87,7 +87,7 @@ func _ready() -> void:
 	var main_box := _main_col
 	_resume_button = _button(main_box, ">  RESUME", _resume, RunTheme.AMBER, true, false)
 	var feats: Button
-	feats = _button(main_box, "*  FEATS", func():
+	feats = _button(main_box, "*  ACHIEVEMENTS", func():
 		var screen := FeatsScreen.new()
 		_deck.hide()
 		screen.closed.connect(func():
