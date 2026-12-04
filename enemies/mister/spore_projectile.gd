@@ -68,6 +68,7 @@ func launch(from: Vector3, target: Vector3, time: float) -> void:
 	_velocity = (target - from) / time + Vector3.UP * 0.5 * _gravity * time
 	if not _has_visuals:
 		return
+	_clear_marker()
 	_warning = _read_warning(time)
 	if cloudburst or (_desktop_visuals and _warning != Warning.DEFAULT):
 		_make_impact_cue()
@@ -173,6 +174,7 @@ func _update_impact_cue() -> void:
 
 func _physics_process(delta: float) -> void:
 	if GameManager.victory_locked or GameManager.finished:
+		_clear_marker()
 		queue_free()
 		return
 	_age += delta
@@ -190,6 +192,7 @@ func _physics_process(delta: float) -> void:
 		if _has_visuals:
 			CombatFX.acid_shield_splash(global_position, -_velocity.normalized(), acid)
 		Sound.play_at("spore_burst", global_position, -8.0)
+		_clear_marker()
 		queue_free()
 		return
 	global_position += step
@@ -202,11 +205,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_clear_marker()
+
+
+func _clear_marker() -> void:
 	if is_instance_valid(_marker):
+		_marker.hide()
 		_marker.queue_free()
+	_marker = null
+	_cue_material = null
 
 
 func _burst(at: Vector3) -> void:
+	_clear_marker()
 	if acid:
 		at = _acid_floor(at)
 	if _has_visuals:

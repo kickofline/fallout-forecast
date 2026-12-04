@@ -11,6 +11,7 @@ uniform float acid : hint_range(0.0, 1.0) = 0.0;
 uniform float rain : hint_range(0.0, 1.0) = 0.0;
 uniform float undertow : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning : hint_range(0.0, 1.5) = 0.0;
+uniform bool steady = false;
 // Per puddle, so neighbours don't bubble or steam in lockstep.
 uniform float time_offset = 0.0;
 uniform vec4 steam_color : source_color = vec4(0.52, 0.72, 0.48, 0.30);
@@ -37,7 +38,7 @@ void vertex() {
 	vec2 size;
 	// Only part of the set is live on a small puddle; all of it once grown.
 	float live = step(seed, 0.18 + growth * 0.92);
-	float t = TIME + time_offset;
+	float t = (steady ? 0.0 : TIME) + time_offset;
 	if (v_kind < 0.5) {
 		float ph = fract(t * (0.24 + 0.14 * seed) + seed * 7.31);
 		v_phase = ph;
@@ -69,17 +70,18 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float a = 0.0;
 	vec3 col = vec3(0.0);
+	float t = steady ? 0.0 : TIME;
 
 	if (v_kind < 0.5) {
 		// Slender curling acid vapor tendril (v = 0 at water, 1 at top).
 		float v = 1.0 - UV.y;
-		float sway = 0.24 * sin(v * 5.2 - TIME * 1.85 + v_seed * 12.6)
+		float sway = 0.24 * sin(v * 5.2 - t * 1.85 + v_seed * 12.6)
 			+ 0.11 * cos(v * 8.6 + v_seed * 23.1);
 		float width = mix(0.26, 0.58, v);
 		float dx = abs(p.x - sway) / max(width, 0.08);
 		float core = clamp(1.0 - dx, 0.0, 1.0);
 		float vert_env = smoothstep(0.0, 0.26, v) * smoothstep(1.0, 0.18, v);
-		float curl_tex = 0.68 + 0.32 * sin((p.x - sway) * 10.0 + v * 8.0 - TIME * 2.2);
+		float curl_tex = 0.68 + 0.32 * sin((p.x - sway) * 10.0 + v * 8.0 - t * 2.2);
 		float density = core * core * vert_env * curl_tex * v_alpha;
 		// Subtle retro Bayer dither so vapor reads cleanly through 240p VHS without milky banding.
 		float q = floor(density * 6.0 + bayer4(FRAGCOORD.xy)) / 6.0;

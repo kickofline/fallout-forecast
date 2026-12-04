@@ -245,6 +245,7 @@ func _warm_enemy_hazards(base: Vector3, right: Vector3, up: Vector3) -> void:
 		spore.set_physics_process(false)
 		var pool := SporeCloud.new()
 		pool.acid = acid
+		pool.settle_on_floor = false
 		pool.radius = 0.48
 		pool.position = spot
 		_holder.add_child(pool)
