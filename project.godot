@@ -36,6 +36,7 @@ SceneLoader="*res://game/scene_loader.gd"
 Perf="*res://game/perf.gd"
 Juice="*res://game/juice.gd"
 Telemetry="*res://game/telemetry.gd"
+Dispatch="*res://game/dispatch.gd"
 
 [display]
 

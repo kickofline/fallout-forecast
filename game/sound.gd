@@ -8,7 +8,7 @@ const RAIN_BUS := &"Rain"
 const BUSES := [&"Music", &"Weapons", &"Threats", &"UI", &"Ambience", &"Foley"]
 const UI_CUES := ["pickup", "lever", "reel_land", "crate_open", "decon", "revive", "storm_countdown",
 	"storm_arrival", "storm_clear", "incoming_group", "suit_beep", "kill_confirm", "multikill",
-	"vhs_glitch", "gun_supply_drop"]
+	"vhs_glitch", "gun_supply_drop", "eas_siren", "radio_squelch", "decon_hiss"]
 const AMBIENCE_CUES := ["downpour", "decon_spray", "dome_deploy", "dome_collapse",
 	"gun_dome_expand", "gun_bleach_burst", "gun_field_deploy", "gun_flare"]
 const FOLEY_CUES := ["reload", "rifle_reload", "shotgun_pump", "jam",
@@ -49,7 +49,7 @@ const CUE_TRIM_DB := {
 }
 ## Per-cue ceiling overrides for cue_gain (default -10 dB; weapon fire and
 ## thunder must cut cleanly through rain, wind and the darksynth score).
-const CUE_CAP_DB := {"thunder": -1.0, "player_hurt": -7.0}
+const CUE_CAP_DB := {"thunder": -1.0, "player_hurt": -7.0, "eas_siren": -7.0}
 const WEAPON_CAP_DB := -1.0
 const CLOSE_TELL_M := 12.0
 const TELL_HOLD := 0.32

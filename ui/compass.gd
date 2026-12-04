@@ -191,12 +191,21 @@ func _draw_objectives() -> void:
 		var x := _tape_x(angle)
 		var point := Vector2(x, _arc_y(x, 22.0))
 		var color := _objective_color(objective)
+		var pulse := bool(objective.get_meta("compass_pulse", false))
+		if pulse:
+			color.a *= _pulse_alpha()
 		if absf(angle) > ARC:
 			_edge_marker(point, angle, color)
+			if pulse:
+				_edge_marker(point + Vector2(-signf(angle) * 5.0, 0.0), angle, color)
 		else:
+			if pulse:
+				_pulse_ring(point, color)
 			_objective_icon(point, str(objective.get_meta("compass_icon", "")), color)
-		if absf(angle) <= best_angle:
-			best_angle = absf(angle)
+		# A training blip owns the distance readout while it is up.
+		var rank := absf(angle) - (360.0 if pulse else 0.0)
+		if rank <= best_angle:
+			best_angle = rank
 			nearest = objective
 	if nearest:
 		var distance := roundi(_camera_at.distance_to(nearest.global_position))
@@ -215,8 +224,25 @@ func _objective_icon(point: Vector2, icon: String, color: Color) -> void:
 			GameIcon.helmet_draw_glyph(self, point, "drop", color, 12.0)
 		"station":
 			GameIcon.helmet_draw_glyph(self, point, "supply", color, 11.0)
+		"shelter", "shower":
+			GameIcon.helmet_draw_glyph(self, point, icon, color, 13.0)
 		_:
 			_diamond(point, 4.5, color)
+
+
+## Training blips (game/onboarding.gd) breathe so they read as "go here now".
+func _pulse_alpha() -> float:
+	if Settings.reduced_flash:
+		return 1.0
+	return 0.62 + 0.38 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.6))
+
+
+func _pulse_ring(at: Vector2, color: Color) -> void:
+	if Settings.reduced_flash:
+		draw_arc(at, 9.0, 0.0, TAU, 20, Color(color, 0.55 * color.a), 1.2, true)
+		return
+	var t := fmod(Time.get_ticks_msec() / 1000.0 * 1.25, 1.0)
+	draw_arc(at, lerpf(6.0, 16.0, t), 0.0, TAU, 24, Color(color, (1.0 - t) * 0.9), 1.5, true)
 
 
 func _edge_marker(at: Vector2, angle: float, color: Color) -> void:
