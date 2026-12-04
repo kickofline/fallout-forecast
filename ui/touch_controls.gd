@@ -219,8 +219,16 @@ func _input(event: InputEvent) -> void:
 		if role is StringName:
 			if role == &"move":
 				_move_stick(event.position)
-			elif role == &"look" or (role == &"fire" and not _has_role(&"look")):
+			elif role == &"look":
 				_drag_look(event.index, event.position)
+			elif role == &"fire":
+				if _has_role(&"look"):
+					# Keep live anchor fresh for zero-jump handoff when look lifts.
+					_start_pos[event.index] = event.position
+					_last_pos[event.index] = event.position
+					_look_dragging[event.index] = false
+				else:
+					_drag_look(event.index, event.position)
 		return
 	if event.is_canceled():
 		_end_contact(event.index, event.position, true)
@@ -269,10 +277,10 @@ func _target(at: Vector2, pad := 4.0) -> Variant:
 func _drag_look(index: int, at: Vector2) -> void:
 	if not bool(_look_dragging.get(index, false)):
 		var start_at: Vector2 = _start_pos.get(index, at)
+		_last_pos[index] = at
 		if at.distance_to(start_at) < LOOK_DEADZONE * _unit:
 			return
 		_look_dragging[index] = true
-		_last_pos[index] = at
 		return
 	var prev_at: Vector2 = _last_pos.get(index, at)
 	_last_pos[index] = at
@@ -295,6 +303,8 @@ func _begin_contact(index: int, at: Vector2) -> void:
 			role = &"look"
 	if (role is int and role == -1) or _has_role(role):
 		return
+	if role is StringName and role == &"look" and _bars() and TouchInput.bar_look_active():
+		return
 	_contacts[index] = role
 	_start_pos[index] = at
 	_last_pos[index] = at
@@ -303,6 +313,15 @@ func _begin_contact(index: int, at: Vector2) -> void:
 		if hotbar != null:
 			hotbar.select_touch_cell(role, _holder())
 			_haptic(6)
+	elif role == &"look":
+		# Disarm any active in-overlay FIRE drag-look so it defers cleanly.
+		for other_idx: int in _contacts:
+			if _contacts[other_idx] is StringName and _contacts[other_idx] == &"fire":
+				var pos: Vector2 = _last_pos.get(other_idx, _start_pos.get(other_idx, Vector2.ZERO))
+				_start_pos[other_idx] = pos
+				_last_pos[other_idx] = pos
+				_look_dragging[other_idx] = false
+		TouchInput.set_canvas_look(true)
 	elif role == &"move":
 		# Floating stick: centre it under the thumb, kept on screen.
 		var margin := _stick_radius * 0.8 * _unit
@@ -347,6 +366,16 @@ func _end_contact(index: int, at: Vector2, canceled := false) -> void:
 		_stick_center = _stick_home
 		_stick_tip = _stick_home
 		TouchInput.movement = Vector2.ZERO
+	elif role == &"look":
+		if not _has_role(&"look"):
+			TouchInput.set_canvas_look(false)
+			# Smooth zero-jump handoff to any currently held FIRE finger.
+			for other_idx: int in _contacts:
+				if _contacts[other_idx] is StringName and _contacts[other_idx] == &"fire":
+					var pos: Vector2 = _last_pos.get(other_idx, _start_pos.get(other_idx, Vector2.ZERO))
+					_start_pos[other_idx] = pos
+					_last_pos[other_idx] = pos
+					_look_dragging[other_idx] = true
 	elif role in HELD_ACTIONS:
 		# Even a down/up pair delivered during one slow Web frame needs to
 		# reach the same gameplay polls as a longer button press.
@@ -399,6 +428,11 @@ func _poll_bars() -> void:
 		var css_delta := Vector2(float(l[0]), float(l[1]))
 		if css_delta != Vector2.ZERO:
 			_player.touch_look(css_delta)
+	if data.has("fl") and is_instance_valid(_player) and not _has_role(&"look"):
+		var fl: Array = data["fl"]
+		var fire_delta := Vector2(float(fl[0]), float(fl[1]))
+		if fire_delta != Vector2.ZERO:
+			_player.touch_look(fire_delta)
 	if data.has("h"):
 		var held: Dictionary = data["h"]
 		for key: String in held:
@@ -483,6 +517,7 @@ func _cancel_contacts() -> void:
 	_start_pos.clear()
 	_last_pos.clear()
 	_look_dragging.clear()
+	TouchInput.set_canvas_look(false)
 	TouchInput.reset_bars()
 	_stick_center = _stick_home
 	_stick_tip = _stick_home
