@@ -319,9 +319,9 @@ func _process(delta: float) -> void:
 		_wind.volume_linear = smoothstep(0.23, 1.0, _rain_gain) * lerpf(0.27, 0.09, _shelter_mix) * lerpf(1.0, 0.68, _tell_mix) * _thunder_duck_gain()
 
 
-## About -8 dB on rain and wind for the first two seconds of a strike, easing back.
+## About -5 dB on rain and wind for the first two seconds of a strike, easing back.
 func _thunder_duck_gain() -> float:
-	return lerpf(1.0, 0.4, clampf(_thunder_duck / 1.2, 0.0, 1.0))
+	return lerpf(1.0, 0.56, clampf(_thunder_duck / 1.2, 0.0, 1.0))
 
 
 func _update_dispatch_duck(real: float) -> void:
@@ -479,8 +479,8 @@ func play_thunder(volume_db := -1.0, pitch := 1.0) -> void:
 	if stream == null:
 		stream = _get_sfx("thunder")
 	if _play_stream(stream, cue_gain("thunder", volume_db), pitch, &"Thunder", WebPriority.FOREGROUND):
-		# The score sits near full scale; clear a real hole for the crack and roll.
-		Juice.duck_music(-11.0, 2.2)
+		# A gentle dip so the crack and roll read without the score dropping out.
+		Juice.duck_music(-5.0, 1.6)
 		_thunder_duck = 2.8
 		Perf.mark("thunder playback")
 
