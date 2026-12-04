@@ -4,7 +4,8 @@ shader_type canvas_item;
 // Renders subtle peripheral glass tint, curved specular sheen, acid drops that
 // hit, bead and run down the glass while the wearer is exposed (and slide off
 // when they reach shelter), rhythmic breath fog rising from the lower
-// respirator valves, faint edge smudge, and suit-breach gasket glow.
+// respirator valves, faint edge smudge, suit-breach gasket glow, and the
+// stressed-polycarbonate haze behind the VisorCracks fracture webs.
 
 // Acid drops: density (0 = clean glass), slide-off progress on reaching
 // shelter (0..1), time since the wet spell began, and the Acid Storm tint.
@@ -19,6 +20,11 @@ uniform float breach_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float hurt_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float reduced_flash : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 visor_shift = vec2(0.0, 0.0);
+// Crack cluster growth per corner (x upper-right, y lower-left, z upper-left,
+// w lower-right), breach-stage depth, and the stress-glint pulse.
+uniform vec4 crack_corners = vec4(0.0);
+uniform float crack_deep : hint_range(0.0, 1.0) = 0.0;
+uniform float crack_pulse : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -176,7 +182,26 @@ void fragment() {
 		alpha += gasket * 0.18;
 	}
 
-	// 7. Damage peripheral shock rim.
+	// 7. Stressed polycarbonate around each fracture cluster: a faint dark
+	// refraction shadow with a cool milky craze sheen, corners only (the
+	// sightline ellipse is masked out). Deepens and edge-lights at breach.
+	if (dot(crack_corners, vec4(1.0)) > 0.001) {
+		vec2 a = vec2(p.x * 1.333, p.y);
+		float c_ur = exp(-dot(a - vec2(1.20, -0.86), a - vec2(1.20, -0.86)) * 5.0) * crack_corners.x;
+		float c_ll = exp(-dot(a - vec2(-1.21, 0.86), a - vec2(-1.21, 0.86)) * 5.5) * crack_corners.y;
+		float c_ul = exp(-dot(a - vec2(-1.20, -0.84), a - vec2(-1.20, -0.84)) * 5.8) * crack_corners.z;
+		float c_lr = exp(-dot(a - vec2(1.21, 0.85), a - vec2(1.21, 0.85)) * 6.0) * crack_corners.w;
+		float stress = (c_ur + c_ll + c_ul + c_lr) * smoothstep(0.86, 1.08, length(p));
+		float craze = smoothstep(0.55, 0.9, vnoise(uv * vec2(42.0, 31.0)) * vnoise(uv * vec2(9.0, 7.0) + 3.1));
+		vec3 shadow = vec3(0.0, 0.012, 0.02);
+		col = mix(col, shadow, clamp(stress * (0.55 + 0.35 * crack_deep), 0.0, 0.8));
+		col = mix(col, vec3(0.70, 0.86, 0.92), clamp(stress * craze * (0.45 + 0.8 * crack_pulse), 0.0, 0.6));
+		alpha += stress * (0.10 + 0.08 * crack_deep) + stress * craze * 0.05 + stress * crack_pulse * 0.06;
+		float b_pulse = 0.78 + 0.22 * sin(TIME * 5.2) * (1.0 - reduced_flash);
+		col = mix(col, vec3(0.95, 0.24, 0.18), clamp(stress * crack_deep * 0.35 * b_pulse, 0.0, 0.5));
+	}
+
+	// 8. Damage peripheral shock rim.
 	if (hurt_amount > 0.01) {
 		float rim = smoothstep(0.58, 1.12, rad) * hurt_amount;
 		col = mix(col, vec3(0.95, 0.14, 0.16), clamp(rim * 0.85, 0.0, 1.0));
