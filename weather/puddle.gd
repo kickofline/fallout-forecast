@@ -6,6 +6,10 @@ extends Area3D
 ##
 ## Growth follows WeatherManager.storm_intensity, which every client already
 ## has, so each client grows its puddles locally; nothing is networked.
+##
+## It looks and sounds harmful before you step in: a sickly acid tint that
+## deepens as it grows, steam wisps and popping bubbles (puddle_hazard.gdshader,
+## animated on the GPU) and a quiet hiss you only hear up close.
 
 @export var max_radius := 2.5
 ## Seconds of full-intensity rain to grow from dry to max_radius.
@@ -32,6 +36,16 @@ static var _marked_first_wet := false
 static var _hazard_mesh: TorusMesh
 static var _quad_mesh: QuadMesh
 const PUDDLE_SHADER := preload("res://weather/puddle.gdshader")
+const HAZARD_SHADER := preload("res://weather/puddle_hazard.gdshader")
+const HISS_PATH := "res://assets/audio/sfx/puddle_hiss.wav"
+## The hiss only plays within this many metres of the puddle's edge.
+const HISS_RANGE := 7.0
+const STEAM_SPRITES := 5
+const BUBBLE_SPRITES := 9
+static var _hazard_fx_mesh: ArrayMesh
+var _hazard_fx: MeshInstance3D
+var _hazard_mat: ShaderMaterial
+var _hiss: AudioStreamPlayer3D
 
 
 func _ready() -> void:
@@ -48,7 +62,7 @@ func _ready() -> void:
 		_mesh.free()
 		_apply()
 		return
-	_use_shader = not OS.has_feature("web")
+	_use_shader = not WebMaterials.emulate_web_look()
 	if _use_shader:
 		if _quad_mesh == null:
 			_quad_mesh = QuadMesh.new()
@@ -98,13 +112,70 @@ func _ready() -> void:
 		_hazard_rim.scale.y = 0.1
 		_hazard_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_mesh.add_child(_hazard_rim)
+		# Sickly glow that deepens with growth (set in _physics_process).
+		_material.emission_enabled = true
+		_material.emission = Color(0.36, 0.75, 0.12)
+		_material.emission_energy_multiplier = 0.0
+	_add_hazard_fx()
 	_apply()
 	_settle_water.call_deferred()
 
 
+func _exit_tree() -> void:
+	if _hiss:
+		_hiss.stop()
+
+
+## Steam and bubbles: one shared sprite mesh, animated in the shader.
+func _add_hazard_fx() -> void:
+	if _hazard_fx_mesh == null:
+		_hazard_fx_mesh = _build_hazard_mesh()
+	_hazard_mat = ShaderMaterial.new()
+	_hazard_mat.shader = HAZARD_SHADER
+	_hazard_mat.set_shader_parameter("time_offset", fmod(absf(global_position.x * 1.7 + global_position.z * 0.9), 50.0))
+	_hazard_fx = MeshInstance3D.new()
+	_hazard_fx.name = "HazardFX"
+	_hazard_fx.mesh = _hazard_fx_mesh
+	_hazard_fx.material_override = _hazard_mat
+	_hazard_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hazard_fx.visibility_range_end = 24.0 if WebMaterials.emulate_web_look() else 34.0
+	_hazard_fx.rotation.y = fmod(global_position.x * 0.53 + global_position.z * 0.29, TAU)
+	_hazard_fx.position.y = 0.02
+	_mesh.add_child(_hazard_fx)
+
+
+static func _build_hazard_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6131
+	var corners := [Vector2(-0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, -0.5), Vector2(-0.5, -0.5)]
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for i in STEAM_SPRITES + BUBBLE_SPRITES:
+		var steam := i < STEAM_SPRITES
+		var count := STEAM_SPRITES if steam else BUBBLE_SPRITES
+		var index := i if steam else i - STEAM_SPRITES
+		# Evenly spread seeds so a small puddle shows a few of each.
+		var seed_value := (index + rng.randf_range(0.05, 0.95)) / count
+		var spread := 0.55 if steam else 0.78
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * spread
+		var at := Vector3(cos(a) * r, 0.0 if steam else 0.05, sin(a) * r)
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(Color(seed_value, 0.0 if steam else 1.0, 0.0, 1.0))
+			st.set_uv(uvs[k])
+			st.set_uv2(corners[k])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(at)
+	var mesh := st.commit()
+	# Sprites expand in view space and steam rises: cull on the real volume.
+	mesh.custom_aabb = AABB(Vector3(-1.2, -0.2, -1.2), Vector3(2.4, 2.4, 2.4))
+	return mesh
+
+
 ## Puddle markers sit at slightly different heights from the road under them
 ## (Pinecrest's are at 0 on a 6-8 cm road), so the disc could end up buried.
-## Rest it just above whatever floor is under the marker.
+## Rest it above the floor and thin visual overlays such as gravel trails.
 func _settle_water() -> void:
 	await get_tree().physics_frame
 	if not is_inside_tree():
@@ -113,7 +184,7 @@ func _settle_water() -> void:
 	var query := PhysicsRayQueryParameters3D.create(from, global_position + Vector3.DOWN * 0.6, 1)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		_mesh.position.y = (hit.position as Vector3).y - global_position.y + 0.03
+		_mesh.position.y = (hit.position as Vector3).y - global_position.y + 0.06
 
 
 var _tick_elapsed := 0.0
@@ -127,6 +198,8 @@ func _physics_process(delta: float) -> void:
 	_tick_elapsed = 0.0
 	var raining := WeatherManager.is_raining()
 	if not raining and growth <= 0.0:
+		if _hiss and _hiss.playing:
+			_hiss.stop()
 		return
 	var intensity := WeatherManager.storm_intensity
 	if raining:
@@ -139,6 +212,11 @@ func _physics_process(delta: float) -> void:
 	if not _draw_water:
 		return
 	var acid := clampf((intensity - 0.7) / 0.3, 0.0, 1.0)
+	if _hazard_fx and _mesh.visible:
+		_hazard_mat.set_shader_parameter("growth", growth)
+		_hazard_mat.set_shader_parameter("acid", acid if raining else 0.0)
+		_hazard_mat.set_shader_parameter("rain", intensity if raining else 0.0)
+	_update_hiss(acid if raining else 0.0)
 	var undertow := 0.0
 	if GameManager.has_mutation("undertow"):
 		undertow = 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
@@ -149,11 +227,13 @@ func _physics_process(delta: float) -> void:
 		_shader_material.set_shader_parameter("acid_amount", acid if raining else 0.0)
 		_shader_material.set_shader_parameter("is_raining", 1.0 if raining else 0.0)
 		_shader_material.set_shader_parameter("undertow_mix", undertow)
+		_shader_material.set_shader_parameter("growth", growth)
 	else:
 		var base := color.lerp(acid_color, clampf(intensity, 0.0, 1.0) if raining else 0.0)
 		if undertow > 0.0:
 			base = base.lerp(Color(0.22, 0.82, 0.9, 0.88), undertow)
 		_material.albedo_color = base
+		_material.emission_energy_multiplier = growth * (0.12 + 0.4 * (acid if raining else 0.0))
 		if raining and growth > 0.3 and randf() < intensity * 0.35:
 			_ripple()
 
@@ -203,6 +283,31 @@ func _ripple() -> void:
 		ring.queue_free())
 
 
+## Gentle fizz, only for the local camera and only up close.
+func _update_hiss(acid: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var near := growth > 0.12 and cam != null \
+		and cam.global_position.distance_to(global_position) < HISS_RANGE + radius()
+	if not near:
+		if _hiss and _hiss.playing:
+			_hiss.stop()
+		return
+	if _hiss == null:
+		_hiss = AudioStreamPlayer3D.new()
+		_hiss.name = "Hiss"
+		_hiss.stream = load(HISS_PATH) as AudioStreamWAV
+		_hiss.bus = &"Ambience"
+		_hiss.unit_size = 1.6
+		_hiss.max_distance = HISS_RANGE + max_radius + 1.0
+		if OS.has_feature("web"):
+			_hiss.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		add_child(_hiss)
+	_hiss.volume_db = -20.0 + 6.0 * growth + 3.0 * acid
+	if not _hiss.playing:
+		var offset := fposmod(global_position.x * 0.731 + global_position.z * 0.319, _hiss.stream.get_length())
+		_hiss.play(offset)
+
+
 func radius() -> float:
 	return max_radius * growth
 
@@ -232,6 +337,8 @@ func _apply() -> void:
 			_marked_first_wet = true
 			Perf.mark("first puddle visible")
 		_mesh.visible = wet
+		if not wet and _hiss and _hiss.playing:
+			_hiss.stop()
 		if _hazard_rim:
 			_hazard_rim.visible = wet and WeatherManager.is_raining()
 		if _use_shader and _shader_material:

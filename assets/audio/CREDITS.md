@@ -10,3 +10,4 @@
 - Weather infected and incoming-group cues synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_weather_enemy_sfx.py`.
 - Suit exposure cues (Geiger tick, acid sizzle and puddle bubbling loops, suit-seal relief hiss) synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_exposure_sfx.py`.
 - First-run training cues (emergency-broadcast siren, dispatcher radio squelch, decon shower hiss) synthesized for Fallout Forecast. Regenerate them with `tools/audio/gen_onboarding_sfx.py`.
+- Acid puddle hiss loop synthesized for Fallout Forecast. Regenerate it with `tools/audio/gen_puddle_sfx.py`.
