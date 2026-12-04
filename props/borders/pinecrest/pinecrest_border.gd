@@ -112,6 +112,10 @@ func _ready() -> void:
 	_build_workshop()
 	_build_town_hall()
 	_build_fill()
+	# Own RNG draw so the seeded scenery built after it stays identical.
+	var rng_state := _rng.state
+	_build_combat_cover()
+	_rng.state = rng_state
 	if _visuals:
 		_build_breaches()
 		_build_ground_beyond()
@@ -691,7 +695,8 @@ func _build_fill() -> void:
 	_crate(Vector3(33.6, 0, 61.6), 8.0, Vector3(1.2, 1.1, 1.2), OLIVE)
 	_crate(Vector3(35.0, 0, 61.9), -5.0, Vector3(1.2, 0.6, 1.2), OLIVE)
 	_crate(Vector3(34.3, 0, 60.3), 20.0, Vector3(1.0, 0.55, 0.8), "6b5a3a")
-	_car_wreck(Vector3(52.5, 0, 48.5), 32.0, "4a5233")
+	# Swung clear of the barrels so the corner behind GasBack isn't a pocket.
+	_car_wreck(Vector3(50.0, 0, 49.0), 75.0, "4a5233")
 	_jersey(Vector3(40.0, 0, 49.6), 5.0)
 	_jersey(Vector3(43.1, 0, 49.9), 5.0)
 	# North park: second table and a Guard supply stack.
@@ -709,6 +714,51 @@ func _build_fill() -> void:
 	# Visual-only ground wear so the verges don't read as untouched lawn.
 	if _visuals:
 		_ground_wear()
+
+
+## Interior cover from the level-design pass. Same batched helpers and
+## palette as the fill, so it adds collision on every peer but no materials,
+## draw calls or lights. Vans (1.9 m) block head-height sight; jerseys,
+## sandbags, hedges and tables are crouch cover. Every piece leaves at least
+## 2 m of walkable gap to its neighbours.
+func _build_combat_cover() -> void:
+	# Main Street: two jackknifed vans split the 130 m street so neither
+	# checkpoint has a straight line to the spawn awning. The north sidewalk
+	# (z -5..-8) stays clear end to end as the deliberate rifle lane.
+	_car_wreck(Vector3(-14.5, 0, -1.4), 62.0, "3f5f7a", true)
+	_car_wreck(Vector3(31.5, 0, 3.0), 116.0, "e6e3da", true)
+	_car_wreck(Vector3(-45.5, 0, 2.2), 100.0, "7a2f2f")
+	# CD supply pallets past each awning end cut the south sidewalk lane, so
+	# the spawn awning sees ~25 m along the shopfronts, not the whole street.
+	_supply_stack(Vector3(-47.0, 0, 7.3), 8.0)
+	_supply_stack(Vector3(25.6, 0, 7.3), -6.0)
+	_sandbag_wall(Vector3(-48.0, 0, -11.6), Vector3(-43.0, 0, -11.6))
+	# Pinecrest Lane mouth: the Guard's real line behind the story sawhorses.
+	# Cover for the Crate2 drop without closing the lane.
+	_jersey(Vector3(-6.4, 0, -14.0), 70.0)
+	_jersey(Vector3(6.6, 0, -14.6), -65.0)
+	_sandbag_wall(Vector3(-3.0, 0, -16.2), Vector3(1.0, 0, -16.2))
+	# North park lawn: hedge row and tables so the Crate9 drop is contestable.
+	_hedge(Vector3(-51.0, 0, -40.0), Vector3(-43.0, 0, -40.0))
+	_picnic_table(Vector3(-37.5, 0, -45.5), 20.0)
+	_picnic_table(Vector3(-52.5, 0, -33.5), -15.0)
+	# North-east backyards: crouch cover around the Crate10 drop.
+	_hedge(Vector3(47.0, 0, -31.0), Vector3(53.0, 0, -31.0))
+	_picnic_table(Vector3(37.5, 0, -31.5), 10.0)
+	# South lots: cover around the Crate5 / Crate6 drops.
+	_car_wreck(Vector3(24.0, 0, 40.5), 35.0, "4f6b4a", true)
+	_jersey(Vector3(30.0, 0, 35.0), 90.0)
+	_jersey(Vector3(-17.0, 0, 33.0), 90.0)
+	_crate(Vector3(-11.5, 0, 35.5), 15.0, Vector3(1.2, 1.1, 1.2), OLIVE)
+	_crate(Vector3(-11.0, 0, 36.9), -8.0, Vector3(1.0, 0.6, 0.9), "6b5a3a")
+
+
+## Two-high Civil Defense pallet (1.8 m): blocks head-height sight.
+func _supply_stack(c: Vector3, yaw: float) -> void:
+	_crate(c, yaw, Vector3(1.2, 1.0, 1.2), OLIVE)
+	_solid(c + Vector3.UP * 1.4, Vector3(1.0, 0.8, 1.0), yaw + 9.0)
+	_box("6b5a3a", c + Vector3.UP * 1.4, Vector3(1.0, 0.8, 1.0), Vector3(0, yaw + 9.0, 0))
+	_box(OLIVE_DK, c + Vector3.UP * 1.81, Vector3(0.9, 0.02, 0.3), Vector3(0, yaw + 9.0, 0))
 
 
 func _sandbag_visual(c: Vector3, along: Vector3, length: float, height: float, depth: float) -> void:
