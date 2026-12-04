@@ -334,7 +334,7 @@ which also reveals and shocks enemies. Sound/visual only on the client.
 ## 11. Calm, mutation draft, pings, pause, endless tape
 
 - **Ready-up** in Calm/Clearing (when > 3 s remain): `GameManager._request_ready()`.
-- **Mutation draft** (Calm of wave 2+): `GameManager/MutationRoll._deal_rpc(enemy, dealt)`
+- **Mutation draft** (wave 2+ Mutation Roll phase `1`, after Calm and before Drizzle): `GameManager/MutationRoll._deal_rpc(enemy, dealt)`
   → show `dealt` (three player-mutation ids, names in game-data.json) and the
   forecast enemy mutation `enemy` (may be `""`); vote with
   `GameManager/MutationRoll._request_vote(index)` (0–2, changeable). Tally:

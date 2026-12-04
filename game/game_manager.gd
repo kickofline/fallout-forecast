@@ -411,6 +411,18 @@ var _ready_peers := {}
 var ready_count := 0
 
 
+## Host: wave 2+ gets one Mutation Draft, between its Calm and its Drizzle.
+func needs_draft(wave: int) -> bool:
+	return run_active and wave >= 2 and _drafted_wave < wave
+
+
+## Host: a Mutation Roll with nothing to draft (dev jumps, a repeated wave)
+## moves straight on to the storm.
+func _skip_empty_roll(wave: int) -> void:
+	if is_host() and run_active and WeatherManager.phase == WeatherManager.Phase.MUTATION_ROLL 			and WeatherManager.wave == wave and mutations.stage == "" and not WeatherManager.hold:
+		WeatherManager.next_phase()
+
+
 func can_ready_up() -> bool:
 	return run_active and not finished and not WeatherManager.hold \
 			and WeatherManager.phase in [WeatherManager.Phase.CALM, WeatherManager.Phase.CLEARING] \
@@ -472,19 +484,21 @@ func _on_phase_changed(phase: int, _wave: int) -> void:
 		WeatherManager.Phase.DRIZZLE:
 			crates.start_drizzle()
 		WeatherManager.Phase.CALM:
+			# A real breather: stations restock, the supply drop launches a
+			# beat later (wave 2+), and nothing blocks the screen. The
+			# Mutation Draft waits until Calm hands over (Phase.MUTATION_ROLL).
 			crates.start_calm()
 			# Clear weather: showers refill one charge.
 			if decon_charges < decon_max:
 				_set_decon(decon_charges + 1)
-			# Right after a cleared wave the Mutation Draft opens inside Calm.
-			# It holds the Calm countdown until the result shows.
-			if _wave >= 2 and _drafted_wave < _wave:
+		WeatherManager.Phase.MUTATION_ROLL:
+			# Right before the next storm: the draft holds the cycle and its
+			# result advances WeatherManager into Drizzle.
+			if needs_draft(_wave):
 				_drafted_wave = _wave
 				mutations.begin()
-		WeatherManager.Phase.MUTATION_ROLL:
-			# Legacy phase value (never entered by next_phase any more).
-			if mutations.stage == "":
-				mutations.begin()
+			elif mutations.stage == "":
+				_skip_empty_roll.call_deferred(_wave)
 		WeatherManager.Phase.DOWNPOUR:
 			if _wave == WeatherManager.FINAL_WAVE:
 				spawn_boss()

@@ -15,6 +15,8 @@ const VENDING_PRICES := [11, 18, 6, 6]
 ## Two regular scrap pickups buy a Tuned primary during the first intermission.
 const WAVE_TWO_PRIMARY_PRICE := 10
 const VENDING_LEGENDARY_CHANCE := 0.05
+## Seconds into Calm before the between-wave drop launches (after the wave-clear call).
+const DROP_LAUNCH_DELAY := 2.0
 const EARLY_VENDING_POOLS := [
 	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer"],
 	["harpoon", "leaf_blower", "battery_zapper"],
@@ -34,6 +36,9 @@ var _drop_wave := 0
 var _launched_wave := 0
 var _pending_drop := false
 var _retry_drop_at := 0.0
+## Wave whose between-wave drop launches at _launch_drop_at (0 = none queued).
+var _launch_wave := 0
+var _launch_drop_at := 0.0
 var _clock := 0.0
 
 func begin_run() -> void:
@@ -47,6 +52,8 @@ func begin_run() -> void:
 	last_drop_position = Vector3.INF
 	_pending_drop = false
 	_retry_drop_at = 0.0
+	_launch_wave = 0
+	_launch_drop_at = 0.0
 	_clock = 0.0
 	if is_instance_valid(airdrop):
 		airdrop.queue_free()
@@ -70,6 +77,8 @@ func _physics_process(delta: float) -> void:
 	if not Net.is_host() or not GameManager.run_active or GameManager.finished:
 		return
 	_clock += delta
+	if _launch_wave == WeatherManager.wave and _clock >= _launch_drop_at:
+		_launch_drop()
 	# Drops land during Calm; Drizzle is a fallback if the navmesh wasn't ready.
 	if _pending_drop and _clock >= _retry_drop_at and WeatherManager.phase in [WeatherManager.Phase.CALM,
 			WeatherManager.Phase.MUTATION_ROLL, WeatherManager.Phase.DRIZZLE]:
@@ -89,7 +98,16 @@ func start_calm() -> void:
 		if is_instance_valid(station):
 			_restock(station as SupplyStation)
 	# Wave 1 Calm is starter-pick time; every later Calm gets a between-wave drop.
+	# It launches a beat into Calm so its call never lands on the wave-clear line.
 	if WeatherManager.wave < 2 or _launched_wave == WeatherManager.wave:
+		return
+	_launch_wave = WeatherManager.wave
+	_launch_drop_at = _clock + DROP_LAUNCH_DELAY
+
+func _launch_drop() -> void:
+	_launch_wave = 0
+	if _launched_wave == WeatherManager.wave or WeatherManager.phase not in [WeatherManager.Phase.CALM,
+			WeatherManager.Phase.MUTATION_ROLL, WeatherManager.Phase.DRIZZLE]:
 		return
 	if is_instance_valid(airdrop) and not airdrop.opened:
 		_remove_drop(_run, false)
@@ -115,7 +133,11 @@ func _drop_banner(wave: int) -> Array:
 ## The between-wave drop stays through the wave if unopened; this only
 ## retries a Calm launch that couldn't find a landing spot yet.
 func start_drizzle() -> void:
-	if Net.is_host() and _pending_drop and _launched_wave != WeatherManager.wave:
+	if not Net.is_host():
+		return
+	if _launch_wave == WeatherManager.wave:
+		_launch_drop()
+	elif _pending_drop and _launched_wave != WeatherManager.wave:
 		_try_spawn_airdrop()
 
 func _try_spawn_airdrop() -> void:
@@ -132,6 +154,7 @@ func _try_spawn_airdrop() -> void:
 
 func end_wave() -> void:
 	_pending_drop = false
+	_launch_wave = 0
 	if is_instance_valid(airdrop) and not airdrop.opened:
 		_remove_drop(_run, false)
 		Net.rpc_to_run(_remove_drop, [_run, false])

@@ -1,5 +1,5 @@
 extends Control
-## Cold open on the 1987 Civil Defense VCR deck, then switch into Station 03's
+## Cold open on the 1987 Civil Defense VCR deck, then switch into WX-03's
 ## live 3D Ready-Room with camera transitions between the Broadcast Desk,
 ## Decon Suit Locker, and CRT Calibration Terminal.
 
@@ -200,7 +200,7 @@ func _build_playback_menu() -> void:
 	var play_lbl := FrontEndTheme.label("PLAY  //  EBS-87", 20, FrontEndTheme.PAPER, 2)
 	top.add_child(play_lbl)
 
-	_station_tag = FrontEndTheme.label("STATION 03 : BROADCAST DESK", 18, FrontEndTheme.AMBER, 2)
+	_station_tag = FrontEndTheme.label("WX-03 : BROADCAST DESK", 18, FrontEndTheme.AMBER, 2)
 	_station_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_station_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_station_tag)
@@ -812,7 +812,7 @@ func _on_settings() -> void:
 	_desk_view.hide()
 	_suit_panel.hide()
 	_settings_panel.show()
-	_station_tag.text = "STATION 03 : CRT CALIBRATION TERMINAL"
+	_station_tag.text = "WX-03 : CRT CALIBRATION TERMINAL"
 	if _room:
 		_room.set_station("terminal")
 	_settings_initial.grab_focus()
@@ -838,7 +838,7 @@ func _on_suit() -> void:
 	_desk_view.hide()
 	_settings_panel.hide()
 	_suit_panel.show()
-	_station_tag.text = "STATION 03 : DECON LOCKER 01"
+	_station_tag.text = "WX-03 : DECON LOCKER 01"
 	if _room:
 		_room.set_station("suit")
 		_room.set_suit_look(_suit_rig.color, _suit_rig.skin, false)
@@ -855,7 +855,7 @@ func _on_back() -> void:
 	_settings_panel.hide()
 	_suit_panel.hide()
 	_desk_view.show()
-	_station_tag.text = "STATION 03 : BROADCAST DESK"
+	_station_tag.text = "WX-03 : BROADCAST DESK"
 	if _room:
 		_room.set_station("desk")
 		_room.set_suit_look(Settings.suit_color, Settings.suit_skin, false)

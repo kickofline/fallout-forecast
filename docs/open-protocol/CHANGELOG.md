@@ -24,6 +24,23 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-04 — Mutation draft moves after Calm (Mutation Roll phase is live again)
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23` (unchanged)
+- **Tiers affected:** Common, Thin, Full (phase sequence only; no message, RPC, or layout changes).
+- **Breaking:** No. Clients that already handle every phase id and every `MutationRoll` RPC keep working.
+- **Changes:**
+  - Between waves the host now runs **Clearing → Calm → Mutation Roll (wave 2+) → Drizzle**. Wave 1 Calm still goes straight to Drizzle.
+  - Calm no longer opens the draft and is never held: its timer counts down normally and ready-up (`GameManager._request_ready`, Thin button `1024`) works for the whole Calm. Ready-up stays unavailable during Mutation Roll.
+  - `WeatherManager._receive_phase(new_phase = 1, wave, time_left)` (Mutation Roll) is sent again on wave 2+ after Calm ends, with `time_left = 16.0`. `MutationRoll._deal_rpc(enemy, dealt)` follows it, and the draft holds the phase until `_result_rpc` plus the 2.2 s result beat; the host then sends phase `2` (Drizzle) for the same wave.
+  - The wave 2+ supply drop (`CrateManager._announce_drop` / `_airdrop_spawn`) now launches ~2.0 s after Calm starts instead of at the Calm phase change.
+  - `game-data.json` → `weather.phases[1]` is now `"mutation_roll"` (was `"mutation_roll (legacy, never entered)"`).
+  - Thin `weather.phase` still reports phase `1` as `"calm"`; `draft` / `draft_done` events are unchanged but now arrive after Calm instead of at its start.
+- **Client action:**
+  - **Thin:** None required. Expect `draft` after the Calm timer runs out (or everyone readies up) rather than at the start of Calm, and expect `phase_time_left` to restart while the draft is open.
+  - **Full:** Treat phase id `1` as a live phase: show the draft when `_deal_rpc` arrives, hide the Calm/ready-up UI, and do not start a storm countdown into phase `1` (only Calm on wave 1 leads straight into Drizzle). Reload `game-data.json` if you display phase names.
+- **Docs updated:** `CHANGELOG.md`, `spec-full.md`, `spec-thin.md`, `client-responsibilities.md`, `game-reference.md`, `game-data.json`, `open-protocol-schema.json`, `rpc-catalog.md`.
+
 ## 2026-12-04 — Gun Upgrade Workbench on Supply Cabinets & Tier 3 (`PROTOTYPE`)
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23`

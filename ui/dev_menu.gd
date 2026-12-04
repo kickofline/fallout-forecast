@@ -639,7 +639,14 @@ func _next_phase() -> void:
 
 
 func _mutation_draft() -> void:
+	if not _host_only():
+		return
 	_set_phase(WeatherManager.Phase.MUTATION_ROLL, WeatherManager.wave)
+	# Force a draft even on wave 1 or after this wave already drafted; its
+	# result still advances the roll into Drizzle.
+	if GameManager.mutations.stage == "":
+		GameManager.set("_drafted_wave", maxi(int(GameManager.get("_drafted_wave")), WeatherManager.wave))
+		GameManager.mutations.begin()
 
 
 func _grant_mutation() -> void:

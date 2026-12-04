@@ -316,8 +316,9 @@ automatically by walking within reach; weapons/items need Interact.
 `weather` = `{phase, intensity, wave, phase_time_left, lightning}`:
 `phase` ∈ `calm`, `drizzle`, `downpour`, `acid_storm` (reported while the storm
 is at full intensity, i.e. wave-5 downpour), `clearing`; `intensity` storm
-strength [0,1]; `wave` ≥ 1; `phase_time_left` seconds (the Calm timer pauses
-during a mutation draft; Downpour can last past 0 until the wave is cleared);
+strength [0,1]; `wave` ≥ 1; `phase_time_left` seconds (the wave 2+ Mutation
+Roll phase between Calm and Drizzle reports as `calm` while the draft is open;
+Downpour can last past 0 until the wave is cleared);
 `lightning` true if any strike happened since your previous snapshot.
 
 `run` = `{alive_enemies, wave, endless, shared_decon, score}`:
@@ -460,7 +461,7 @@ Ignore unknown `e` values.
 
 ## 10. Draft and tape choices
 
-- **Mutation draft** (wave 2+, start of Calm):
+- **Mutation draft** (wave 2+, after Calm, right before Drizzle):
   `{"t":"draft","kind":"mutation","cards":[{"id","title","desc","icon"}, ...],"time_left":14.0}`
   — up to three cards; `icon` equals `id` (see
   [game-data.json](game-data.json) `player_mutations`). Vote with

@@ -15,6 +15,12 @@ const KEYS := [KEY_1, KEY_2, KEY_3]
 const KP_KEYS := [KEY_KP_1, KEY_KP_2, KEY_KP_3]
 const PAD_HINTS := ["◀", "▲", "▶"]
 const CARD_SIZE := Vector2(252, 304)
+## Bottom band kept clear for the dispatcher caption (its panel sits 102-134 px
+## above the bottom edge) and the HUD under it.
+const BOTTOM_CLEAR := 142
+const TOP_CLEAR := 8
+## Alpha of the cards that lost the draft while the result shows.
+const LOSER_ALPHA := 0.28
 
 var _root: Control
 var _backdrop: _DraftBackdrop
@@ -109,10 +115,18 @@ func _build_ui() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_backdrop)
 
+	# The draft lives above the bottom band so its footer never sits under the
+	# dispatcher's caption.
+	var frame := MarginContainer.new()
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_theme_constant_override("margin_top", TOP_CLEAR)
+	frame.add_theme_constant_override("margin_bottom", BOTTOM_CLEAR)
+	_root.add_child(frame)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(center)
+	frame.add_child(center)
 
 	_stage = VBoxContainer.new()
 	_stage.custom_minimum_size = Vector2(792, 0)
@@ -243,23 +257,41 @@ func _apply_card_styles() -> void:
 		_cards[i].set_state(is_focused, is_voted, is_winner, is_loser, multi)
 
 
+## Resting opacity: every card is fully lit except the losers of a resolved draft.
+func _card_alpha(i: int) -> float:
+	return LOSER_ALPHA if _winner >= 0 and i != _winner else 1.0
+
+
+func _card_scale(i: int) -> Vector2:
+	var local_pick: int = GameManager.mutations.local_pick if GameManager.mutations else -1
+	var lifted := _winner < 0 and (i == _focused or i == local_pick)
+	return Vector2.ONE * (1.03 if lifted and not Settings.reduced_flash else 1.0)
+
+
+## Snap every dealt card to its resting look (stops any deal/focus tween).
+func _settle_cards() -> void:
+	_kill_card_tweens()
+	for i in _card_count:
+		_cards[i].pivot_offset = _cards[i].size * 0.5
+		_cards[i].modulate.a = _card_alpha(i)
+		_cards[i].scale = _card_scale(i)
+
+
+## Focus changes retarget scale AND opacity, so cutting a deal tween short can
+## never strand a card invisible or edge-on.
 func _animate_card_focus() -> void:
 	if Settings.reduced_flash:
-		for i in _card_count:
-			_cards[i].scale = Vector2.ONE
+		_settle_cards()
 		return
-	var local_pick: int = GameManager.mutations.local_pick if GameManager.mutations else -1
 	for i in _card_count:
 		if _card_tweens[i] is Tween and _card_tweens[i].is_valid():
 			_card_tweens[i].kill()
 		var card := _cards[i]
 		card.pivot_offset = card.size * 0.5
-		var lifted := i == _focused or i == local_pick
-		var target := Vector2.ONE * (1.03 if lifted else 1.0)
-		var tween := card.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		var tween := card.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
 		_card_tweens[i] = tween
-		tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tween.tween_property(card, "scale", target, 0.11)
+		tween.tween_property(card, "modulate:a", _card_alpha(i), 0.1)
+		tween.tween_property(card, "scale", _card_scale(i), 0.11) 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _kill_fade_tween() -> void:
@@ -301,11 +333,11 @@ func _reveal_root(animate_deal := false) -> void:
 		s = minf(s, 1.04)
 	_stage.scale = Vector2.ONE * s
 	_root.visible = true
+	if Settings.reduced_flash or not animate_deal:
+		# Re-showing after a menu: cards may have been cut off mid-deal.
+		_settle_cards()
 	if Settings.reduced_flash:
 		_root.modulate.a = 1.0
-		for i in _card_count:
-			_cards[i].modulate.a = 1.0
-			_cards[i].scale = Vector2.ONE
 		return
 	_root.modulate.a = 0.0
 	_fade_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -495,7 +527,7 @@ func _on_resolved(index: int) -> void:
 				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.06, 0.11)
 				tween.tween_property(_cards[i], "scale", Vector2.ONE * 1.02, 0.15)
 		else:
-			_cards[i].modulate.a = 0.28
+			_cards[i].modulate.a = LOSER_ALPHA
 			_cards[i].scale = Vector2.ONE
 
 	Sound.play("reel_land")
@@ -861,8 +893,8 @@ class _SpecimenCard extends Control:
 	func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO, size)
 		var active := _focused or _voted or _winner
-		var frame_col := RunTheme.AMBER if _winner else (RunTheme.CYAN if _voted else (_accent if _focused else Color(_accent, 0.72)))
-		var bg := Color(0.085, 0.068, 0.028, 0.88) if _winner else (Color(0.032, 0.068, 0.082, 0.86) if _voted else (Color(0.038, 0.058, 0.072, 0.85) if _focused else Color(0.020, 0.034, 0.046, 0.78)))
+		var frame_col := RunTheme.AMBER if _winner else (RunTheme.CYAN if _voted else (_accent if _focused else Color(_accent, 0.86)))
+		var bg := Color(0.085, 0.068, 0.028, 0.95) if _winner else (Color(0.032, 0.068, 0.082, 0.95) if _voted else (Color(0.038, 0.058, 0.072, 0.94) if _focused else Color(0.020, 0.034, 0.046, 0.92)))
 		RunTheme.draw_visor_glass(self, rect, frame_col, active, bg, 14.0)
 
 		if active:

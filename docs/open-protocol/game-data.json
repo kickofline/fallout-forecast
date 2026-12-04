@@ -1477,7 +1477,7 @@
     "intensity_ramp_per_second": 0.1,
     "phases": [
       "calm",
-      "mutation_roll (legacy, never entered)",
+      "mutation_roll",
       "drizzle",
       "downpour",
       "clearing"

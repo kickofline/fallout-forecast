@@ -78,7 +78,7 @@ Autoload. Global pause, Calm/Clearing ready-up, world interacts, decon pool, bos
 
 ## `GameManager/MutationRoll`
 
-Child of GameManager. Wave 2+ Calm mutation draft deal, vote tally, resolution, and late-join sync. Script `res://game/mutation_roll.gd`, available: run.
+Child of GameManager. Wave 2+ mutation draft (Mutation Roll phase, after Calm) deal, vote tally, resolution, and late-join sync. Script `res://game/mutation_roll.gd`, available: run.
 
 | Direction | Delivery | Signature |
 | --- | --- | --- |

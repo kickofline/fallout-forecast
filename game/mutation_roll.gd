@@ -1,7 +1,7 @@
 extends Node
 ## Child of GameManager: the Mutation Draft (replaces the old slot reel).
-## 1. Calm starts after a cleared wave (wave 2+): WeatherManager holds Calm
-##    (its countdown pauses). The host rolls the wave's ENEMY mutation
+## 1. After a wave 2+ Calm, WeatherManager enters Phase.MUTATION_ROLL and the
+##    draft holds the cycle. The host rolls the wave's ENEMY mutation
 ##    (weighted, not chosen) and deals three PLAYER mutation cards.
 ## 2. Everyone picks one player card with 1 / 2 / 3 (D-pad on a controller).
 ##    Solo, the pick resolves at once; in a session the host tallies one vote
@@ -9,7 +9,7 @@ extends Node
 ##    (most votes wins, ties at random, no votes = a random card).
 ## 3. The enemy mutation is active until Clearing; the picked player mutation
 ##    joins the squad's list for the run. After the result shows, the hold
-##    lifts and the rest of Calm (shopping, ready-up) plays out as normal.
+##    lifts and the host advances into Drizzle (the next wave starts).
 ##
 ## The host owns the deck, the timer and the tally; every step is broadcast so
 ## every peer shows the same cards and result.
@@ -153,8 +153,8 @@ func _process(delta: float) -> void:
 	if stage == "voting":
 		_local_input()
 	if stage == "result" and time_left <= 0.0:
-		# Every peer lifts its own hold once the result has shown, so the Calm
-		# countdown resumes and ready-up opens. The draft never ends Calm.
+		# Every peer lifts its own hold once the result has shown; the host
+		# then moves the roll on into Drizzle.
 		_finish_draft()
 		return
 	if not Net.is_host():
@@ -167,7 +167,6 @@ func _finish_draft() -> void:
 	stage = ""
 	WeatherManager.hold = false
 	if Net.is_host() and WeatherManager.phase == WeatherManager.Phase.MUTATION_ROLL:
-		# Legacy phase value: go on to the storm like Calm would.
 		WeatherManager.next_phase()
 
 

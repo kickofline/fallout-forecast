@@ -19,7 +19,7 @@ Writes <out>/<cue>_<take>.wav (24 kHz mono float). Feed that folder to
 tools/audio/radio_fx.py, which masters the game's 16 kHz mono OGG Vorbis bank.
 
 Columns: `text` is the subtitle and must stay clean. `tts`, when set, is what
-gets spoken instead: pronunciation ("Station oh-three"), expressive punctuation,
+gets spoken instead: pronunciation ("Double-you ex oh-three"), expressive punctuation,
 paralinguistic cues ([sigh], [gasp], [chuckle], [cough] — mapped to Orpheus native
 angle-bracket tokens), or a signal_lost line spoken past its cut so the cut word
 is real. Any subtitle containing digits needs a `tts` spelling.

@@ -27,7 +27,7 @@ const NODE_METADATA := {
 		"node": "GameManager/MutationRoll",
 		"authority": "host",
 		"phase": "run",
-		"notes": "Child of GameManager. Wave 2+ Calm mutation draft deal, vote tally, resolution, and late-join sync.",
+		"notes": "Child of GameManager. Wave 2+ mutation draft (Mutation Roll phase, after Calm) deal, vote tally, resolution, and late-join sync.",
 	},
 	"res://game/crate_manager.gd": {
 		"node": "GameManager/CrateManager",

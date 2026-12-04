@@ -1,6 +1,6 @@
 class_name RadioTower
 extends Node3D
-## Station 03's broadcast and relay masts sit beyond each district perimeter.
+## WX-03's broadcast and relay masts sit beyond each district perimeter.
 
 const SITES := {
 	"pinecrest": Vector3(77, -0.4, 12),
