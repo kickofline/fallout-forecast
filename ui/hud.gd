@@ -193,22 +193,24 @@ func _build_instruments() -> void:
 
 
 func _layout_hotbar() -> void:
-	# Side-bar touch keeps the desktop hotbar: its touch cells live in the shell.
-	var touch := TouchInput.enabled and TouchInput.landscape and not TouchInput.bars
+	# Touch (side bars or overlay): the hotbar itself is the touch control,
+	# with both belt pouches as tappable cells and wide hit columns.
+	var touch := TouchInput.enabled and TouchInput.landscape
 	_slots.set_touch_layout(touch)
 	var bar_size := ItemHotbar.TOUCH_SIZE if touch else ItemHotbar.SIZE
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_slots.offset_left = -bar_size.x * 0.5
 	_slots.offset_right = bar_size.x * 0.5
-	_slots.offset_top = -32.0 - bar_size.y
-	_slots.offset_bottom = -32.0
+	_slots.offset_top = -ItemHotbar.BOTTOM_GAP - bar_size.y
+	_slots.offset_bottom = -ItemHotbar.BOTTOM_GAP
 	_slots.pivot_offset = Vector2(bar_size.x * 0.5, bar_size.y)
-	var bar_scale := maxf(1.0, 44.0 * TouchInput.units_per_css_pixel() / bar_size.y) if touch else minf(Settings.hud_scale, 1.0)
+	var bar_scale := ItemHotbar.touch_scale(TouchInput.units_per_css_pixel()) if touch else minf(Settings.hud_scale, 1.0)
 	_slots.scale = Vector2.ONE * bar_scale
 
-	var clearance := 32.0 + (bar_size.y + 10.0) * bar_scale
-	if touch:
-		clearance = maxf(clearance, 178.0 * TouchInput.units_per_css_pixel())
+	var clearance := ItemHotbar.BOTTOM_GAP + (bar_size.y + 10.0) * bar_scale
+	if touch and not TouchInput.bars:
+		# Overlay: clear the FIRE orb in the bottom-right corner too.
+		clearance = maxf(clearance, 118.0 * TouchInput.units_per_css_pixel())
 	var height := HelmetArmoryCluster.SIZE.y
 	_armory.offset_top = -clearance - 8.0 - height
 	_armory.offset_bottom = -clearance - 8.0

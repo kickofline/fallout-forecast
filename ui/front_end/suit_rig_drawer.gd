@@ -18,6 +18,8 @@ var _skin_label: Label
 var _skin_lock_led: FrontEndTheme.StatusLed
 var _unlock_badge: Label
 var _lock_note: Label
+var _chip_h := 34.0
+var _dial_buttons: Array[Button] = []
 
 
 func _init(compact := false) -> void:
@@ -49,6 +51,7 @@ func _init(compact := false) -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(grid)
 	var chip_h := 30.0 if compact else 34.0
+	_chip_h = chip_h
 	for i in Cosmetics.COLORS.size():
 		var swatch := Button.new()
 		swatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -107,6 +110,14 @@ func _init(compact := false) -> void:
 	_lock_note.max_lines_visible = 2
 	add_child(_lock_note)
 	_refresh()
+
+
+## Touch: chips and dial buttons at least `height` tall (0 restores them).
+func set_touch_target(height: float) -> void:
+	for swatch in _swatches:
+		swatch.custom_minimum_size.y = maxf(height * 0.8, _chip_h)
+	for button in _dial_buttons:
+		button.custom_minimum_size = Vector2(maxf(height, 38.0), maxf(height * 0.8, 34.0))
 
 
 func focus_selected() -> void:
@@ -211,6 +222,7 @@ func _dial_button(parent: Control, glyph: String, step: int) -> void:
 	FrontEndTheme.wire_switch(b, "ui_click")
 	b.pressed.connect(func(): _pick(color, _view_skin + step))
 	parent.add_child(b)
+	_dial_buttons.append(b)
 
 
 class _ChipMark extends Control:

@@ -11,6 +11,12 @@ const GAP := 5
 ## Whole hotbar: 5 cells and 4 gaps (360 x 64 px in the 960x720 viewport).
 const SIZE := Vector2(CELL.x * 5 + GAP * 4, CELL.y)
 const TOUCH_SIZE := Vector2(CELL.x * 7 + GAP * 6, CELL.y)
+## Touch: every cell's hit column is at least this many CSS px wide.
+const TOUCH_PITCH_CSS := 44.0
+## Gap between the hotbar's bottom edge and the bottom of the viewport.
+const BOTTOM_GAP := 32.0
+## Touch hit columns reach this far above the cells (viewport units at scale 1).
+const TOUCH_REACH := 14.0
 const INK := Color(0.03, 0.055, 0.075, 0.88)
 ## Pouch rows right of the slots: [key] icon count/cap.
 const POUCHES := ["frag", "shield_dome"]
@@ -53,12 +59,31 @@ func set_loadout_cue(can_open: bool, key: String) -> void:
 		queue_redraw()
 
 
+## Touch layout scale: big enough that each cell's hit column is
+## TOUCH_PITCH_CSS wide, never smaller than the desktop hotbar.
+static func touch_scale(units_per_css: float) -> float:
+	return maxf(1.0, TOUCH_PITCH_CSS * units_per_css / (CELL.x + GAP))
+
+
+## Viewport rect the touch hotbar's hit columns cover: the seven cells, their
+## gaps, a little above them and everything below them to the screen edge.
+static func touch_band(view_size: Vector2, units_per_css: float) -> Rect2:
+	var s := touch_scale(units_per_css)
+	var width := (TOUCH_SIZE.x + GAP) * s
+	var top := view_size.y - BOTTOM_GAP - (CELL.y + TOUCH_REACH) * s
+	return Rect2(view_size.x * 0.5 - width * 0.5, top, width, view_size.y - top)
+
+
 func touch_cell_at(viewport_position: Vector2) -> int:
-	if not _touch_layout or not visible or _state.is_empty():
+	if not _touch_layout or not is_visible_in_tree() or _state.is_empty():
 		return -1
-	var at := get_global_transform().affine_inverse() * viewport_position
+	var to_local := get_global_transform().affine_inverse()
+	var at := to_local * viewport_position
+	# Hit columns run from just above the cells to the bottom of the screen.
+	var bottom := (to_local * Vector2(viewport_position.x, get_viewport_rect().size.y)).y
 	for i in WeaponHolder.SLOT_COUNT + POUCHES.size():
-		if Rect2(Vector2(i * (CELL.x + GAP) - GAP * 0.5, -8.0), Vector2(CELL.x + GAP, CELL.y + 16.0)).has_point(at):
+		var column := Rect2(Vector2(i * (CELL.x + GAP) - GAP * 0.5, -TOUCH_REACH), Vector2(CELL.x + GAP, bottom + TOUCH_REACH))
+		if column.has_point(at):
 			return i
 	return -1
 
