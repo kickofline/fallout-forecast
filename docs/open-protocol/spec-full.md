@@ -524,6 +524,18 @@ Guard against double-applying your own:
 | Player state strings | `"ok"`, `"downed"`, `"turned"`, `"out"` |
 | Cosmetics | colour index 0–9, skin index 0–4 ([game-reference.md §6](game-reference.md#6-cosmetics)) |
 
+Items and the `decon` and `ammo_box` supply flavors require an explicit
+`RunLoot._claim(run, id, expected_serial, slot)`. Use the selected serial (`0`
+for an empty slot), and aim at the pickup position plus `0.28 m` vertically.
+The host checks reach (`2.55 m`) and line of sight. A Decon Charge adds one
+shared charge and an Ammo Box fills the collector's carried reserves. The
+host leaves the pickup in the world if the relevant supply is full. Other
+supply flavors are walk-over pickups.
+
+Vending cabinets and landed airdrops are solid on the world layer. Aim at
+the airdrop pad at local offset `(0, 1.46, -0.78)` and use the existing
+`CrateManager._hold_request` flow once `descent_left` reaches zero.
+
 ## 14. Schema file
 
 [open-protocol-schema.json](open-protocol-schema.json) (regenerate with
