@@ -22,7 +22,7 @@ Built with **Godot 4.7.2** by **Sam and Drew** for CSCI 3103.
   - **15 Firearms** including starter Service Revolver, Pump Shotgun, Spray Rifle, Nail Driver, Hunting Rifle, Pressure Washer, Rock Salt, Battery Zapper, Flare Launcher, Harpoon, Leaf Blower, the legendary **Disruptor**, and 3 **Cursed Weapons** (*Leaky Nailgun*, *Boombox Launcher*, *Lucky Penny Revolver*).
   - **9 Throwables, Deployables & Consumables** — *Shield Dome*, *Frag Grenade*, *Umbrella Stand*, *Bleach Bomb*, *Bait Radio*, *Sandbag*, *Lightning Rod Spike*, *Med Tin*, and *Suit Patch*.
 - **10 Infected Types + Miniboss & Boss** — Core hordes (**Drip**, **Gutter**, **Mister**), armored **Hailstones**, forecast specialists (**Sleet**, **Smog**, **Static**, **Thunderhead**, **Undertow**), the wave-3 named miniboss **Cloudburst**, and the wave-5 Acid Storm boss **Cumulus**.
-- **31 Feats & Suit Customization** — Customize your survivor across 10 hazmat colors and 5 suit skins, with 9 looks unlocked by completing in-game feats (including 3 hidden feats).
+- **31 Feats & Suit Customization** — Choose from 10 hazmat colors and 5 suit skins from the start. Earn 31 service patches, including 3 hidden feats.
 - **1987 VHS & PS1 Presentation** — Fixed 4:3 broadcast framing, PS1-style vertex snapping, ordered dithering, VHS tracking glitches, VCR tape-loader title screen, and an original adaptive synthwave score that reacts to storm intensity, combat pressure, and boss fights.
 
 ---

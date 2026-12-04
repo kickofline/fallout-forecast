@@ -147,7 +147,7 @@ Attached under each node in group 'decon_shower' by main.gd (exact paths per map
 
 ## `Main/RunLoot`
 
-Created by main.gd. Starter kit selection, world pickups, projectiles/deployables, weapon unlocks. Script `res://weapons/run_loot.gd`, available: run.
+Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle. Script `res://weapons/run_loot.gd`, available: run.
 
 | Direction | Delivery | Signature |
 | --- | --- | --- |

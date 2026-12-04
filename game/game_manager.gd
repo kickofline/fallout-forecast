@@ -8,7 +8,6 @@ extends Node
 
 signal combat_hit(killed: bool, critical: bool)
 signal decon_changed(charges: int)
-signal weapon_unlocked(weapon_name: String)
 signal run_finished(won: bool, results: Dictionary)
 signal banner(text: String, color: Color, seconds: float)
 signal tape_choice_changed
@@ -900,15 +899,11 @@ func finish(won: bool) -> void:
 	_finish(won, results)
 
 
-func _announce_unlock(weapon_name: String) -> void:
-	if _online():
-		Net.rpc_to_all(_weapon_unlocked, [weapon_name])
-	_weapon_unlocked(weapon_name)
-
-
+## Legacy RPC kept for protocol 23 compatibility.
+@warning_ignore("unused_parameter")
 @rpc("authority", "call_remote", "reliable")
 func _weapon_unlocked(weapon_name: String) -> void:
-	weapon_unlocked.emit(weapon_name)
+	pass
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -3,7 +3,7 @@ extends Control
 ## Bottom-right 1987 hazmat visor ordnance readout:
 ## - Phosphor magazine count + dim reserve digits
 ## - Integrated etched chamber pips + reload sweep (ui/ammo_pips.gd)
-## - Brief stencil weapon callsign on switch/unlock (fades out cleanly)
+## - Brief stencil weapon callsign on switch (fades out cleanly)
 ## - Pure icon + key-cap tactical cue row (jam, pouch throw/stow, charge, cursed)
 
 const SIZE := Vector2(216.0, 102.0)
@@ -150,7 +150,7 @@ func _draw() -> void:
 		# Cursed suit-leak warning icon pip only.
 		GameIcon.helmet_draw_glyph(self, Vector2(right_x - 8.0, cue_y + 8.0), "leak", Color(BroadcastUI.HELMET_RED, pulse), 14.0)
 
-	# --- Row 2: Transient stencil weapon callsign (visible only briefly on switch/unlock) ---
+	# --- Row 2: Transient stencil weapon callsign ---
 	if _name_alpha > 0.01 and not _weapon_name.is_empty():
 		var nc := Color(_weapon_color, _name_alpha)
 		BroadcastUI.helmet_draw_text(self, Vector2(8.0, 34.0), _weapon_name, 17, nc, HORIZONTAL_ALIGNMENT_RIGHT, right_x - 8.0, 0.22)

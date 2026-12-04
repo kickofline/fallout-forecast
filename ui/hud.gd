@@ -38,7 +38,6 @@ var _hotbar_hot := 0.0
 var _last_pouch_state := ""
 var _last_slot_state := ""
 var _holder: WeaponHolder
-var _unlock_name := ""
 var _state_flash := 0.0
 var _last_state := ""
 
@@ -104,7 +103,6 @@ func _ready() -> void:
 
 	GameManager.combat_hit.connect(_reticle.hit)
 	GameManager.banner.connect(_show_banner)
-	GameManager.weapon_unlocked.connect(_show_unlock)
 
 
 func _exit_tree() -> void:
@@ -114,8 +112,6 @@ func _exit_tree() -> void:
 		GameManager.combat_hit.disconnect(_reticle.hit)
 	if GameManager.banner.is_connected(_show_banner):
 		GameManager.banner.disconnect(_show_banner)
-	if GameManager.weapon_unlocked.is_connected(_show_unlock):
-		GameManager.weapon_unlocked.disconnect(_show_unlock)
 
 
 func hotbar() -> ItemHotbar:
@@ -251,14 +247,6 @@ func _build_damage() -> void:
 
 func _show_banner(message: String, color: Color, seconds: float) -> void:
 	_alert.show_banner(message, color, seconds)
-
-
-func _show_unlock(weapon_name: String) -> void:
-	_slots.flash()
-	_hotbar_hot = 3.0
-	_unlock_name = weapon_name.to_upper()
-	_name_left = 2.4
-	_armory_hot = 3.0
 
 
 func _fade(control: CanvasItem, hot: bool, idle: float, delta: float) -> void:
@@ -432,10 +420,8 @@ func _update_weapon(player: Player, delta: float) -> void:
 	var display_name := ""
 	var weapon_color := BroadcastUI.HELMET_AMBER
 	if _name_left > 0.0:
-		display_name = _unlock_name if not _unlock_name.is_empty() else definition.display_name.to_upper()
-		weapon_color = BroadcastUI.HELMET_AMBER if not _unlock_name.is_empty() else ItemCatalog.tier_color(definition.id, tier)
-	else:
-		_unlock_name = ""
+		display_name = definition.display_name.to_upper()
+		weapon_color = ItemCatalog.tier_color(definition.id, tier)
 
 	var reloading := holder.reload_remaining() > 0.0
 	var jammed := holder.jammed()

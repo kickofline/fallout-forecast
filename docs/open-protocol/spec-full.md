@@ -61,15 +61,14 @@ Send, reliably:
 `Net._hello(hello: String, protocol: int)`
 
 - `hello` is a **JSON-encoded string** (a string argument whose content is
-  JSON): `{"name":"<display name>","color":<0-9>,"skin":<0-4>,"colors":[<unlocked color indices>]}`.
+  JSON): `{"name":"<display name>","color":<0-9>,"skin":<0-4>,"colors":[]}`.
   - `name`: string, cleaned like a Thin callsign (control characters and bidi
     overrides removed, `[`/`]` replaced with `(`/`)`) and cut to 32 characters,
     see [KNOWN_ISSUES.md](KNOWN_ISSUES.md#4-full-callsign-cleaning). Non-string or empty after cleaning → `"PLAYER"`.
   - `color`: preferred suit colour index (number). If another player already
     wears it the server picks the next free one; the roster shows what you got.
   - `skin`: skin index, wrapped modulo 5.
-  - `colors`: colour indices you are allowed to wear; `[]` means "any". The four
-    free colours guarantee a full squad always fits.
+  - `colors`: legacy field. The server ignores it and allows every colour.
 - `protocol` = `welcome.game_protocol`.
 
 Outcomes:
@@ -95,7 +94,7 @@ All lobby RPCs live on node `Net` and are reliable, channel 0.
 | `_request_map_vote(id: String)` | Vote for a map id from `welcome.maps`. Unknown ids are ignored. Most votes wins; ties random; no votes → the server default. |
 | `_request_chat(text: String)` | Chat. The server removes control characters, replaces `[`/`]` with `(`/`)`, cuts to 100 characters, and drops lines sent < 700 ms after your previous one. |
 | `_request_name(new_name: String)` | Rename (trimmed, ≤ 18 chars). Ignored during a run. |
-| `_request_cosmetic(color: int, skin: int, unlocked: Array = [])` | Change suit colour/skin (same rules as `_hello`). Ignored during a run. |
+| `_request_cosmetic(color: int, skin: int, unlocked: Array = [])` | Change suit colour/skin (same rules as `_hello`). The server ignores `unlocked`. Requests are ignored during a run. |
 
 | Server → client | Meaning |
 | --- | --- |

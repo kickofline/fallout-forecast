@@ -103,7 +103,7 @@
       "phase": "run",
       "rpc_count": 12,
       "rpc_md5": "17f6b92ecc5e07e6072dda9c573c21f7",
-      "notes": "Created by main.gd. Starter kit selection, world pickups, projectiles/deployables, weapon unlocks."
+      "notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle."
     },
     {
       "node": "Main/Players/P_<peer_id>/Head/Camera3D/WeaponHolder",

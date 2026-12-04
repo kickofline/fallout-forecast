@@ -113,6 +113,10 @@ Full uses slot indices 0–4 and requests its starter kit. Ground supplies
 have a separate flavor such as `health` or `scrap`; decode the tier's
 pickup message before indexing the item catalog.
 
+The starter kits and Supply Cabinets cover the full firearm catalog from
+wave 1. Cabinet stock rotates, with a 5% chance for the Disruptor in the
+special bay when the previous offer was another firearm.
+
 Firearms span four upgrade tiers (`0` Standard, `1` Tuned, `2` Overclocked, `3` Prototype; cursed and legendary guns retain their identity as `CURSED +1..+3` / `LEGENDARY +1..+3`). Every Supply Cabinet has a Gun Upgrade Workbench pad that upgrades the held firearm with scrap (`20` / `35` / `55` for `0→1`, `1→2`, `2→3`), scaling damage, fire rate, reload speed, and magazine capacity while topping off the magazine for free. Exact tier multipliers and pad constants are in `game-data.json` under `upgrades`.
 
 ## 6. Cosmetics

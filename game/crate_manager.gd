@@ -4,6 +4,7 @@ extends Node
 const STATION_TABLE := preload("res://crates/loot_table.tres")
 const NORMAL_GUN_BAY := 0
 const SPECIAL_GUN_BAY := 1
+const GEAR_BAY := 2
 const VENDING_POOLS := [
 	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer"],
 	["harpoon", "leaf_blower", "flare_launcher", "battery_zapper",
@@ -17,12 +18,7 @@ const WAVE_TWO_PRIMARY_PRICE := 10
 const VENDING_LEGENDARY_CHANCE := 0.05
 ## Seconds into Calm before the between-wave drop launches (after the wave-clear call).
 const DROP_LAUNCH_DELAY := 2.0
-const EARLY_VENDING_POOLS := [
-	["pump_shotgun", "spray_rifle", "nail_driver", "rock_salt", "hunting_rifle", "pressure_washer"],
-	["harpoon", "leaf_blower", "battery_zapper"],
-	["frag", "shield_dome", "umbrella", "lightning_rod"],
-	["med_tin", "suit_patch"],
-]
+const EARLY_GEAR_POOL := ["frag", "shield_dome", "umbrella", "lightning_rod"]
 
 var loot: LootTable = STATION_TABLE
 var stations: Dictionary = {}
@@ -397,16 +393,16 @@ func _valid(player: Node, target: SupplyStation, mode: String) -> bool:
 func _restock(station: SupplyStation, sold := -1) -> void:
 	var offers := station.offers.duplicate()
 	var wave := WeatherManager.wave
-	var stock := EARLY_VENDING_POOLS if wave <= 2 else VENDING_POOLS
 	if sold < 0:
-		offers.resize(stock.size())
-	for i in stock.size():
+		offers.resize(VENDING_POOLS.size())
+	for i in VENDING_POOLS.size():
 		if sold >= 0 and i != sold:
 			continue
 		var previous: String = station.offers[i][0] if i < station.offers.size() else ""
-		var pool: Array = stock[i].filter(func(id: String): return id != previous)
+		var stock: Array = EARLY_GEAR_POOL if i == GEAR_BAY and wave <= 2 else VENDING_POOLS[i]
+		var pool := stock.filter(func(id: String): return id != previous)
 		var id: String = pool[_vending_rng.randi_range(0, pool.size() - 1)]
-		if i == SPECIAL_GUN_BAY and wave >= 4 and previous != "disruptor" and _vending_rng.randf() < VENDING_LEGENDARY_CHANCE:
+		if i == SPECIAL_GUN_BAY and previous != "disruptor" and _vending_rng.randf() < VENDING_LEGENDARY_CHANCE:
 			id = "disruptor"
 		_offer_serial += 1
 		var price := WAVE_TWO_PRIMARY_PRICE if wave == 2 and i == NORMAL_GUN_BAY else int(VENDING_PRICES[i])

@@ -22,7 +22,6 @@ var _suit_drawer: PanelContainer
 var _suit_rig: SuitRigDrawer
 var _suit_toggle: Button
 var _suit_open := false
-var _preview_override := {} # {"color": int, "skin": int, "locked": bool}
 
 var _status_led: FrontEndTheme.StatusLed
 var _status_label: Label
@@ -506,19 +505,24 @@ func _toggle_suit_drawer() -> void:
 	if _bay:
 		_bay.set_suit_focus(_suit_open)
 	if _suit_open:
-		_suit_rig.refresh_locks()
 		_suit_rig.focus_selected()
 		Sound.play("vcr_whirr", -20.0, 1.3)
 	else:
-		_preview_override.clear()
 		_sync_3d_squad()
 		_suit_toggle.grab_focus()
 		Sound.play("vcr_whirr", -22.0, 1.1)
 
 
-func _on_suit_preview(c: int, view_skin: int, locked: bool) -> void:
-	_preview_override = {"color": c, "skin": view_skin, "locked": locked}
-	_sync_3d_squad()
+func _on_suit_preview(color: int, skin: int) -> void:
+	if _bay == null or not _suit_open:
+		return
+	var preview := _ordered_slots.duplicate(true)
+	for slot in preview:
+		if slot.get("local", false):
+			slot["color"] = color
+			slot["skin"] = skin
+			break
+	_bay.update_squad(preview)
 
 
 func _on_name_commit(new_text: String) -> void:
@@ -580,22 +584,14 @@ func _refresh() -> void:
 			var pid := int(ids[i])
 			var info: Dictionary = Net.roster[pid]
 			var is_local := pid == Net.local_id()
-			var col_idx := int(info.get("color", pid))
-			var skin_idx := int(info.get("skin", 0))
-			var locked := false
-			if is_local and _suit_open and not _preview_override.is_empty():
-				col_idx = int(_preview_override.color)
-				skin_idx = int(_preview_override.skin)
-				locked = bool(_preview_override.locked)
 			_ordered_slots.append({
 				"occupied": true,
 				"peer_id": pid,
 				"local": is_local,
 				"name": str(info.get("name", "PLAYER")).to_upper(),
 				"ready": bool(info.get("ready", false)),
-				"color": col_idx,
-				"skin": skin_idx,
-				"locked_preview": locked,
+				"color": int(info.get("color", pid)),
+				"skin": int(info.get("skin", 0)),
 			})
 		else:
 			_ordered_slots.append({"occupied": false})
@@ -606,14 +602,8 @@ func _refresh() -> void:
 
 
 func _sync_3d_squad() -> void:
-	if _bay == null:
-		return
-	for slot in _ordered_slots:
-		if bool(slot.get("local", false)) and _suit_open and not _preview_override.is_empty():
-			slot["color"] = int(_preview_override.color)
-			slot["skin"] = int(_preview_override.skin)
-			slot["locked_preview"] = bool(_preview_override.locked)
-	_bay.update_squad(_ordered_slots)
+	if _bay:
+		_bay.update_squad(_ordered_slots)
 
 
 func _sync_nameplates() -> void:

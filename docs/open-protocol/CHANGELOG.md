@@ -24,6 +24,20 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-04 — Cosmetics and firearms available from the start
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23`
+- **Tiers affected:** Thin (cabinet stock), Full (cosmetics, cabinet stock, and legacy weapon notifications).
+- **Breaking:** No. RPC signatures, node paths, and payload layouts stay compatible.
+- **Changes:**
+  - The server accepts the legacy `_hello` JSON `colors` field and `_request_cosmetic` argument `unlocked` but ignores both. All 10 suit colours and 5 skins are available. The server still picks the next free colour on a clash.
+  - Both cabinet firearm pools are eligible from wave 1, including cursed guns and the Disruptor's 5% special-bay roll.
+  - `GameManager._weapon_unlocked` and `Main/RunLoot._discover` are idle compatibility RPCs. `Main/RunLoot._snapshot` keeps the `found` array and sends it empty. `GameManager/Feats._feat_event` continues to report achievement progress.
+- **Client action:**
+  - **Thin:** Keep rendering server-provided cabinet offers. Expect the full firearm pool from wave 1.
+  - **Full:** Offer all colours and skins locally, honour the assigned look in `_push_roster`, and keep the legacy RPC signatures and snapshot argument. Ignore weapon discovery and unlock notifications. Use `_feat_event` for achievements only and render cabinet stock as received.
+- **Docs updated:** `spec-full.md`, `game-reference.md`, `client-responsibilities.md`, `open-protocol-schema.json`, `rpc-catalog.md`.
+
 ## 2026-12-04 — Solid supply fixtures and district scavenging
 
 - **Versions:** Open Protocol `v1` and `Net.PROTOCOL` `23`.

@@ -57,7 +57,7 @@ const NODE_METADATA := {
 		"node": "Main/RunLoot",
 		"authority": "host",
 		"phase": "run",
-		"notes": "Created by main.gd. Starter kit selection, world pickups, projectiles/deployables, weapon unlocks.",
+		"notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle.",
 	},
 	"res://enemies/enemy_spawner.gd": {
 		"node": "Main/Enemies",
@@ -117,6 +117,10 @@ const OWNER_ONLY_HOST_TO_CLIENT := {
 	"res://weapons/weapon_holder.gd:_jam": true,
 	"res://weapons/weapon_holder.gd:_scrap_feedback": true,
 	"res://weapons/weapon_holder.gd:_private_state": true,
+}
+
+const LEGACY_RUN_RPCS := {
+	"res://weapons/run_loot.gd:_discover": true,
 }
 
 const TYPE_NAMES := {
@@ -350,7 +354,7 @@ func _infer_scope(path: String, method_name: String, direction: String, source: 
 	var key := "%s:%s" % [path, method_name]
 	if OWNER_ONLY_HOST_TO_CLIENT.has(key):
 		return "single_peer"
-	if source.contains("rpc_to_run(%s" % method_name):
+	if LEGACY_RUN_RPCS.has(key) or source.contains("rpc_to_run(%s" % method_name):
 		return "run_peers"
 	if source.contains("rpc_to_all(%s" % method_name) or source.contains("%s.rpc(" % method_name):
 		return "all_peers"

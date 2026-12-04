@@ -1,7 +1,6 @@
 class_name Feats
 extends RefCounted
 ## Feats and achievements: one list, one progress store.
-## - A feat with "color" or "skin" unlocks that suit look (Cosmetics index).
 ## - "goal" > 1 counts across runs (progress lives in Settings.feat_progress).
 ## - "requires" feats complete on their own once every listed feat is done.
 ## - "hidden" ones read "???" until earned.
@@ -9,18 +8,16 @@ extends RefCounted
 ## machine keeps their progress. See Settings.feat_progress / feats_done.
 
 const LIST: Array[Dictionary] = [
-	# ---------------------------------------------------------- suit unlocks
-	{"id": "main_street", "name": "MAIN STREET MATINEE", "desc": "Clear the storm over Pinecrest.", "color": 2},
-	{"id": "low_tide", "name": "LOW TIDE", "desc": "Clear the storm over Harbor Point.", "color": 5},
-	{"id": "sunday_service", "name": "SUNDAY SERVICE", "desc": "Clear the storm over Maple Hollow.", "color": 4},
-	{"id": "silver_lining", "name": "SILVER LINING", "desc": "Break Cumulus's core and clear the storm.", "color": 8},
-	{"id": "triple_feature", "name": "TRIPLE FEATURE", "desc": "Clear the storm in all three districts.", "color": 9,
+	{"id": "main_street", "name": "MAIN STREET MATINEE", "desc": "Clear the storm over Pinecrest."},
+	{"id": "low_tide", "name": "LOW TIDE", "desc": "Clear the storm over Harbor Point."},
+	{"id": "sunday_service", "name": "SUNDAY SERVICE", "desc": "Clear the storm over Maple Hollow."},
+	{"id": "silver_lining", "name": "SILVER LINING", "desc": "Break Cumulus's core and clear the storm."},
+	{"id": "triple_feature", "name": "TRIPLE FEATURE", "desc": "Clear the storm in all three districts.",
 		"requires": ["main_street", "low_tide", "sunday_service"]},
-	{"id": "cold_shoulder", "name": "COLD SHOULDER", "desc": "Kill 50 Hailstones with hits to the glowing back core.", "goal": 50, "color": 3},
-	{"id": "first_responder", "name": "FIRST RESPONDER", "desc": "Revive teammates 25 times.", "goal": 25, "skin": 2},
-	{"id": "clean_bill", "name": "CLEAN BILL OF HEALTH", "desc": "Win a run without acid rain ever eating through your suit.", "skin": 3},
-	{"id": "late_late_show", "name": "LATE LATE SHOW", "desc": "Reach wave 10 on the endless tape.", "skin": 4},
-	# ---------------------------------------------------------- achievements
+	{"id": "cold_shoulder", "name": "COLD SHOULDER", "desc": "Kill 50 Hailstones with hits to the glowing back core.", "goal": 50},
+	{"id": "first_responder", "name": "FIRST RESPONDER", "desc": "Revive teammates 25 times.", "goal": 25},
+	{"id": "clean_bill", "name": "CLEAN BILL OF HEALTH", "desc": "Win a run without acid rain ever eating through your suit."},
+	{"id": "late_late_show", "name": "LATE LATE SHOW", "desc": "Reach wave 10 on the endless tape."},
 	{"id": "umbrella_policy", "name": "UMBRELLA POLICY", "desc": "Break Cumulus's core while standing under your own Shield Dome."},
 	{"id": "chain_reaction", "name": "CHAIN REACTION", "desc": "Pop a Thunderhead early and take 3 or more infected down with it."},
 	{"id": "not_today_undertow", "name": "NOT TODAY, UNDERTOW", "desc": "Get dragged by an Undertow and still be standing when the wave clears."},
@@ -87,61 +84,33 @@ static func progress(id: String) -> int:
 	return mini(int(Settings.feat_progress.get(id, 0)), goal(id))
 
 
-static func is_suit_unlock(id: String) -> bool:
-	var feat := entry(id)
-	return feat.has("color") or feat.has("skin")
+## Compatibility helpers for callers that used the old cosmetic rewards.
+static func is_suit_unlock(_id: String) -> bool:
+	return false
 
 
-## What a feat unlocks, e.g. "HOT PINK SUIT" / "FIREFIGHTER SKIN", or "".
-static func reward_name(id: String) -> String:
-	var feat := entry(id)
-	if feat.has("color"):
-		return Cosmetics.COLOR_NAMES[int(feat.color)] + " SUIT"
-	if feat.has("skin"):
-		return Cosmetics.SKINS[int(feat.skin)] + " SKIN"
+static func reward_name(_id: String) -> String:
 	return ""
 
 
-## The feat that unlocks this colour/skin, or {} when it is free from the start.
-static func color_feat(index: int) -> Dictionary:
-	for feat in LIST:
-		if int(feat.get("color", -1)) == index:
-			return feat
+static func color_feat(_index: int) -> Dictionary:
 	return {}
 
 
-static func skin_feat(index: int) -> Dictionary:
-	for feat in LIST:
-		if int(feat.get("skin", -1)) == index:
-			return feat
+static func skin_feat(_index: int) -> Dictionary:
 	return {}
 
 
-static func color_unlocked(index: int) -> bool:
-	var feat := color_feat(posmod(index, Cosmetics.COLORS.size()))
-	return feat.is_empty() or is_done(feat.id)
+static func color_unlocked(_index: int) -> bool:
+	return true
 
 
-static func skin_unlocked(index: int) -> bool:
-	var feat := skin_feat(Cosmetics.wrap_skin(index))
-	return feat.is_empty() or is_done(feat.id)
+static func skin_unlocked(_index: int) -> bool:
+	return true
 
 
 static func unlocked_colors() -> Array:
-	var out := []
-	for i in Cosmetics.COLORS.size():
-		if color_unlocked(i):
-			out.append(i)
-	return out
-
-
-## "LOCKED / FIRST RESPONDER: Revive teammates 25 times. (7/25)"
-static func lock_text(feat: Dictionary) -> String:
-	var id := str(feat.id)
-	var text := "%s: %s" % [feat.name, feat.desc]
-	if goal(id) > 1:
-		text += " (%d/%d)" % [progress(id), goal(id)]
-	return text
+	return range(Cosmetics.COLORS.size())
 
 
 static func done_count() -> int:

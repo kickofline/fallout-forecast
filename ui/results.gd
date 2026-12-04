@@ -223,69 +223,15 @@ func _build_feats(box: Control) -> void:
 	var earned: Array = GameManager.feats.earned_this_run if GameManager.feats else []
 	if earned.is_empty():
 		return
-	var suits: Array[String] = []
-	var others: Array[String] = []
-	for id: String in earned:
-		if Feats.is_suit_unlock(id):
-			suits.append(id)
-		else:
-			others.append(id)
-	if not suits.is_empty():
-		var row := _row(box, 10)
-		for i in mini(suits.size(), 3):
-			row.add_child(_unlock_card(suits[i], suits.size()))
-		if suits.size() > 3:
-			_label(row, "+%d" % (suits.size() - 3), 22, RunTheme.ACID)
-	if not others.is_empty():
-		var names := PackedStringArray()
-		for i in mini(others.size(), 3):
-			names.append(str(Feats.entry(others[i]).name))
-		var line := "* FEATS  //  " + " · ".join(names)
-		if others.size() > 3:
-			line += "  +%d" % (others.size() - 3)
-		var label := _label(box, line, 18, RunTheme.AMBER)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var names := PackedStringArray()
+	for i in mini(earned.size(), 3):
+		names.append(str(Feats.entry(earned[i]).name))
+	var line := "* FEATS  //  " + " · ".join(names)
+	if earned.size() > 3:
+		line += "  +%d" % (earned.size() - 3)
+	var label := _label(box, line, 18, RunTheme.AMBER)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Sound.play("ui_achievement", -9.0)
-
-
-func _unlock_card(id: String, count: int) -> Control:
-	var feat := Feats.entry(id)
-	var card := PanelContainer.new()
-	var style := ItemStatCard.badge_style(RunTheme.ACID)
-	style.set_content_margin_all(7)
-	style.content_margin_left = 10
-	style.content_margin_right = 12
-	card.add_theme_stylebox_override("panel", style)
-	var width := 700.0 if count == 1 else (344.0 if count == 2 else 224.0)
-	card.custom_minimum_size.x = width
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	card.add_child(row)
-	var chip := ColorRect.new()
-	chip.custom_minimum_size = Vector2(26, 26)
-	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chip.color = Cosmetics.color(int(feat.color)) if feat.has("color") else RunTheme.AMBER
-	row.add_child(chip)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", -2)
-	row.add_child(col)
-	var look: String = Cosmetics.COLOR_NAMES[int(feat.color)] if feat.has("color") else Cosmetics.SKINS[int(feat.skin)]
-	var head := Label.new()
-	head.text = ("UNLOCKED · " if count > 1 else "SUIT UNLOCKED · ") + look
-	head.clip_text = true
-	head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	BroadcastUI.text(head, 20 if count == 1 else 18, RunTheme.ACID)
-	col.add_child(head)
-	var sub := Label.new()
-	sub.text = str(feat.name)
-	sub.clip_text = true
-	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	BroadcastUI.text(sub, 16, RunTheme.MUTED)
-	col.add_child(sub)
-	if count > 1:
-		head.custom_minimum_size.x = width - 58.0
-		sub.custom_minimum_size.x = width - 58.0
-	return card
 
 
 func _render_tally(fraction: float) -> bool:

@@ -292,7 +292,5 @@ func _apply(id: String, amount: int) -> void:
 	for done: String in Feats.add_progress(id, amount):
 		earned_this_run.append(done)
 		feat_completed.emit(done)
-		if Feats.is_suit_unlock(done):
-			Juice.popup("SUIT UNLOCKED: " + Feats.reward_name(done), BroadcastUI.ACID)
 		if _toast:
 			_toast.show_feat(done)

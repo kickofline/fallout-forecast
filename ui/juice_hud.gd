@@ -130,8 +130,6 @@ class ReticleMicroFeed extends Control:
 			return ["static", "EMP", BroadcastUI.HELMET_CYAN]
 		if up.contains("LUCKY"):
 			return ["skull", "x1", BroadcastUI.HELMET_AMBER]
-		if up.contains("SUIT UNLOCKED"):
-			return ["award", "SUIT", BroadcastUI.HELMET_ACID]
 		# Keep short tactical combat feedback compact (max 10 chars).
 		return ["", up.replace("!", "").left(10), color]
 

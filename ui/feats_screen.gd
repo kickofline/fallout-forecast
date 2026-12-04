@@ -1,18 +1,18 @@
 class_name FeatsScreen
 extends Control
 ## Civil Defense Service Patch Wall: every feat in game/feats.gd displayed as an
-## embroidered/stamped 1987 hazmat patch with live progress & suit-unlock tags.
-## Opened from Title, Suit Locker, and PauseMenu. Emits `closed` and frees itself.
+## embroidered/stamped 1987 hazmat patch with live progress.
+## Opened from Title and PauseMenu. Emits `closed` and frees itself.
 
 signal closed
 
-enum Filter { ALL, SUITS, EARNED }
+enum Filter { ALL, EARNED, OPEN }
 
 var filter := Filter.ALL
 var _grid := GridContainer.new()
 var _scroll := ScrollContainer.new()
 var _tabs: Array[Button] = []
-var _count := Label.new()
+var _count: Label
 var _total_bar: ProgressBar
 
 
@@ -78,7 +78,7 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	box.add_child(tabs)
-	for spec: Array in [[Filter.ALL, "ALL PATCHES"], [Filter.SUITS, "SUIT UNLOCKS"], [Filter.EARNED, "EARNED"]]:
+	for spec: Array in [[Filter.ALL, "ALL PATCHES"], [Filter.EARNED, "EARNED"], [Filter.OPEN, "OPEN"]]:
 		var tab := Button.new()
 		tab.text = str(spec[1])
 		tab.custom_minimum_size = Vector2(146, 36)
@@ -158,13 +158,13 @@ func _set_filter(which: int) -> void:
 	for i in _tabs.size():
 		FrontEndTheme.style_switch(_tabs[i], "primary" if i == filter else "ghost", true)
 	for child in _grid.get_children():
+		_grid.remove_child(child)
 		child.queue_free()
 	var shown := 0
 	for feat in Feats.LIST:
 		var id := str(feat.id)
-		if filter == Filter.SUITS and not Feats.is_suit_unlock(id):
-			continue
-		if filter == Filter.EARNED and not Feats.is_done(id):
+		var done := Feats.is_done(id)
+		if (filter == Filter.EARNED and not done) or (filter == Filter.OPEN and done):
 			continue
 		_grid.add_child(_patch_plaque(feat))
 		shown += 1
@@ -181,15 +181,14 @@ func _patch_plaque(feat: Dictionary) -> Control:
 	var id := str(feat.id)
 	var done := Feats.is_done(id)
 	var secret := bool(feat.get("hidden", false)) and not done
-	var reward := Feats.reward_name(id)
-	var accent := FrontEndTheme.ACID if done else (FrontEndTheme.AMBER if reward != "" else Color(FrontEndTheme.MUTED, 0.35))
+	var accent := FrontEndTheme.ACID if done else Color(FrontEndTheme.MUTED, 0.35)
 
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(360, 88)
 	card.focus_mode = Control.FOCUS_ALL
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	var normal := FrontEndTheme.bezel(Color(0.045, 0.070, 0.072, 0.90) if done else Color(0.028, 0.040, 0.052, 0.86), accent, 3 if done or reward != "" else 2, 10, 8)
+	var normal := FrontEndTheme.bezel(Color(0.045, 0.070, 0.072, 0.90) if done else Color(0.028, 0.040, 0.052, 0.86), accent, 3 if done else 2, 10, 8)
 	var focused := FrontEndTheme.bezel(Color(0.09, 0.11, 0.12, 0.95), FrontEndTheme.AMBER_BRIGHT, 4, 10, 8)
 	card.add_theme_stylebox_override("panel", normal)
 	card.focus_entered.connect(func():
@@ -207,8 +206,6 @@ func _patch_plaque(feat: Dictionary) -> Control:
 	patch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	patch.done = done
 	patch.secret = secret
-	patch.swatch = Cosmetics.color(int(feat.color)) if feat.has("color") else Color.TRANSPARENT
-	patch.skin = feat.has("skin")
 	row.add_child(patch)
 
 	var col := VBoxContainer.new()
@@ -235,15 +232,12 @@ func _patch_plaque(feat: Dictionary) -> Control:
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(desc)
 
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 8)
-	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(foot)
-	if reward != "":
-		var tag := FrontEndTheme.label(("UNLOCKED " if done else "REWARD ") + reward, 15, FrontEndTheme.ACID if done else FrontEndTheme.AMBER, 0)
-		foot.add_child(tag)
 	var goal := Feats.goal(id)
 	if goal > 1 and not secret:
+		var foot := HBoxContainer.new()
+		foot.add_theme_constant_override("separation", 8)
+		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(foot)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(96, 8)
@@ -263,8 +257,6 @@ func _patch_plaque(feat: Dictionary) -> Control:
 class _ServicePatch extends Control:
 	var done := false
 	var secret := false
-	var swatch := Color.TRANSPARENT
-	var skin := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -278,22 +270,12 @@ class _ServicePatch extends Control:
 			Vector2(w - c, h - 1), Vector2(c, h - 1), Vector2(1, h - c), Vector2(1, c),
 		])
 		var fill := Color("#1a2b34") if done else Color("#0e151d")
-		if swatch.a > 0.0:
-			fill = swatch if done else swatch.darkened(0.65)
-		elif skin:
-			fill = Color("#4a3618") if done else Color("#241c12")
 		draw_colored_polygon(poly, fill)
-
-		# Skin hazard chevron stripes along bottom
-		if skin:
-			for k in 4:
-				var x := 6.0 + k * 11.5
-				draw_line(Vector2(x, h - 4), Vector2(x + 6.0, h - 13), Color(FrontEndTheme.AMBER, 0.78 if done else 0.38), 3.0)
 
 		# Stitched outer border
 		var ring := poly.duplicate()
 		ring.append(poly[0])
-		var border := FrontEndTheme.ACID if done else (FrontEndTheme.AMBER_DIM if (swatch.a > 0.0 or skin) else Color(FrontEndTheme.MUTED, 0.35))
+		var border := FrontEndTheme.ACID if done else Color(FrontEndTheme.MUTED, 0.35)
 		draw_polyline(ring, Color("#080c12"), 4.0, true)
 		draw_polyline(ring, border, 2.0, true)
 		# Inner stitch highlight
@@ -313,4 +295,4 @@ class _ServicePatch extends Control:
 			draw_rect(Rect2(15, h * 0.56, w - 30, 5), Color(FrontEndTheme.MUTED, 0.25))
 			draw_string(BroadcastUI.FONT, Vector2(0, h * 0.72), "?", HORIZONTAL_ALIGNMENT_CENTER, w, 30, FrontEndTheme.AMBER)
 		else:
-			SuitPicker.draw_padlock(self, size * 0.5 + Vector2(0, 2), h * 0.44, Color("#d4d0c0"))
+			GameIcon.helmet_draw_glyph(self, size * 0.5, "award", FrontEndTheme.MUTED, h * 0.45)
