@@ -553,6 +553,9 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 	if data.mechanic == "gust":
 		_gust_fx(parent, muzzle, traces, local, muzzle_fx, data)
 		return
+	if data.mechanic == "wash":
+		_wash_fx(parent, muzzle, traces, local, muzzle_fx, data)
+		return
 	var surface_contact := 0
 	var contact_at := Vector3.ZERO
 	var sum := Vector3.ZERO
@@ -562,7 +565,7 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array, lo
 		var impact: int = traces[i][1]
 		if not OS.has_feature("web") or i < 3:
 			if stream:
-				ShotFX.beam(parent, muzzle, end, data.tracer_color, 0.14 if data.mechanic == "wash" else 0.06)
+				ShotFX.beam(parent, muzzle, end, data.tracer_color, 0.06)
 			else:
 				CombatFX.tracer(muzzle, end, data.tracer_color, data.mechanic == "hunt")
 			if impact > 0:
@@ -587,6 +590,17 @@ static func _gust_fx(parent: Node, muzzle: Vector3, traces: Array, local: bool, 
 	for i in mini(traces.size(), 3 if OS.has_feature("web") else traces.size()):
 		if traces[i][1] == 2:
 			CombatFX.gust_hit(traces[i][0], muzzle)
+
+
+## Visual only: the Pressure Washer's water jet, drawn once per shot like the
+## gust (it lands its own wall / teammate splash), plus a water splash on
+## every infected the confirmed shot hit.
+static func _wash_fx(parent: Node, muzzle: Vector3, traces: Array, local: bool, fresh: bool, data: WeaponData) -> void:
+	if fresh:
+		CombatFX.wash(muzzle, _gust_aim(parent, muzzle, traces, local, data.max_range), data.max_range, data.tracer_color, local)
+	for i in mini(traces.size(), 3 if OS.has_feature("web") else traces.size()):
+		if traces[i][1] == 2:
+			CombatFX.wash_hit(traces[i][0], muzzle)
 
 
 ## Visual only: blast axis. The shooter blows where they look (converging on
@@ -655,12 +669,7 @@ static func _impact_fx(parent: Node, muzzle: Vector3, end: Vector3, impact: int,
 		else:
 			_flesh_fx(parent, muzzle, end, data.pellets == 1 and data.mechanic in ["hunt", "salt"], extra_pellet)
 	elif stream:
-		if data.mechanic == "wash":
-			if randf() < 0.3:
-				CombatFX.impact(end, muzzle, 1, true)
-			else:
-				CombatFX.puff(end, Color(0.8, 0.92, 1.0, 0.7), 0.1, 0.25)
-		elif data.mechanic == "zap" and impact == 3:
+		if data.mechanic == "zap" and impact == 3:
 			CombatFX.sparks(end, (muzzle - end).normalized(), 3, data.tracer_color)
 	else:
 		CombatFX.impact(end, muzzle, impact, extra_pellet)

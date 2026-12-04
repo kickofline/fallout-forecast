@@ -17,7 +17,8 @@ extends Node3D
 ## A decaying "pressure" counter thins effects further under heavy load and
 ## with distance. Up to four short-lived lights are shared (desktop only).
 ## Leaf Blower blasts add a small ring of pooled air-cone meshes
-## (fx/gust_cone.gdshader), one draw each while live.
+## (fx/gust_cone.gdshader), one draw each while live. Pressure Washer shots
+## add pooled water-jet tubes (fx/water_jet.gdshader) the same way.
 ##
 ## The system node is made on first use under the current scene and no-ops on
 ## the dedicated server.
@@ -29,6 +30,7 @@ const CHUNK_SHADER := preload("res://fx/fx_chunk.gdshader")
 const DISSOLVE_SHADER := preload("res://fx/acid_dissolve.gdshader")
 const DOME_SHADER := preload("res://fx/shield_dome.gdshader")
 const GUST_SHADER := preload("res://fx/gust_cone.gdshader")
+const JET_SHADER := preload("res://fx/water_jet.gdshader")
 
 # Atlas cells (see fx/gen_fx_atlas.py).
 const F_FIRE := 0
@@ -70,6 +72,15 @@ const GUST_LIFE := 0.34
 const GUST_FLARE := 0.42
 const GUST_FLARE_LOCAL := 0.32
 ## Autumn leaf flecks swept up by the blast.
+## Pressure Washer jets: shots overlap (0.11 s apart, 0.24 s life) so a held
+## trigger reads as one stream; enough for four players hosing at once.
+const WATER_JETS := 8
+const WATER_JETS_WEB := 5
+const JET_LIFE := 0.24
+const JET_SPEED := 110.0
+## Wall, enemy and player bodies cut the jet short (layers 1, 2, 3).
+const JET_MASK := 1 | 2 | 4
+const SPLASH := Color(0.82, 0.97, 1.0, 0.85)
 const LEAVES := [Color(1.5, 0.66, 0.2), Color(1.25, 0.36, 0.12), Color(1.55, 1.05, 0.3), Color(0.8, 0.5, 0.2)]
 
 ## Ichor per infected family: [bright glow, body, dark].
@@ -96,6 +107,10 @@ var _cones: Array[MeshInstance3D] = []
 var _cone_mats: Array[ShaderMaterial] = []
 var _cone_age := PackedFloat32Array()
 var _cone_next := 0
+var _jets: Array[MeshInstance3D] = []
+var _jet_mats: Array[ShaderMaterial] = []
+var _jet_age := PackedFloat32Array()
+var _jet_next := 0
 var _dissolves: Array = []
 var _surface_cache := {}
 var _pressure := 0.0
@@ -184,6 +199,24 @@ func _init() -> void:
 		_cones.append(cone)
 		_cone_mats.append(mat)
 		_cone_age.append(GUST_LIFE)
+	var jet_mesh := _water_jet_mesh(8 if _web else 10, 8 if _web else 12)
+	for i in (WATER_JETS_WEB if _web else WATER_JETS):
+		var mat := ShaderMaterial.new()
+		mat.shader = JET_SHADER
+		mat.set_shader_parameter("life", JET_LIFE)
+		mat.set_shader_parameter("speed", JET_SPEED)
+		var jet := MeshInstance3D.new()
+		jet.name = "WaterJet%d" % i
+		jet.mesh = jet_mesh
+		jet.material_override = mat
+		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		jet.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		jet.extra_cull_margin = 0.5
+		jet.visible = false
+		add_child(jet)
+		_jets.append(jet)
+		_jet_mats.append(mat)
+		_jet_age.append(JET_LIFE)
 
 
 ## Open flared cone along -Z: unit length, unit open-end radius, a pinhole
@@ -214,6 +247,44 @@ static func _gust_cone_mesh(segments: int, rings: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Two coaxial open tubes along -Z, unit length: a thin glassy core
+## (COLOR.r = 0) inside a spray sheath (COLOR.r = 1) that opens to unit radius
+## at the far end. UV.x wraps around once, UV.y runs nozzle -> far end.
+static func _water_jet_mesh(segments: int, rings: int) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for shell in 2:
+		var base := verts.size()
+		for r in rings + 1:
+			var v := float(r) / rings
+			var radius := lerpf(0.09, 0.26, v) if shell == 0 else lerpf(0.12, 1.0, pow(v, 0.8))
+			for s in segments + 1:
+				var a := TAU * s / segments
+				var radial := Vector3(cos(a), sin(a), 0.0)
+				verts.append(radial * radius + Vector3(0, 0, -v))
+				normals.append(radial)
+				uvs.append(Vector2(float(s) / segments, v))
+				colors.append(Color(shell, 0, 0))
+		for r in rings:
+			for s in segments:
+				var i := base + r * (segments + 1) + s
+				var j := i + segments + 1
+				indices.append_array([i, j, i + 1, i + 1, j, j + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -259,6 +330,14 @@ func _process(delta: float) -> void:
 			_cones[i].visible = false
 		else:
 			_cone_mats[i].set_shader_parameter("age", _cone_age[i])
+	for i in _jets.size():
+		if _jet_age[i] >= JET_LIFE:
+			continue
+		_jet_age[i] += delta
+		if _jet_age[i] >= JET_LIFE:
+			_jets[i].visible = false
+		else:
+			_jet_mats[i].set_shader_parameter("age", _jet_age[i])
 
 
 # --- Emitters --------------------------------------------------------------
@@ -437,6 +516,24 @@ static func gust_hit(at: Vector3, from: Vector3) -> void:
 		s._gust_swirl(at, from.direction_to(at), 1.0)
 
 
+## Pressure Washer shot: a high-pressure water jet from `at` along `dir`, cut
+## short by the first body within `reach`, with droplets and mist riding it
+## and a splash where it lands on a wall or a teammate (infected splashes come
+## from the confirmed traces via wash_hit). `local` = the shooter's own view.
+static func wash(at: Vector3, dir: Vector3, reach: float, color: Color, local := false) -> void:
+	var s := system()
+	if s:
+		s._wash(at, dir, reach, color, local)
+
+
+## Water splash where a washer jet strikes an infected; `from` is the nozzle.
+static func wash_hit(at: Vector3, from: Vector3) -> void:
+	var s := system()
+	if s:
+		var dir := from.direction_to(at)
+		s._wash_splash(at, -dir, dir, 1.15)
+
+
 static func light(at: Vector3, color: Color, energy: float, life: float, light_range := 6.0) -> void:
 	var s := system()
 	if s:
@@ -497,6 +594,7 @@ static func warm(holder: Node3D, at: Vector3, right: Vector3, up: Vector3) -> vo
 	s._flesh(at + right * 0.6, right, "acid", false)
 	s._chunk(at + up * 0.2, up, -1.0, NO_FLOOR, 0.6, 0.08, Color(0.6, 1.0, 0.2, 1.6))
 	s._gust(at + up * 0.6 - right * 1.0, right, 2.4, Color(0.73, 0.96, 0.66), false)
+	s._wash(at + up * 0.9 - right * 1.0, right, 2.4, Color(0.44, 0.91, 0.97), false)
 	s._emit(DECALS, at - up * 0.3, -Vector3(0, 0, 1).rotated(Vector3.UP, 0.3), 0, 0, 0, 0.6, 0.3, 0.3, F_SPLAT, 1, DECAL, Color(0.3, 0.5, 0.1))
 	var dome := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -533,10 +631,23 @@ func _muzzle(at: Vector3, dir: Vector3, color: Color, style: String, local: bool
 	var d := _density(at)
 	match style:
 		"water":
-			for i in _n(3, d):
-				var v := (dir + _jitter(0.25)) * randf_range(3.0, 6.0)
-				_emit(SMOKE, at + dir * 0.1 * k, v, -5.0, 2.5, NO_FLOOR, randf_range(0.25, 0.4), 0.05 * k, 0.3 * k,
-						F_SPRAY + randi() % 2, 2, BILLBOARD, Color(0.78, 0.92, 1.0, 0.75), randf() * TAU)
+			# Pressurised nozzle spray: a cold mist bloom and a tight pressure
+			# ring (no fire, no light), with overspray beading off the tip.
+			var wet := color.lerp(Color(0.9, 1.0, 1.0), 0.55)
+			for i in _n(2, d):
+				var v := (dir + _jitter(0.22)) * randf_range(3.0, 5.5)
+				_emit(SMOKE, at + dir * 0.08 * k, v, -2.0, 4.0, NO_FLOOR, randf_range(0.2, 0.32), 0.04 * k, 0.26 * k,
+						F_SPRAY + randi() % 4, 1, BILLBOARD, Color(wet, 0.5), randf() * TAU)
+			if not local:
+				_emit(ADD, at + dir * 0.06, dir, 0, 0, NO_FLOOR, 0.1, 0.03, 0.24, F_RING, 1, RING,
+						Color(wet * 0.9, 0.55), randf() * TAU)
+			_emit(ADD, at + dir * 0.05 * k, Vector3.ZERO, 0, 0, NO_FLOOR, 0.06, 0.1 * k, 0.16 * k, F_SOFT, 1, BILLBOARD,
+					Color(wet, 0.3))
+			if not local:
+				for i in _n(3, d):
+					var v := (dir * 0.6 + _jitter(0.7)).normalized() * randf_range(2.0, 4.0)
+					_emit(ADD, at, v, -9.0, 1.0, 0.0, randf_range(0.14, 0.24), 0.012, 0.03, F_STREAK, 1, STREAK,
+							Color(wet * 1.2, 0.7))
 			return
 		"air":
 			# Soft wispy puff and a pressure ring (no fire, no light).
@@ -663,6 +774,124 @@ func _gust_swirl(at: Vector3, dir: Vector3, k: float, normal := Vector3.ZERO) ->
 		var v := (back + _jitter(0.7) + Vector3.UP * 0.5).normalized() * randf_range(1.5, 3.0)
 		_emit(SMOKE, spot, v, -3.5, 1.2, NO_FLOOR, randf_range(0.5, 0.7), 0.05, 0.06, F_SPLAT + randi() % 2, 1, BILLBOARD,
 				LEAVES[randi() % LEAVES.size()], randf() * TAU)
+
+
+func _wash(at: Vector3, dir: Vector3, reach: float, color: Color, local: bool) -> void:
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.FORWARD
+	dir = dir.normalized()
+	var length := reach
+	var hit := {}
+	if is_inside_tree():
+		var query := PhysicsRayQueryParameters3D.create(at, at + dir * reach, JET_MASK)
+		hit = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			length = maxf(at.distance_to(hit.position), 0.4)
+	var wet := color.lerp(Color(0.92, 1.0, 1.0), 0.45)
+	if not _jets.is_empty():
+		var i := _jet_next
+		_jet_next = (i + 1) % _jets.size()
+		var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+		var radius := (0.2 + 0.013 * length) * (0.8 if local else 1.0)
+		var shape := facing.scaled_local(Vector3(radius, radius, length))
+		_jets[i].transform = Transform3D(shape, at)
+		var mat := _jet_mats[i]
+		mat.set_shader_parameter("age", 0.0)
+		mat.set_shader_parameter("seed", randf() * 10.0)
+		mat.set_shader_parameter("reach_m", length)
+		mat.set_shader_parameter("blocked", 0.0 if hit.is_empty() else 1.0)
+		mat.set_shader_parameter("tint", color)
+		mat.set_shader_parameter("strength", 0.85 if local else 1.0)
+		mat.set_shader_parameter("clear_center", 1.0 if local else 0.0)
+		mat.set_shader_parameter("arc", shape.inverse() * Vector3.UP * (0.0016 * length * length))
+		_jets[i].visible = true
+		_jet_age[i] = 0.0
+	# Riders start a little way out so nothing smears across the shooter's lens.
+	var start := at + dir * (0.4 if local else 0.15)
+	var span := maxf(length - start.distance_to(at), 0.1)
+	var d := _density(start + dir * span * 0.5)
+	# Beads of water flung along the jet, slowed and dropping as they go.
+	for i in _n(4, d):
+		var v := (dir + _jitter(0.035)).normalized() * randf_range(32.0, 46.0)
+		var stop := span / v.length()
+		_emit(ADD, start + _jitter(0.02), v, -6.0, 0.0, stop, stop + 0.05, 0.016, 0.05, F_STREAK, 1, STREAK,
+				Color(wet * 1.25, 0.75), 0.0, 0.0, randf() * 0.04)
+	# Spray shed off the sides of the stream, arcing down as it slows.
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT).normalized()
+	for i in _n(3, d):
+		var p := start + dir * span * randf_range(0.2, 0.9)
+		var out := (side * randf_range(-1.0, 1.0) + Vector3.UP * randf_range(-0.3, 0.8)).normalized()
+		var v := dir * randf_range(7.0, 13.0) + out * randf_range(1.5, 3.0)
+		_emit(ADD, p, v, -11.0, 1.2, 0.0, randf_range(0.2, 0.32), 0.014, 0.03, F_STREAK, 1, STREAK,
+				Color(wet * 1.15, 0.7), 0.0, 0.0, randf() * 0.05)
+	# Mist puffs peeling off the stream and drifting.
+	for i in _n(2, d):
+		var p := start + dir * span * randf_range(0.25, 0.9)
+		_emit(SMOKE, p + _jitter(0.05), dir * randf_range(2.0, 4.0) + _jitter(0.5), 0.3, 3.0, NO_FLOOR,
+				randf_range(0.3, 0.45), 0.08, randf_range(0.3, 0.5), F_SPRAY + randi() % 4, 1, BILLBOARD,
+				Color(wet, 0.32), randf() * TAU, 0.0, randf() * 0.05)
+	# Glistening sparkles on the stream.
+	for i in _n(2 if local else 3, d):
+		var p := start + dir * span * randf_range(0.15, 0.95)
+		_emit(ADD, p + _jitter(0.04), dir * 6.0, 0, 0, NO_FLOOR, 0.07, 0.04, 0.09, F_GLINT, 1, BILLBOARD,
+				Color(1.3, 1.4, 1.4, 0.8 * _flash_alpha()), randf() * TAU, 0.0, randf() * 0.08)
+	if not hit.is_empty() and not WeaponCombat.is_damageable(hit.collider):
+		_wash_splash(hit.position, hit.normal, dir, 1.0)
+
+
+## Pressure-wash splash: a frothy crown and ring off the surface, glistening
+## droplets sprayed back out around the reflected jet, a drifting mist puff
+## and, now and then, a wet patch. `normal` faces out of the surface.
+func _wash_splash(at: Vector3, normal: Vector3, dir: Vector3, k: float) -> void:
+	if normal.length_squared() < 0.01:
+		normal = -dir
+	normal = normal.normalized()
+	var spot := at + normal * 0.05
+	var d := _density(spot)
+	var fa := _flash_alpha()
+	var bounce := dir.bounce(normal) if dir.length_squared() > 0.0001 else normal
+	var puddle := normal.y > 0.7 and _in_puddle(at)
+	# Droplet spray: a cone around the deflected jet plus a radial fringe.
+	for i in _n(9, d):
+		var fan := (bounce * 0.6 + normal * 0.6 + _jitter(0.75)).normalized()
+		var v := fan * randf_range(3.0, 7.0) * k
+		_emit(ADD, spot, v, -13.0, 0.5, 0.0, randf_range(0.22, 0.38), 0.02, 0.045, F_STREAK, 1, STREAK,
+				Color(1.05, 1.25, 1.3, 0.85 * fa))
+	for i in _n(4, d):
+		var v := (_hemi(normal, 0.9) + Vector3.UP * 0.4) * randf_range(1.6, 3.2) * k
+		_emit(SMOKE, spot, v, -11.0, 0.3, NO_FLOOR, randf_range(0.28, 0.42), 0.05, 0.03, F_DROP, 1, BILLBOARD,
+				SPLASH, randf() * TAU)
+	# Frothy crown burst and a ring racing over the surface.
+	_emit(SMOKE, spot + normal * 0.06, normal * 0.8, -1.5, 3.0, NO_FLOOR, 0.24, 0.18 * k, 0.7 * k, F_SPLASH, 4, BILLBOARD,
+			Color(0.86, 0.98, 1.0, 0.8), randf() * TAU)
+	_emit(ADD, spot, normal, 0, 0, NO_FLOOR, 0.22, 0.08 * k, 0.75 * k, F_RING, 1, RING,
+			Color(0.75, 1.0, 1.05, 0.5 * fa), randf() * TAU)
+	_emit(ADD, spot, Vector3.ZERO, 0, 0, NO_FLOOR, 0.07, 0.12 * k, 0.22 * k, F_GLINT, 1, BILLBOARD,
+			Color(1.2, 1.35, 1.4, 0.7 * fa), randf() * TAU)
+	if randf() < 0.5:
+		_emit(SMOKE, spot + normal * 0.1, normal * 0.6 + Vector3.UP * 0.4, 0.3, 2.2, NO_FLOOR, randf_range(0.5, 0.75),
+				0.15, 0.6 * k, F_STEAM + randi() % 4, 1, BILLBOARD, Color(0.8, 0.94, 1.0, 0.3), randf() * TAU)
+	if puddle:
+		# Into standing water: a tall crown and a wide ripple.
+		_emit(SMOKE, at + Vector3.UP * 0.1, Vector3.UP * 0.9, -2.5, 2.4, at.y + 0.02, 0.32, 0.2, 0.6, F_SPLASH, 4, BILLBOARD,
+				Color(0.78, 0.94, 1.0, 0.85), 0.0, 0.0, 0.02)
+		_emit(ADD, at + Vector3.UP * 0.02, Vector3.UP, 0, 0, NO_FLOOR, 0.4, 0.1, 0.9 * k, F_RING, 1, RING,
+				Color(0.7, 0.95, 1.0, 0.45 * fa), randf() * TAU)
+	elif randf() < 0.3:
+		_emit(DECALS, at, normal, 0, 0, 0, 1.6, 0.14, 0.26, F_SPLAT + randi() % 4, 1, DECAL,
+				Color(0.12, 0.16, 0.2, 0.55), randf() * TAU)
+
+
+## A puddle (layer 5 area) at the surface point.
+func _in_puddle(at: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	var point := PhysicsPointQueryParameters3D.new()
+	point.position = at + Vector3.UP * 0.02
+	point.collide_with_areas = true
+	point.collide_with_bodies = false
+	point.collision_mask = 16
+	return not get_world_3d().direct_space_state.intersect_point(point, 1).is_empty()
 
 
 func _tracer(from: Vector3, to: Vector3, color: Color, heavy: bool) -> void:
