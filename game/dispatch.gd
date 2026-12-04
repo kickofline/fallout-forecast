@@ -1,5 +1,5 @@
 extends Node
-## Station 03 receives the same world state as the local visor.
+## WX-03 receives the same world state as the local visor.
 ## Radio timing and lesson progress belong to this client.
 
 signal cue_requested(id: StringName, context: Dictionary)
@@ -11,6 +11,10 @@ const QUEUE_LIMIT := 5
 const GLOBAL_GAP := 1.15
 const POLL_INTERVAL := 0.12
 const CHATTER_PER_WAVE := 3
+## Calm chatter waits this long into a wave 2+ Calm, after the drop call.
+const CALM_CHATTER_DELAY := 7.5
+## Seconds of active storm before the shield dome hint may play.
+const DOME_HINT_AFTER := 8.0
 const STALE_AFTER := [6.0, 20.0, 10.0, 8.0]
 const COOLDOWN := {
 	"run_intro": 0.0, "seek_cover": 16.0, "cover_ok": 15.0, "first_exposure": 0.0,
@@ -21,7 +25,7 @@ const COOLDOWN := {
 	"revive_teammate": 15.0, "you_downed": 10.0, "you_revived": 10.0, "turned": 15.0,
 	"you_out": 10.0, "teammate_turned": 18.0, "wipe_risk": 24.0, "airdrop_inbound": 22.0,
 	"vending": 32.0, "mutation_draft": 28.0, "wave_clear": 18.0, "downpour": 30.0,
-	"lightning_near": 30.0, "district_flavor": 76.0, "calm_chatter": 55.0,
+	"lightning_near": 30.0, "district_flavor": 76.0, "calm_chatter": 55.0, "shield_dome": 90.0,
 	"armor_flank": 240.0, "kill_streak": 48.0, "out_of_ammo": 40.0,
 	"enemy_sleet": 240.0, "enemy_smog": 240.0, "enemy_static": 240.0,
 	"enemy_thunderhead": 240.0, "enemy_undertow": 240.0, "enemy_mister": 240.0,
@@ -120,6 +124,9 @@ var _suit_patch_count := 0
 var _needs_med_tin := false
 var _needs_suit_patch := false
 var _scrap_reminded_wave := 0
+var _calm_chatter_due := INF
+var _storm_since := INF
+var _teammate_downed := false
 
 
 func _ready() -> void:
@@ -493,6 +500,9 @@ func _reset_run() -> void:
 	_needs_med_tin = false
 	_needs_suit_patch = false
 	_scrap_reminded_wave = 0
+	_calm_chatter_due = INF
+	_storm_since = INF
+	_teammate_downed = false
 	_chatter_wave = -1
 	_chatter_count = 0
 	_streak_kills = 0
@@ -531,12 +541,16 @@ func _on_phase(phase: int, wave: int) -> void:
 	if not is_instance_valid(_player) or _phase == Vector2i(phase, wave) or _ending:
 		return
 	_phase = Vector2i(phase, wave)
+	_calm_chatter_due = INF
 	match phase:
 		WeatherManager.Phase.CALM:
-			if wave >= 2 and GameManager.is_voting():
+			# Wave 2+ Calm is a breather: the supply drop calls in first, then
+			# the desk chats once the channel is quiet.
+			if wave > 1:
+				_calm_chatter_due = _clock + CALM_CHATTER_DELAY
+		WeatherManager.Phase.MUTATION_ROLL:
+			if GameManager.is_voting():
 				cue(&"mutation_draft", {"phase": phase})
-			elif wave > 1:
-				cue(&"calm_chatter", {"phase": phase})
 		WeatherManager.Phase.DRIZZLE:
 			if wave <= WAVE_CUES.size():
 				cue(WAVE_CUES[wave - 1], {"wave": wave})
@@ -551,6 +565,7 @@ func _on_phase(phase: int, wave: int) -> void:
 
 
 func _poll_world() -> void:
+	_poll_calm_chatter()
 	_poll_hazards()
 	_poll_players()
 	_poll_supplies()
@@ -630,8 +645,29 @@ func _on_combat_hit(killed: bool, _critical: bool) -> void:
 		_streak_kills = 0
 
 
+func _poll_calm_chatter() -> void:
+	if _clock < _calm_chatter_due:
+		return
+	if WeatherManager.phase != WeatherManager.Phase.CALM or GameManager.is_voting():
+		_calm_chatter_due = INF
+		return
+	# Never step on the drop call (or anything else on air or queued).
+	var crates: Node = GameManager.crates
+	var drop_due: bool = crates != null and int(crates.get("_launch_wave")) == WeatherManager.wave
+	if not _current.is_empty() or not _queue.is_empty() or drop_due:
+		return
+	_calm_chatter_due = INF
+	cue(&"calm_chatter", {"phase": WeatherManager.Phase.CALM})
+
+
 func _poll_hazards() -> void:
 	var rain := WeatherManager.is_raining()
+	var storm := WeatherManager.is_storm_active() and WeatherManager.phase in [
+		WeatherManager.Phase.DRIZZLE, WeatherManager.Phase.DOWNPOUR]
+	if not storm:
+		_storm_since = INF
+	elif _storm_since == INF:
+		_storm_since = _clock
 	if _player.state == "ok":
 		if rain and not _rain:
 			_cover_window = 5.0
@@ -712,6 +748,7 @@ func _poll_players() -> void:
 					if before == "downed" and key == _revive_target and _clock < _revive_until:
 						_practice("revive_teammate")
 	_states = states
+	_teammate_downed = downed > int(_player.state == "downed")
 	var risk := not GameManager.is_solo() and standing == 1 and downed > 0 and _player.state == "ok"
 	if (risk and not _wipe_risk) or (_player.self_revives == 0 and _self_revives > 0 and GameManager.is_solo()):
 		cue(&"wipe_risk")
@@ -762,9 +799,14 @@ func _poll_supplies() -> void:
 			if item and item.id == id:
 				available += item.count
 		var had: int = _gear_announced.get(id, 0)
-		if available > 0 and had == 0:
+		if id == "shield_dome":
+			# Starter kits carry a dome, so never call it at round start: wait
+			# until the squad has been in the storm a while and needs a roof.
+			if available > 0 and _dome_moment():
+				cue(&"shield_dome", {"phase": WeatherManager.phase})
+		elif available > 0 and had == 0:
 			cue(StringName(GEAR[id]))
-		elif available < had:
+		if available < had:
 			_practice(GEAR[id])
 		_gear_announced[id] = available
 	var med_tins := _slot_count(holder, "med_tin")
@@ -795,6 +837,15 @@ func _poll_supplies() -> void:
 		elif definition.is_cursed() and not _seen_special_weapons.has("cursed_" + item.id):
 			_seen_special_weapons["cursed_" + item.id] = true
 			cue(&"cursed_gun")
+
+
+## Mid-storm only: the squad has been under Drizzle/Downpour for a while and
+## this player is exposed, a teammate is down, the suit is wearing, or the
+## Downpour has arrived.
+func _dome_moment() -> bool:
+	if _storm_since == INF or _player.state != "ok" or _clock - _storm_since < DOME_HINT_AFTER:
+		return false
+	return not _dry() or _teammate_downed or _player.suit_integrity <= 75.0 		or WeatherManager.phase == WeatherManager.Phase.DOWNPOUR
 
 
 func _slot_count(holder: WeaponHolder, id: String) -> int:
@@ -889,7 +940,7 @@ func _make_caption() -> void:
 	_caption_panel.add_child(row)
 	row.add_theme_constant_override("separation", 10)
 	var callsign := Label.new()
-	callsign.text = "03 / MARGE"
+	callsign.text = "WX-03"
 	BroadcastUI.text(callsign, 19, Color("#6ae1dc"), 0)
 	row.add_child(callsign)
 	_caption = Label.new()

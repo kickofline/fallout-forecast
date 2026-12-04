@@ -58,7 +58,7 @@
       "phase": "run",
       "rpc_count": 7,
       "rpc_md5": "a9b5389c6503a93bdcc195a01241f6f2",
-      "notes": "Child of GameManager. Wave 2+ Calm mutation draft deal, vote tally, resolution, and late-join sync."
+      "notes": "Child of GameManager. Wave 2+ mutation draft (Mutation Roll phase, after Calm) deal, vote tally, resolution, and late-join sync."
     },
     {
       "node": "Net",

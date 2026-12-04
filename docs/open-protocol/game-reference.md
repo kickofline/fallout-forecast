@@ -63,8 +63,9 @@ Full. Thin binary enum offsets differ from Full kind values. See the
 
 ## 4. Waves
 
-The campaign has five waves. Calm opens the wave and offers a squad mutation
-draft from wave two. Finite groups arrive during Drizzle and Downpour with
+The campaign has five waves. Calm opens the wave as a free breather (and the
+supply drop from wave two); from wave two the squad mutation draft follows
+Calm in its own Mutation Roll phase, right before Drizzle. Finite groups arrive during Drizzle and Downpour with
 forecast-specific mixes. After the timer reaches zero, combat can keep the
 phase active until its completion rules are met. Clearing allows recovery
 between waves. Cumulus appears in the wave-five storm; the tape choice after
@@ -81,8 +82,8 @@ victory can end the run or continue with endless waves and a score.
 
 | Full phase id | Thin phase label | Typical timer | Target intensity |
 | ---: | --- | --- | ---: |
-| 0 | `calm` | 12 s first wave, 30 s later, draft can hold the timer | 0 |
-| 1 | — | Reserved legacy mutation phase | — |
+| 0 | `calm` | 12 s first wave, 30 s later | 0 |
+| 1 | `calm` | Wave 2+ mutation draft; held until the draft resolves (~16 s), then Drizzle | 0 |
 | 2 | `drizzle` | 30 s | 0.3 |
 | 3 | `downpour`, `acid_storm` at full strength | 40–50 s before combat gating | 0.7 waves 1–4, 1.0 wave 5 onward |
 | 4 | `clearing` | 15 s | 0 |

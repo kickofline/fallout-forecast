@@ -20,9 +20,10 @@ extends Node
 ##   emitting lightning_struck with a positive seed to trigger enemy reveals,
 ##   tactical shock rings, Static reactions, and conductors damage/kills.
 ##
-## The Mutation Draft runs at the start of Calm (wave 2+), not as its own
-## phase. While it holds the cycle the Calm countdown is paused, so the squad
-## still gets its full Calm once the draft resolves.
+## Between waves: Clearing -> Calm (free breather: loot, decon, shop, supply
+## drop on wave 2+) -> Mutation Roll (wave 2+: the Bio-Assay Draft holds the
+## cycle until it resolves) -> Drizzle. Wave 1 Calm (starter pick) goes
+## straight to Drizzle.
 ##
 ## Debug (debug builds, host only): F1 skips to the next phase, F2 jumps to
 ## wave 5, F6 strikes ambient lightning now.
@@ -32,8 +33,7 @@ signal storm_changed(state: StormState, intensity: float)
 signal lightning_struck(position: Vector3, strike_seed: int)
 signal ambient_lightning_struck(position: Vector3, strike_seed: int)
 
-## MUTATION_ROLL is no longer entered (the draft runs inside Calm); it stays in
-## the enum so existing references and replicated phase values keep working.
+## MUTATION_ROLL sits between Calm and Drizzle on wave 2+ (the Mutation Draft).
 enum Phase { CALM, MUTATION_ROLL, DRIZZLE, DOWNPOUR, CLEARING }
 enum StormState { CLEAR, DRIZZLE, DOWNPOUR, ACID_STORM }
 
@@ -52,8 +52,9 @@ const SUIT_LOSS_PER_SECOND := [0.0, 1.0, 4.0, 6.0]
 @export var calm_duration := 30.0
 ## Wave 1 starts faster: the playtest sat through 30 s of nothing.
 @export var first_calm_duration := 12.0
-## Unused: the draft now runs inside Calm. Kept for the legacy enum value.
-@export var mutation_roll_duration := 5.0
+## Fallback length of the Mutation Roll phase. The draft holds the cycle while
+## it runs and advances to Drizzle itself; this only covers a roll with no draft.
+@export var mutation_roll_duration := 16.0
 @export var drizzle_duration := 30.0
 @export var downpour_min_duration := 40.0
 @export var downpour_max_duration := 50.0
@@ -162,15 +163,17 @@ func stop() -> void:
 	wave = 1
 
 
-## Host: advance one phase. After Clearing the next wave starts at Calm, and
-## Calm always goes straight to Drizzle (the draft happens inside Calm).
-## After the final wave's Clearing the cycle stops.
+## Host: advance one phase. After Clearing the next wave starts at Calm. Calm
+## leads into the Mutation Draft on wave 2+ (once per wave) and straight into
+## Drizzle on wave 1. After the final wave's Clearing the cycle stops.
 func next_phase() -> void:
 	if phase == Phase.CLEARING:
 		if wave >= FINAL_WAVE and not GameManager.endless:
 			running = false
 			return
 		set_phase(Phase.CALM, wave + 1)
+	elif phase == Phase.CALM and GameManager.needs_draft(wave):
+		set_phase(Phase.MUTATION_ROLL, wave)
 	elif phase == Phase.CALM or phase == Phase.MUTATION_ROLL:
 		set_phase(Phase.DRIZZLE, wave)
 	else:
@@ -311,6 +314,12 @@ func _sync_puddles(wet: Dictionary) -> void:
 		var puddle := get_node_or_null(path)
 		if puddle and puddle.has_method("set_growth"):
 			puddle.set_growth(float(wet[path]))
+
+
+## True while Calm hands straight over to the storm (wave 1). On wave 2+ Calm
+## leads into the Mutation Draft first. Valid on every peer.
+func calm_leads_to_storm() -> bool:
+	return phase == Phase.CALM and wave < 2
 
 
 func phase_name() -> String:

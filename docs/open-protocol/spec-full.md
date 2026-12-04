@@ -520,7 +520,7 @@ Guard against double-applying your own:
 | `BossCumulus._sync` | `(pos:Vector3, parts:[sac0, sac1, sac2, core] health floats, sacs:int left, burn:float, orbit:float sac orbit angle in radians)` |
 | `_finish` results | `{"won":bool,"map_id":String,"waves":int survived,"wave_reached":int,"endless":bool,"endless_score":int,"seconds":int,"squad_mutations":[display names],"players":{int peer: {"name","kills","revives","turned","cursed","weapon"}}}` |
 | Enemy kind (`_spawn_enemy.kind`) | 0 Drip, 1 Gutter, 2 Mister, 3 Sleet, 4 Hailstone, 5 Undertow, 6 Static, 7 Smog, 8 Thunderhead (note: differs from the Thin `type` enum order) |
-| Weather phase (`_receive_phase.new_phase`) | 0 Calm, 1 Mutation Roll (legacy, never sent), 2 Drizzle, 3 Downpour, 4 Clearing |
+| Weather phase (`_receive_phase.new_phase`) | 0 Calm, 1 Mutation Roll (wave 2+, between Calm and Drizzle; the draft holds it and its result advances to Drizzle), 2 Drizzle, 3 Downpour, 4 Clearing |
 | Player state strings | `"ok"`, `"downed"`, `"turned"`, `"out"` |
 | Cosmetics | colour index 0–9, skin index 0–4 ([game-reference.md §6](game-reference.md#6-cosmetics)) |
 

@@ -179,7 +179,7 @@ func _cosmetics() -> Dictionary:
 func _weather() -> Dictionary:
 	var wm := _autoload("WeatherManager")
 	return {
-		"phases": ["calm", "mutation_roll (legacy, never entered)", "drizzle", "downpour", "clearing"],
+		"phases": ["calm", "mutation_roll", "drizzle", "downpour", "clearing"],
 		"storm_states": ["clear", "drizzle", "downpour", "acid_storm"],
 		"storm_intensity": wm.STORM_INTENSITY, "suit_loss_per_second": wm.SUIT_LOSS_PER_SECOND,
 		"enemy_buff": wm.ENEMY_BUFF, "final_wave": wm.FINAL_WAVE,

@@ -33,7 +33,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	_panel.add_child(box)
 
-	_add_label(box, "WX-03  /  STATION 03", 18, RunTheme.CYAN)
+	_add_label(box, "WX-03", 18, RunTheme.CYAN)
 	_add_label(box, "THE STORM HAS CLEARED", 36, RunTheme.AMBER)
 
 	var row := HBoxContainer.new()

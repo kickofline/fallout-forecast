@@ -62,7 +62,9 @@ func update_forecast(delta: float) -> void:
 	_storm_state = WeatherManager.storm_state
 	_intensity = clampf(WeatherManager.storm_intensity, 0.0, 1.0)
 	_seconds = maxi(0, ceili(WeatherManager.phase_time_left))
-	_countdown = _phase == WeatherManager.Phase.CALM and WeatherManager.running and _seconds in [1, 2, 3, 4, 5]
+	# The 5..1 storm ring only counts into Drizzle (wave 1). On wave 2+ Calm
+	# hands over to the Mutation Draft, not straight to the storm.
+	_countdown = WeatherManager.calm_leads_to_storm() and WeatherManager.running and _seconds in [1, 2, 3, 4, 5]
 	if _phase != _last_phase:
 		_last_phase = _phase
 		_phase_flash = 2.0
