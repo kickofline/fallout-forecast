@@ -187,6 +187,17 @@ static func wire_switch(button: BaseButton, click_cue := "ui_click") -> void:
 	button.pressed.connect(func(): Sound.play(click_cue))
 
 
+## Minimum tap-target size in viewport units: 44 CSS px on touch screens,
+## 0 (no constraint) otherwise.
+static func touch_target() -> float:
+	return maxf(44.0, 44.0 * TouchInput.units_per_css_pixel()) if TouchInput.enabled else 0.0
+
+
+## Touch without a pad: hide keyboard glyphs, show TAP (or nothing) instead.
+static func touch_glyphs() -> bool:
+	return TouchInput.enabled and not Settings.using_gamepad
+
+
 static func label(text: String, font_size := 20, color := PAPER, outline := 1) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -288,11 +299,15 @@ class VotePips extends Control:
 
 
 ## Physical key-cap / gamepad button glyph legend strip (Show, Don't Tell).
+## On touch screens without a pad only entries with a "touch" glyph are drawn
+## (for example "TAP"), so phones never show ENTER / ESC / arrow keys.
 class KeyCapBar extends Control:
-	## Array of {"action": String (optional), "glyph": String (fallback), "label": String}
+	## Array of {"action": String (optional), "glyph": String (fallback),
+	## "label": String, "touch": String (optional touch glyph)}
 	var entries: Array[Dictionary] = []
 	var align_right := false
 	var _last_pad := false
+	var _last_touch := false
 
 	func _init(items: Array[Dictionary], right := false) -> void:
 		entries = items
@@ -301,8 +316,10 @@ class KeyCapBar extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(_delta: float) -> void:
-		if Settings.using_gamepad != _last_pad:
+		var touch := FrontEndTheme.touch_glyphs()
+		if Settings.using_gamepad != _last_pad or touch != _last_touch:
 			_last_pad = Settings.using_gamepad
+			_last_touch = touch
 			queue_redraw()
 
 	func _draw() -> void:
@@ -310,8 +327,11 @@ class KeyCapBar extends Control:
 		var fsz := 16
 		var total_w := 0.0
 		var parts: Array[Dictionary] = []
+		var touch := FrontEndTheme.touch_glyphs()
 		for item in entries:
-			var g := BroadcastUI.front_input_glyph(str(item.action)) if item.has("action") else str(item.get("glyph", ""))
+			if touch and str(item.get("touch", "")).is_empty():
+				continue
+			var g := str(item.touch) if touch else (BroadcastUI.front_input_glyph(str(item.action)) if item.has("action") else str(item.get("glyph", "")))
 			var lbl := str(item.get("label", ""))
 			var cap_w := maxf(font.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 12.0, 24.0)
 			var lbl_w := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
@@ -407,6 +427,7 @@ class MeterSlider extends VBoxContainer:
 	var _readout := Label.new()
 	var _bar := _SegmentedFill.new()
 	var _formatter: Callable
+	var _stack := Control.new()
 
 	func _init(caption: String, lo: float, hi: float, initial: float, on_change: Callable, formatter: Callable) -> void:
 		_formatter = formatter
@@ -420,9 +441,9 @@ class MeterSlider extends VBoxContainer:
 		_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		top.add_child(_readout)
 
-		var stack := Control.new()
-		stack.custom_minimum_size = Vector2(280, 22)
-		add_child(stack)
+		_stack.custom_minimum_size = Vector2(280, 22)
+		add_child(_stack)
+		var stack := _stack
 		_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack.add_child(_bar)
@@ -453,6 +474,10 @@ class MeterSlider extends VBoxContainer:
 			Sound.ui_focus())
 		stack.add_child(slider)
 		_update_visual(initial)
+
+	## Taller grab area for touch (the segmented bar stretches with it).
+	func set_track_height(height: float) -> void:
+		_stack.custom_minimum_size.y = height
 
 	func _update_visual(v: float) -> void:
 		var frac := inverse_lerp(slider.min_value, slider.max_value, v)

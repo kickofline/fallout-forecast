@@ -59,6 +59,7 @@ func _ready() -> void:
 	_table = load("res://game/mutation_table.tres")
 	_pad = Settings.using_gamepad
 	_build_ui()
+	TouchInput.layout_changed.connect(_refresh_hints)
 	_refresh_hints()
 	_root.hide()
 
@@ -204,12 +205,13 @@ func _build_ui() -> void:
 
 
 func _refresh_hints() -> void:
+	var touch := TouchInput.enabled and not _pad
 	for i in _cards.size():
-		_cards[i].key_glyph = PAD_HINTS[i] if _pad else str(i + 1)
+		_cards[i].key_glyph = "" if touch else (PAD_HINTS[i] if _pad else str(i + 1))
 		_cards[i].queue_redraw()
 	if _glyph_bar:
 		var verb := "VOTE" if GameManager.player_count() > 1 else "DRAFT"
-		if TouchInput.enabled and not _pad:
+		if touch:
 			_glyph_bar.items = [["TAP", verb, RunTheme.ACID]]
 		elif _pad:
 			_glyph_bar.items = [
@@ -867,7 +869,8 @@ class _SpecimenCard extends Control:
 			draw_rect(Rect2(2.0, 2.0, size.x - 4.0, 3.0), frame_col)
 
 		# Molded keycap at top-left.
-		RunTheme.draw_keycap(self, Vector2(14.0, 10.0), key_glyph, frame_col, 16, active)
+		if not key_glyph.is_empty():
+			RunTheme.draw_keycap(self, Vector2(14.0, 10.0), key_glyph, frame_col, 16, active)
 
 		# Specimen code or co-op vote tally lamp at top-right.
 		if _votes > 0:

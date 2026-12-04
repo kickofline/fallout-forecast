@@ -193,26 +193,45 @@ func _build_instruments() -> void:
 
 
 func _layout_hotbar() -> void:
-	# Side-bar touch keeps the desktop hotbar: its touch cells live in the shell.
-	var touch := TouchInput.enabled and TouchInput.landscape and not TouchInput.bars
+	# Touch (side bars or overlay): the hotbar itself is the touch control,
+	# with both belt pouches as tappable cells and wide hit columns.
+	var touch := TouchInput.enabled and TouchInput.landscape
 	_slots.set_touch_layout(touch)
 	var bar_size := ItemHotbar.TOUCH_SIZE if touch else ItemHotbar.SIZE
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_slots.offset_left = -bar_size.x * 0.5
 	_slots.offset_right = bar_size.x * 0.5
-	_slots.offset_top = -32.0 - bar_size.y
-	_slots.offset_bottom = -32.0
+	var gap := ItemHotbar.TOUCH_BOTTOM_GAP if touch else ItemHotbar.BOTTOM_GAP
+	_slots.offset_top = -gap - bar_size.y
+	_slots.offset_bottom = -gap
 	_slots.pivot_offset = Vector2(bar_size.x * 0.5, bar_size.y)
-	var bar_scale := maxf(1.0, 44.0 * TouchInput.units_per_css_pixel() / bar_size.y) if touch else minf(Settings.hud_scale, 1.0)
+	var bar_scale := ItemHotbar.touch_scale(TouchInput.units_per_css_pixel()) if touch else minf(Settings.hud_scale, 1.0)
 	_slots.scale = Vector2.ONE * bar_scale
 
-	var clearance := 32.0 + (bar_size.y + 10.0) * bar_scale
-	if touch:
-		clearance = maxf(clearance, 178.0 * TouchInput.units_per_css_pixel())
+	var hotbar_clear := gap + (bar_size.y + 10.0) * bar_scale
+	var clearance := hotbar_clear
+	if touch and not TouchInput.bars:
+		# Overlay: lift the ammo readout above the FIRE cluster's arc.
+		var reach := maxf(118.0, TouchInput.overlay_reach + 4.0) * TouchInput.units_per_css_pixel()
+		clearance = maxf(clearance, minf(reach, get_viewport().get_visible_rect().size.y * 0.55))
 	var height := HelmetArmoryCluster.SIZE.y
 	_armory.offset_top = -clearance - 8.0 - height
 	_armory.offset_bottom = -clearance - 8.0
 	_armory.pivot_offset = Vector2(HelmetArmoryCluster.SIZE.x, height)
+
+	var vitals_h := HelmetVitalsCluster.SIZE.y
+	if touch:
+		var vitals_clear := hotbar_clear
+		if not TouchInput.bars:
+			# Overlay: clear the floating move stick rest position at bottom-left.
+			var stick := maxf(134.0, TouchInput.overlay_stick_reach + 4.0) * TouchInput.units_per_css_pixel()
+			vitals_clear = maxf(vitals_clear, minf(stick, get_viewport().get_visible_rect().size.y * 0.55))
+		_vitals.offset_top = -vitals_clear - 8.0 - vitals_h
+		_vitals.offset_bottom = -vitals_clear - 8.0
+	else:
+		_vitals.offset_top = -138.0
+		_vitals.offset_bottom = -138.0 + vitals_h
+	_vitals.pivot_offset = Vector2(0.0, vitals_h)
 
 
 func _build_damage() -> void:
@@ -296,9 +315,9 @@ func _update_center(player: Player, delta: float) -> void:
 	_reticle.bleed = player.bleed_left / maxf(player.current_bleed_out_time(), 0.01) if player.state == "downed" else 0.0
 	_reticle.bleed_seconds = ceili(player.bleed_left)
 	if interacting:
-		_prompt.show_raw("USE" if TouchInput.enabled else key, prompt, BroadcastUI.HELMET_AMBER)
+		_prompt.show_raw("USE" if FrontEndTheme.touch_glyphs() else key, prompt, BroadcastUI.HELMET_AMBER)
 	elif player.state == "turned":
-		_prompt.show_glyph("BITE" if TouchInput.enabled else BroadcastUI.input_hint("fire"), "bite", "", BroadcastUI.HELMET_ACID)
+		_prompt.show_glyph("BITE" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("fire"), "bite", "", BroadcastUI.HELMET_ACID)
 	_prompt.visible = interacting or player.state == "turned"
 
 	var spectating := player.state == "out" and SpectatorView.has_target(get_tree(), player)
@@ -439,7 +458,7 @@ func _update_weapon(player: Player, delta: float) -> void:
 	_reticle.reload = reload_prog
 	_reticle.jammed = jammed
 	if is_gun and count == 0 and not reloading and not jammed and holder.selected_reserve() > 0 and not _prompt.visible:
-		_prompt.show_glyph(BroadcastUI.input_hint("reload"), "reload", "", BroadcastUI.HELMET_AMBER)
+		_prompt.show_glyph("RELOAD" if FrontEndTheme.touch_glyphs() else BroadcastUI.input_hint("reload"), "reload", "", BroadcastUI.HELMET_AMBER)
 		_prompt.visible = true
 
 	_armory_hot = maxf(0.0, _armory_hot - delta)

@@ -402,7 +402,9 @@ static func front_input_glyph(action: String) -> String:
 			"confirm": "A", "cancel": "B", "nav": "D-PAD",
 			"lr": "LB/RB", "tab": "X", "ready": "Y",
 		}.get(action, "A")
+	# VT323 has no arrow glyphs and the Web build has no system font fallback.
+	var web := OS.has_feature("web")
 	return {
-		"confirm": "ENTER", "cancel": "ESC", "nav": "↑↓",
-		"lr": "←→", "tab": "TAB", "ready": "R",
+		"confirm": "ENTER", "cancel": "ESC", "nav": "UP/DN" if web else "↑↓",
+		"lr": "L/R" if web else "←→", "tab": "TAB", "ready": "R",
 	}.get(action, "ENTER")

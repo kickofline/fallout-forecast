@@ -174,7 +174,7 @@ func _ready() -> void:
 	root_box.add_child(bottom)
 	var caps := FrontEndTheme.KeyCapBar.new([
 		{"action": "lr", "label": "TUNE"},
-		{"action": "confirm", "label": "VOTE" if mode == Mode.VOTE else "SELECT"},
+		{"action": "confirm", "label": "VOTE" if mode == Mode.VOTE else "SELECT", "touch": "TAP"},
 		{"action": "cancel", "label": "BACK"},
 	])
 	caps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
