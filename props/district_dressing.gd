@@ -701,7 +701,7 @@ func _dress_harbor() -> void:
 
 	# 3. Weathered wooden dock pilings rising out of the tidal water along piers & basin edges.
 	var pilings := [
-		Vector3(-48.4, 0.0, 20.0), Vector3(-48.4, 0.0, 28.0), Vector3(-48.4, 0.0, 42.0),
+		Vector3(-48.4, 0.0, 20.0), Vector3(-48.4, 0.0, 25.0), Vector3(-48.4, 0.0, 42.0),
 		Vector3(-55.6, 0.0, 20.0), Vector3(-55.6, 0.0, 36.0),
 		Vector3(-37.4, 0.0, 18.0), Vector3(-30.6, 0.0, 18.0), Vector3(-30.6, 0.0, 28.0),
 		Vector3(-12.5, 0.0, 21.3), Vector3(-2.5, 0.0, 31.8), Vector3(13.5, 0.0, 21.5),

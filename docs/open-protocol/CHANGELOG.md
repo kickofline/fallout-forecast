@@ -24,6 +24,23 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-03 — Harbor Point layout pass: spawn, drain, crate and puddle markers moved
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (not bumped: no RPC, payload or node-path format changed)
+- **Tiers affected:** Full (bundled Harbor geometry and markers). Thin: none.
+- **Breaking:** No. Clients that ship their own copy of Harbor geometry or `level-markers.json` show the old layout until they re-export.
+- **Changes (map `harbor`, `level-markers.json` regenerated):**
+  - `enemy_spawn`: 15 → 14 markers, all moved to the district edge, at least 12 m from every shelter area: `(-48,-60.5) (-38,-59.5) (-27,-61.5) (33,-59.5) (60.5,-53) (62.5,-23) (59,-4) (62,60) (31,62.5) (0.5,60.2) (-23.5,62.8) (-36,53) (-61.5,-13) (-62,10.5)` (x, z; y 0.08). Node names `EnemySpawn` … `EnemySpawn14`; `EnemySpawn15` no longer exists.
+  - `drain_spawn`: all 10 moved (same names `Grate` … `Grate10`): `(-26,-16) (-8,-17) (22,-15) (34,-7) (-60,-5) (-61,-45) (44,-62) (-9.5,62.5) (28,24.5) (8,-19.5)` (y 0.02).
+  - `crate_spawn`: `CrateSpawn8` (8.9, 23) → (9.5, 30.2), `CrateSpawn12` (14, 51) → (13.5, 49.5), `CrateSpawn13` (-49, 53) → (-44.5, 53.2).
+  - `puddles`: `Pool4` (2,-32) r2 → (3,-27) r2; `Pool6` (55,-33) r3 → (58.5,-40) r2.4; `Pool9` (34,0) r2.8 → (36,-7) r2.6; `Pool13` (32,48) r3.5 → (40,50) r3; `Pool15` (44,54) r2.5 → (42,59) r2.2; new `Pool18` (-18,-47) r1.9. `sync_key` paths follow the names, so `_sync_puddles` dictionaries now carry 18 Harbor keys.
+  - `shelter_areas`: canopies `WindbreakPine4/CanopyShelter` (59,-17) → (45,-18) and `WindbreakPine5/CanopyShelter` (7,51) → (-4,46).
+  - Geometry (no marker): both hammerhead crane bases lost their 0.8 m plinth, so `CraneBase` shelters are walk-in at deck level. New collision: an evacuation gangway between West Pier and Rescue Pier at z 27.6–30.4 with a basin ramp up to it at x -42.9, 22 jersey barriers (1.05 m), 11 two-high crate piles (2.6 m), two railhead trailers backed onto the cannery north walls (z -57.4 to -55) and a 0.92 m packing line in the Cannery Packing Floor. The moored shrimp boat at (-46.5, 34) moved to (-46.5, 37.2).
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Reload `level-markers.json` for Harbor (drop any cached `EnemySpawn15`, add `Pool18`). Clients that export Harbor collision, navmesh or physics from `levels/harbor/level_harbor.tscn` must re-export it. The old crane plinths and the open water between the piers are gone, and the new cover blocks movement and shots.
+- **Docs updated:** `level-markers.json` (Harbor block only; the other maps are unchanged).
+
 ## 2026-12-03 — Tarp removed
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `21` (ships in the same release as replicated crouch below, so no separate bump)
