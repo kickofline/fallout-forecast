@@ -6,6 +6,7 @@ signal cue_requested(id: StringName, context: Dictionary)
 signal tape_prompt_finished
 
 const BANK: String = "res://assets/audio/dispatch/"
+const BOSS_SCRIPT: Script = preload("res://enemies/boss/boss_cumulus.gd")
 const STALE_AFTER: Array[float] = [6.0, 20.0, 10.0, 8.0]
 const WAVE_CUES: Array[StringName] = [&"wave1_advisory", &"wave2_start", &"wave3_start", &"wave4_leak", &"wave5_start"]
 const SIGNAL_BYPASS: Array[StringName] = [&"signal_lost", &"signal_restored", &"run_won", &"run_lost"]
@@ -267,10 +268,16 @@ func _watch_player(p: Player) -> void:
 func _on_node_added(node: Node) -> void:
 	if not is_instance_valid(_player) or _ending: return
 	if node is Player: _watch_player(node as Player)
-	elif node.is_in_group("boss"): cue(&"cumulus_spawn"); _signal_due = _clock + 10.0
+	elif node.get_script() == BOSS_SCRIPT: node.ready.connect(_on_boss_ready.bind(node), CONNECT_ONE_SHOT)
 	elif node is EnemyBase and (node as EnemyBase).miniboss_wave > 0:
 		cue(&"cloudburst_warning")
 		node.tree_exiting.connect(func() -> void: cue(&"cloudburst_down" if not _ending and not GameManager.victory_locked else &""))
+
+## Cumulus joins the "boss" group in its own _ready (preview copies never do), so wait for it.
+func _on_boss_ready(node: Node) -> void:
+	if is_instance_valid(_player) and not _ending and node.is_in_group("boss"):
+		cue(&"cumulus_spawn")
+		_signal_due = _clock + 10.0
 
 func _on_phase(phase: int, wave: int) -> void:
 	_phase_since = _clock
@@ -283,12 +290,14 @@ func _on_phase(phase: int, wave: int) -> void:
 	cue(&"seek_cover" if is_instance_valid(_player) and phase == WeatherManager.Phase.DRIZZLE and _player.state == "ok" and not _dry() else &"", {"phase": phase})
 
 func _on_thrown(id: String) -> void: _practice(&"med_tin_hint" if id == "med_tin" else (&"suit_patch_hint" if id == "suit_patch" else StringName(id)))
-func _on_fired(_d: WeaponData) -> void:
+func _on_fired(_d: WeaponData) -> void: _check_empty_gun()
+func _check_empty_gun() -> void:
 	var s: int = _empty_gun(RunLoot.holder(_player)) if is_instance_valid(_player) and not _ending else 0
 	cue(&"out_of_ammo" if s > 0 else &"", {"serial": s})
 func _on_weapon_changed(_d: WeaponData) -> void:
 	var def: ItemDefinition = RunLoot.holder(_player).selected_definition() if is_instance_valid(_player) and not _ending else null
 	cue((&"legendary_gun" if def.legendary else (&"cursed_gun" if def.is_cursed() else (StringName(def.id) if def.id != "shield_dome" and _catalog.has(def.id) else &""))) if def != null else &"")
+	_check_empty_gun()
 func _on_exposed(is_exposed: bool) -> void:
 	if not is_instance_valid(_player) or _ending or _player.state != "ok" or not WeatherManager.is_raining(): return
 	if is_exposed: cue(&"puddle_hint" if _player.in_puddle else &"first_exposure", {"phase": WeatherManager.phase})

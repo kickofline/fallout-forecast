@@ -468,7 +468,7 @@ func _tick_host_cheats() -> void:
 			_revive(p)
 		p.health = p.max_health
 		p.suit_integrity = 100.0
-		p._grace_left = maxf(p._grace_left, 0.25)
+		p.grant_grace(0.25)
 	if p and infinite_ammo:
 		_apply_infinite_ammo(p)
 	if hold_weather:
@@ -547,7 +547,7 @@ func _revive(p: Player) -> void:
 	else:
 		p.health = p.max_health
 		p.suit_integrity = 100.0
-		p._set_state("ok")
+		p.force_ok()
 
 
 func _instant_revive() -> void:
@@ -644,7 +644,6 @@ func _teleport_to_landmark(target: Node3D) -> void:
 	at.y = (fh["position"] as Vector3).y + 0.1 if not fh.is_empty() else focus.y + 0.2
 	var look := Vector3(focus.x - at.x, 0.0, focus.z - at.z)
 	p.teleport(Transform3D(Basis.looking_at(look.normalized(), Vector3.UP) if look.length_squared() > 0.01 else p.global_basis, at))
-	p._pitch = 0.0
 	p.head.rotation.x = 0.0
 	_close()
 	_say("AT " + str(target.name).to_upper())

@@ -1,6 +1,8 @@
 extends SceneTree
-## Headless smoke test: compiles every project GDScript and instantiates
-## the title, main, and district scenes with zero engine/script errors.
+## Headless smoke test: compiles every project GDScript, instantiates the title,
+## main, and district scenes, then runs main.tscn live in the tree (solo run: local
+## player physics, a few infected spawned next to each other, one freed mid-grid)
+## and requires zero engine/script errors throughout.
 
 const SCENES: Array[String] = [
 	"res://ui/title.tscn",
@@ -10,6 +12,9 @@ const SCENES: Array[String] = [
 	"res://levels/maple_hollow/level_maple_hollow.tscn",
 ]
 const SKIP_DIRS: Array[String] = ["res://.godot", "res://addons", "res://build", "res://export"]
+const LIVE_FRAMES: int = 6
+const CLUSTER: int = 5
+const DRIP_SCENE: String = "res://enemies/drip/drip.tscn"
 
 
 class SmokeLog extends Logger:
@@ -39,6 +44,9 @@ var _logger: SmokeLog = SmokeLog.new()
 
 func _init() -> void:
 	OS.add_logger(_logger)
+	# Never let a synthetic run reach production telemetry.
+	OS.set_environment("FALLOUT_TELEMETRY_URL", "http://127.0.0.1:1/")
+	OS.unset_environment("FALLOUT_TELEMETRY_FORCE")
 
 
 func _initialize() -> void:
@@ -70,6 +78,10 @@ func _run() -> void:
 		print("Instantiated ", path)
 
 	await process_frame
+	if not await _tick_main():
+		quit(1)
+		return
+	await process_frame
 	var errors: PackedStringArray = _logger.snapshot()
 	if not errors.is_empty():
 		for entry: String in errors:
@@ -79,6 +91,51 @@ func _run() -> void:
 		return
 	print("CHECK_OK")
 	quit(0)
+
+
+## Runs main.tscn in the tree for LIVE_FRAMES physics + process ticks, then spawns a
+## tight cluster of Drips, frees one while the separation grid still caches it, and
+## ticks again. Guards the per-tick touch-assist typing and freed-enemy grid paths.
+func _tick_main() -> bool:
+	var scene: PackedScene = ResourceLoader.load("res://main.tscn", "PackedScene") as PackedScene
+	var main: Node = scene.instantiate()
+	root.add_child(main)
+	await _ticks(LIVE_FRAMES)
+	var player: Node3D = get_first_node_in_group("local_player") as Node3D
+	var spawner: Node = main.get_node_or_null("Enemies")
+	if player == null or spawner == null:
+		printerr("CHECK_FAILED: main.tscn produced no local player or enemy spawner")
+		main.free()
+		return false
+	var drip: PackedScene = load(DRIP_SCENE) as PackedScene
+	# One spawn per frame staggers their 3-tick separation updates the way live waves do,
+	# so freeing one leaves a stale entry that the others read before the grid rebuilds.
+	var enemies: Array[Node] = []
+	for i: int in CLUSTER:
+		var at: Vector3 = player.global_position + Vector3(9.0 + 0.4 * float(i), 0.0, 0.3 * float(i))
+		var enemy: Node = spawner.call("_spawn_near", drip, at, 0.0) as Node
+		if enemy != null:
+			enemies.append(enemy)
+		await _ticks(1)
+	if enemies.size() < 3:
+		printerr("CHECK_FAILED: spawned only ", enemies.size(), " infected for the live tick")
+		main.free()
+		return false
+	await _ticks(3)
+	for i: int in 2:
+		enemies[i].queue_free()
+		await _ticks(1)
+	await _ticks(LIVE_FRAMES)
+	print("Ticked main.tscn live: ", LIVE_FRAMES * 2 + CLUSTER + 5, " frames, ", enemies.size(), " infected (2 freed mid-grid)")
+	main.queue_free()
+	await process_frame
+	return true
+
+
+func _ticks(count: int) -> void:
+	for _i: int in count:
+		await physics_frame
+		await process_frame
 
 
 func _compile_all(dir_path: String) -> int:

@@ -499,7 +499,7 @@ func _resolve_host_shot(item: ItemInstance, def: ItemDefinition, data: WeaponDat
 	player.end_hit_batch()
 	if Net.thin_server != null: Net.thin_server.record_shot(player.peer_id(), item.id, origin, dir, traces)
 	_play_shot(item.id, origin, dir, traces, is_aiming)
-	Net.rpc_to_run(_shot_fx, [loot.run_id, item.id, origin, dir, traces, is_aiming, predicted])
+	Net.rpc_to_run(_shot_fx, [loot.run_id, item.id, origin, dir, GameManager.plain(traces), is_aiming, predicted])
 	var emptied: bool = item.count == 0 and def.ammo_type.is_empty()
 	if emptied: slots[_sel.slot] = null
 	send_state(emptied); return true
@@ -650,9 +650,9 @@ func send_state(update_public: bool = true) -> void:
 	if peer != 1 and Net.run_peers.has(peer): sync_private_to(peer)
 
 func sync_private_to(peer: int) -> void:
-	var rows: Array[Array] = []
+	var rows := []
 	for item: ItemInstance in slots: rows.append(item.encode() if item != null else [])
-	_private_state.rpc_id(peer, loot.run_id, revision, rows, reserves, _sel.slot, _sel.pouch, scrap, grenades, domes, reload_remaining(), _reload_total, _jam_left(), _state.remaining if _state.is_kind(WeaponAction.Kind.EQUIPPING) else 0.0)
+	_private_state.rpc_id(peer, loot.run_id, revision, rows, GameManager.plain(reserves), _sel.slot, _sel.pouch, scrap, grenades, domes, reload_remaining(), _reload_total, _jam_left(), _state.remaining if _state.is_kind(WeaponAction.Kind.EQUIPPING) else 0.0)
 
 func _jam_left() -> float:
 	return maxf(0.0, selected().jam_until - loot.clock) if selected() != null and not _sel.is_pouch() else 0.0

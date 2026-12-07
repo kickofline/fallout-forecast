@@ -50,6 +50,7 @@
     "file-length": 649,
     "function-branches": 43,
     "function-length": 18,
+    "semicolon-pack": 55,
     "untyped-loop": 22,
     "untyped-parameter": 1,
     "untyped-return": 1
@@ -60,6 +61,7 @@
     "file-length": 654,
     "function-branches": 39,
     "raw-style": 1,
+    "semicolon-pack": 48,
     "untyped-loop": 21,
     "untyped-parameter": 1,
     "untyped-return": 2,
@@ -151,6 +153,7 @@
     "function-branches": 29,
     "function-length": 44,
     "raw-style": 3,
+    "semicolon-pack": 36,
     "untyped-loop": 9,
     "untyped-parameter": 1,
     "untyped-return": 2
@@ -169,6 +172,7 @@
     "function-branches": 83,
     "function-length": 21,
     "raw-style": 3,
+    "semicolon-pack": 59,
     "untyped-loop": 11,
     "untyped-return": 1
   },
@@ -195,6 +199,7 @@
     "file-length": 503,
     "function-branches": 6,
     "raw-style": 1,
+    "semicolon-pack": 58,
     "stub": 1,
     "untyped-loop": 15,
     "untyped-return": 1,
@@ -215,6 +220,7 @@
   "game/mutation_roll.gd": {
     "bare-container": 25,
     "dynamic-access": 1,
+    "semicolon-pack": 18,
     "stub": 1,
     "untyped-loop": 6
   },
@@ -228,6 +234,7 @@
     "bare-container": 6,
     "dynamic-access": 8,
     "file-length": 307,
+    "semicolon-pack": 30,
     "untyped-loop": 8,
     "untyped-return": 1
   },
@@ -287,9 +294,15 @@
   "game/preload.gd": {
     "untyped-loop": 3
   },
+  "game/psa_card.gd": {
+    "semicolon-pack": 3
+  },
   "game/rng.gd": {
     "bare-container": 1,
     "untyped-loop": 2
+  },
+  "game/run_phase.gd": {
+    "semicolon-pack": 1
   },
   "game/scene_loader.gd": {
     "bare-container": 2,
@@ -298,6 +311,7 @@
     "function-branches": 2,
     "function-length": 40,
     "raw-style": 22,
+    "semicolon-pack": 17,
     "untyped-loop": 13,
     "untyped-return": 1
   },
@@ -350,6 +364,7 @@
     "function-branches": 14,
     "function-length": 4,
     "raw-style": 3,
+    "semicolon-pack": 35,
     "untyped-loop": 13
   },
   "main.gd": {
@@ -358,6 +373,7 @@
     "function-branches": 24,
     "function-length": 85,
     "raw-style": 3,
+    "semicolon-pack": 1,
     "untyped-loop": 5,
     "untyped-return": 2
   },
@@ -377,6 +393,7 @@
     "file-length": 777,
     "function-branches": 97,
     "function-length": 100,
+    "semicolon-pack": 29,
     "untyped-loop": 8,
     "untyped-var": 3
   },
@@ -396,6 +413,7 @@
     "file-length": 1006,
     "function-branches": 11,
     "function-length": 6,
+    "semicolon-pack": 204,
     "untyped-loop": 48
   },
   "props/building_kit.gd": {
@@ -413,6 +431,7 @@
     "file-length": 462,
     "function-length": 226,
     "raw-style": 4,
+    "semicolon-pack": 54,
     "untyped-loop": 34
   },
   "props/flicker.gd": {
@@ -454,6 +473,9 @@
     "raw-style": 1,
     "untyped-loop": 2
   },
+  "props/prop_mesh_builder.gd": {
+    "semicolon-pack": 25
+  },
   "props/radio_tower.gd": {
     "raw-style": 5,
     "untyped-loop": 2
@@ -465,6 +487,7 @@
     "function-branches": 21,
     "function-length": 86,
     "raw-style": 1,
+    "semicolon-pack": 52,
     "untyped-loop": 7
   },
   "props/static_batcher.gd": {
@@ -478,6 +501,7 @@
     "dynamic-access": 2,
     "file-length": 458,
     "raw-style": 56,
+    "semicolon-pack": 40,
     "untyped-loop": 11
   },
   "props/story/maple_hollow_story.gd": {
@@ -485,6 +509,7 @@
     "dynamic-access": 2,
     "file-length": 330,
     "function-length": 1,
+    "semicolon-pack": 46,
     "untyped-loop": 13
   },
   "props/story/pinecrest_story.gd": {
@@ -492,6 +517,7 @@
     "dynamic-access": 2,
     "file-length": 802,
     "function-length": 38,
+    "semicolon-pack": 103,
     "untyped-loop": 23
   },
   "props/traffic_light.gd": {
@@ -695,6 +721,7 @@
     "file-length": 693,
     "function-branches": 16,
     "raw-style": 1,
+    "semicolon-pack": 7,
     "untyped-loop": 16,
     "untyped-return": 5
   },
@@ -732,6 +759,7 @@
     "function-branches": 2,
     "function-length": 39,
     "raw-style": 1,
+    "semicolon-pack": 1,
     "untyped-loop": 13,
     "untyped-return": 5
   },
@@ -828,6 +856,7 @@
     "function-branches": 13,
     "function-length": 111,
     "raw-style": 3,
+    "semicolon-pack": 5,
     "untyped-loop": 6,
     "untyped-return": 10
   },
@@ -901,6 +930,7 @@
     "bare-container": 18,
     "dynamic-access": 1,
     "function-branches": 9,
+    "semicolon-pack": 23,
     "stub": 1
   },
   "weapons/scrap_gear.gd": {
@@ -917,6 +947,7 @@
     "function-branches": 78,
     "function-length": 70,
     "raw-style": 16,
+    "semicolon-pack": 24,
     "untyped-loop": 9
   },
   "weapons/weapon_holder.gd": {
@@ -926,6 +957,7 @@
     "function-branches": 132,
     "function-length": 44,
     "raw-style": 5,
+    "semicolon-pack": 67,
     "untyped-loop": 7,
     "untyped-parameter": 1,
     "untyped-return": 3

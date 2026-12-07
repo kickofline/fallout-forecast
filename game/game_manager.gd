@@ -340,6 +340,18 @@ func _check_lose() -> void:
 	if not victory_locked and not all.is_empty() and not all.any(func(p: Player) -> bool: return p.state == "ok" or (p.state == "downed" and p.can_self_revive())):
 		finish(false)
 
+## Deep-copies typed Arrays/Dictionaries into untyped ones so RPC payloads carry no container type headers.
+static func plain(value: Variant) -> Variant:
+	if value is Array:
+		var out := []
+		for item: Variant in value: out.append(plain(item))
+		return out
+	if value is Dictionary:
+		var map := {}
+		for key: Variant in value: map[plain(key)] = plain(value[key])
+		return map
+	return value
+
 func finish(won: bool) -> void:
 	if finished or not Net.is_host(): return
 	feats.on_finish()
@@ -358,7 +370,8 @@ func finish(won: bool) -> void:
 		"seconds": int((Time.get_ticks_msec() - _run_started_ms) / 1000.0) if _run_started_ms > 0 else 0,
 		"squad_mutations": squad, "players": rows,
 	}
-	Net.rpc_to_all(_finish, [won, results]); _finish(won, results)
+	var wire := plain(results) as Dictionary
+	Net.rpc_to_all(_finish, [won, wire]); _finish(won, wire)
 
 @rpc("authority", "call_remote", "reliable")
 func _finish(won: bool, results: Dictionary) -> void:

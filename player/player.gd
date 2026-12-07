@@ -212,7 +212,8 @@ func _step_look(delta: float) -> void:
 	_touch_assist.z = maxf(0.0, _touch_assist.z - delta)
 	var active := maxf(clampf(TouchInput.movement.length(), 0.0, 1.0) * 0.85, clampf(_touch_assist.z / 0.10, 0.0, 1.0))
 	var holder := get_node_or_null("Head/Camera3D/WeaponHolder") as WeaponHolder if (TouchInput.gameplay_active and _life == Life.OK and not look_locked and not InventoryMenu.is_open() and not GameManager.is_voting() and active > 0.01) else null
-	var assist := holder.find_touch_look_target(5.5) if holder else {}
+	if holder == null: return
+	var assist := holder.find_touch_look_target(5.5)
 	if assist.is_empty(): return
 	var v: Vector3 = (assist["shot_point"] as Vector3) - camera.global_position
 	var flat_len := sqrt(v.x * v.x + v.z * v.z)
@@ -385,6 +386,14 @@ func revive(by: Node) -> void:
 	if by != self: GameManager.record_revive(by, self)
 	_set_life(Life.OK)
 
+## Host-only debug restore: back to OK without the downed-revive rules.
+func force_ok() -> void:
+	if Net.is_host() and _life != Life.OK: _set_life(Life.OK)
+
+func grant_grace(seconds: float) -> void:
+	_grace.x = maxf(_grace.x, seconds)
+	invulnerable = true
+
 func on_clearing() -> void:
 	self_revives = 1
 	if _life != Life.TURNED and _life != Life.OUT: return
@@ -473,7 +482,7 @@ func _handle_interact(delta: float, blocked: bool) -> void:
 		if is_instance_valid(_hold_target):
 			if _hold_target is SupplyInteract and _hold > 0.0: (_hold_target as SupplyInteract).action(self, "cancel")
 			_hold_target.set_targeted(false)
-		_hold_target = best; _hold = 0.0; interact_progress = 0.0
+		_hold_target = best; _hold = -1.0 if _hold < 0.0 else 0.0; interact_progress = 0.0
 		if best: best.set_targeted(true)
 	var holdable := best != null and best.can_hold(self)
 	interact_prompt = "" if best == null else (("[%s] %s" % [BroadcastUI.input_hint("interact"), _interact_text(best)]) if holdable else _interact_text(best))
@@ -617,7 +626,9 @@ func _apply_transform(pos: Vector3, yaw: float, pitch: float, vel: Vector3, crou
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _apply_vitals(hp: float, suit: float, new_state: String, bleed: float, max_hp := 100.0, charge := 0.0, invuln := false) -> void:
 	if Net.is_host() or multiplayer.get_remote_sender_id() != 1: return
+	var prev := _life
 	max_health = max_hp; health = hp; suit_integrity = suit; static_charge = charge; invulnerable = invuln; bleed_left = bleed; state = new_state
+	if _life != prev: state_changed.emit(state)
 
 func end_hit_batch() -> void:
 	_hit_batch_depth -= 1

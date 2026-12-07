@@ -49,6 +49,8 @@ RULES = {
         r"\bColor\s*\(\s*\x02|\bStyleBoxFlat\s*\.\s*new\s*\(",
         "use the shared theme",
     ),
+    # One finding per line that packs another statement after `;` (strings and comments are masked).
+    "semicolon-pack": (r"(?m)^[^\n;]*;[ \t]*\S", "put one statement per line"),
 }
 RULES = {rule: (re.compile(pattern), message) for rule, (pattern, message) in RULES.items()}
 
@@ -127,18 +129,32 @@ def signature_end(code, start):
     return None
 
 
+def header_end(script, row):
+    """Last row of a block header that may wrap, e.g. `match (\n\ta,\n):`; None if no block opens."""
+    depth = 0
+    for current in range(row, len(script.lines)):
+        for char in script.lines[current]:
+            depth += (char in "([{") - (char in ")]}")
+        line = script.stripped[current]
+        if depth <= 0 and line.endswith(":"):
+            return current
+        if depth <= 0 and not line.endswith("\\"):
+            return None
+    return None
+
+
 def lint_matches(script, known_enums):
     branch_rows = Counter()
     for row, line in enumerate(script.stripped):
-        if not line.startswith("match ") or not line.endswith(":"):
+        if not re.match(r"match\b", line) or (header := header_end(script, row)) is None:
             continue
-        end = script.block_end(row, row)
-        if end == row + 1:
+        end = script.block_end(row, header)
+        if end == header + 1:
             continue
-        indent = min(script.indents[i] for i in range(row + 1, end) if script.stripped[i])
+        indent = min(script.indents[i] for i in range(header + 1, end) if script.stripped[i])
         members = {}
         fallback = False
-        for arm in range(row + 1, end):
+        for arm in range(header + 1, end):
             if script.indents[arm] != indent or not script.stripped[arm]:
                 continue
             branch_rows[arm] += 1

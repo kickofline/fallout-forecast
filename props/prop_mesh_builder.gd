@@ -149,24 +149,26 @@ func beam(mat: Material, a: Vector3, b: Vector3, thick: float, col: Color = Colo
 	var q: Quaternion = Quaternion(Vector3.UP, dir) if dir.y > -0.999 else Quaternion(Vector3.RIGHT, PI)
 	_emit(mat, _unit("box"), Transform3D(Basis(q).scaled_local(Vector3(thick, length, thick)), (a + b) * 0.5), col, uv_rect, -1.0, shadow)
 
-func quad(mat: Material, c: Vector3, r: Vector3, u: Vector3, n: Vector3, col: Color = Color.WHITE, uv_rect: Rect2 = _UNIT_UV, billboard: bool = false) -> void:
+## Glow quads (halo/pool) carry UV2 like glow boxes; plain quads never set it, so they can share
+## a SurfaceTool batch with boxes without a vertex-format mismatch.
+func quad(mat: Material, c: Vector3, r: Vector3, u: Vector3, n: Vector3, col: Color = Color.WHITE, uv_rect: Rect2 = _UNIT_UV, billboard: bool = false, is_glow: bool = false) -> void:
 	var st: SurfaceTool = register(mat)
 	var wc: Vector3 = frame * c; var wr: Vector3 = frame.basis * r; var wu: Vector3 = frame.basis * u
 	var wn: Vector3 = (frame.basis.orthonormalized() * n).normalized(); var rad: float = wr.length()
 	var pts: Array[Vector3] = [wc - wr + wu, wc + wr + wu, wc + wr - wu, wc - wr - wu]
 	for i: int in _QIDX:
 		st.set_normal(wn); st.set_color(col); st.set_uv(uv_rect.position + _QUV[i] * uv_rect.size)
-		st.set_uv2(_HOFF[i] * rad if billboard else Vector2.ZERO)
+		if is_glow: st.set_uv2(_HOFF[i] * rad if billboard else Vector2.ZERO)
 		st.add_vertex(wc if billboard else pts[i])
 
 func glow(mat: Material, pos: Vector3, size: Vector3, tint: Color, fseed: float, rot_deg: Vector3 = Vector3.ZERO, is_cyl: bool = false, sides: int = 6, top_ratio: float = 1.0) -> void:
 	_emit(mat, _unit("cyl" if is_cyl else "box", sides, top_ratio), Transform3D(rot(rot_deg).scaled_local(size), pos), tint, _UNIT_UV, fseed, false)
 
 func halo(mat: Material, pos: Vector3, radius: float, tint: Color, fseed: float) -> void:
-	quad(mat, pos, Vector3.RIGHT * radius, Vector3.UP * radius, Vector3.BACK, Color(tint.r, tint.g, tint.b, fseed), _UNIT_UV, true)
+	quad(mat, pos, Vector3.RIGHT * radius, Vector3.UP * radius, Vector3.BACK, Color(tint.r, tint.g, tint.b, fseed), _UNIT_UV, true, true)
 
 func pool(mat: Material, pos: Vector3, r: Vector3, f: Vector3, tint: Color, fseed: float) -> void:
-	quad(mat, pos, r, f, Vector3.UP, Color(tint.r, tint.g, tint.b, fseed))
+	quad(mat, pos, r, f, Vector3.UP, Color(tint.r, tint.g, tint.b, fseed), _UNIT_UV, false, true)
 
 func commit(parent: Node3D, cast_shadow: bool = false, disable_gi: bool = false) -> int:
 	var calls: int = 0

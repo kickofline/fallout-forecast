@@ -109,10 +109,6 @@ static func skin_unlocked(_index: int) -> bool:
 	return true
 
 
-static func unlocked_colors() -> Array:
-	return range(Cosmetics.COLORS.size())
-
-
 static func done_count() -> int:
 	var count := 0
 	for feat in LIST:

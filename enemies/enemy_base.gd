@@ -435,6 +435,7 @@ func _separation_push(forward: Vector3) -> Vector3:
 		_grid_frame = frame; _grid.clear()
 		for node: Node in get_tree().get_nodes_in_group("enemies"):
 			var o := node as Node3D
+			if o == null or o.is_queued_for_deletion(): continue
 			var k := Vector2i(floori(o.global_position.x * 0.5), floori(o.global_position.z * 0.5))
 			var b: Array = _grid.get(k, [])
 			if b.is_empty(): _grid[k] = b
@@ -445,8 +446,9 @@ func _separation_push(forward: Vector3) -> Vector3:
 	for ox: int in [-1, 0, 1]:
 		for oz: int in [-1, 0, 1]:
 			for raw: Variant in (_grid.get(Vector2i(c.x + ox, c.y + oz), []) as Array):
+				if not is_instance_valid(raw) or raw == self: continue
 				var o := raw as Node3D
-				var away := _flat_of(global_position - o.global_position) if (o != self and is_instance_valid(o)) else Vector3(9.0, 0.0, 0.0)
+				var away := _flat_of(global_position - o.global_position)
 				var gap := away.length()
 				if gap < 1.6 and absf(o.global_position.y - global_position.y) <= 1.2:
 					var side := away.dot(across)

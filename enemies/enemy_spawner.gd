@@ -15,6 +15,7 @@ const WEATHER_SCENES: Array[PackedScene] = [
 	preload("res://enemies/smog/smog.tscn"), preload("res://enemies/thunderhead/thunderhead.tscn"),
 ]
 const FLANKERS: Array[int] = [Kind.DRIP, Kind.GUTTER, Kind.SLEET, Kind.THUNDERHEAD]
+const SAFE_SPAWN_DISTANCE := 7.5  # never place an enemy closer than this to a living player
 const ELITE_ROSTER: Array[int] = [Kind.SLEET, Kind.HAILSTONE, Kind.UNDERTOW, Kind.STATIC, Kind.SMOG, Kind.THUNDERHEAD]
 
 class Lane extends RefCounted:
@@ -159,10 +160,12 @@ func _spawn_group_member(limit: int, downpour: bool) -> void:
 	if puddle:
 		enemy = _spawn_near(_scene_of(kind), puddle.global_position, 0.0)
 	elif lane_idx < _lanes.size():
-		var lane := _lanes[lane_idx]
-		if not _origin_fair(lane.point, _living_players(), lane.hidden):
-			var repl := _pick_origins("drain_spawn" if lane.drain else "enemy_spawn", lane.drain, 1, PackedFloat32Array())
-			if not repl.is_empty(): lane.point = repl[0].point; lane.key = repl[0].key; lane.hidden = repl[0].hidden; lane.bearing = repl[0].bearing
+		var lane := _refresh_lane(_lanes[lane_idx])
+		if lane == null:
+			_group.push_front(kind)
+			_group_lanes.push_front(lane_idx)
+			_timer = 1.0
+			return
 		enemy = _spawn_near(_scene_of(kind), lane.point, lane.spread)
 		if enemy:
 			enemy.lane = fposmod(lane.seed + lane.count * 0.618034, 1.0) * 2.0 - 1.0
@@ -173,6 +176,18 @@ func _spawn_group_member(limit: int, downpour: bool) -> void:
 		if not _group_warned: _group_warned = true; _warn_group(enemy.global_position)
 		if puddle and enemy is Undertow: (enemy as Undertow).bind_puddle(puddle)
 	_timer = 0.28 if not _group.is_empty() else ((maxf(2.7, downpour_breather - (_wave - 1) * 0.25) if downpour else drizzle_breather) + (1.6 if alive_count() > 7 else 0.0))
+
+## Re-picks a lane whose origin became unfair. Null means a player is standing on it with no
+## alternative, so the spawn waits a beat; occupied drains hand Gutters to the main walker lane.
+func _refresh_lane(lane: Lane) -> Lane:
+	var players := _living_players()
+	if _origin_fair(lane.point, players, lane.hidden): return lane
+	var repl := _pick_origins("drain_spawn" if lane.drain else "enemy_spawn", lane.drain, 1, PackedFloat32Array())
+	if not repl.is_empty():
+		lane.point = repl[0].point; lane.key = repl[0].key; lane.hidden = repl[0].hidden; lane.bearing = repl[0].bearing
+		return lane
+	if _distance_to_players(lane.point, players) >= SAFE_SPAWN_DISTANCE: return lane
+	return _lanes[0] if (lane.drain and lane != _lanes[0]) else null
 
 func _plan_group(slots: int, downpour: bool) -> bool:
 	_group_warned = false; _group.clear(); _group_lanes.clear()
@@ -254,8 +269,32 @@ func _pick_origins(group: String, include_puddles: bool, count: int, taken: Pack
 		_recent_anchors.erase(c.key); _recent_anchors.append(c.key)
 		if _recent_anchors.size() > 6: _recent_anchors.pop_front()
 		picks.append(c)
-	if picks.is_empty() and furthest: picks.append(furthest)
+	if picks.is_empty() and furthest and furthest_d >= SAFE_SPAWN_DISTANCE: picks.append(furthest)
 	return picks
+
+## Wave 2 ambush: the two fair drains closest (by distance) to the landed airdrop that can path to it,
+## so the Gutters close on the crate from two sides; falls back to squad-relative drains.
+func _ambush_origins() -> Array[Lane]:
+	var players := _living_players()
+	var target: Vector3 = GameManager.crates.last_drop_position
+	var map := get_world_3d().navigation_map
+	var picks: Array[Lane] = []
+	for node: Node in (get_tree().get_nodes_in_group("drain_spawn") if target.is_finite() else []):
+		var at := (node as Node3D).global_position
+		if not _origin_clear(at, players): continue
+		if NavigationServer3D.map_get_iteration_id(map) > 0:
+			var end := NavigationServer3D.map_get_closest_point(map, target)
+			var path := NavigationServer3D.map_get_path(map, NavigationServer3D.map_get_closest_point(map, at), end, true)
+			if path.is_empty() or path[-1].distance_squared_to(end) >= 1.0: continue
+		var c := Lane.new()
+		c.point = at
+		c.key = node.get_instance_id()
+		c.score = at.distance_to(target)
+		picks.append(c)
+	picks.sort_custom(func(a: Lane, b: Lane) -> bool: return a.score < b.score)
+	if picks.size() > 1 and (picks[1].point.distance_to(picks[0].point) < 6.0 or picks[1].score > picks[0].score * 1.7 + 6.0): picks.resize(1)
+	picks.resize(mini(picks.size(), 2))
+	return picks if not picks.is_empty() else _pick_origins("drain_spawn", true, 2, PackedFloat32Array())
 
 func _reaches_squad(cand: Lane, players: Array[Player]) -> bool:
 	var now := Time.get_ticks_msec()
@@ -290,7 +329,7 @@ func _pick_single(group: String, include_puddles := false) -> Vector3:
 func _run_beat(wave: int) -> void:
 	if _living_players().is_empty(): return
 	if wave == 2:
-		var origins := _pick_origins("drain_spawn", true, 2, PackedFloat32Array())
+		var origins := _ambush_origins()
 		if origins.is_empty(): return
 		GameManager.show_banner("GUTTER AMBUSH", Color(1.0, 0.765, 0.396), 2.0); _warn_group(origins[0].point)
 		for i: int in 3 + ceili((GameManager.player_count() - 1) * 0.5):
@@ -309,7 +348,7 @@ func _spawn_near(scene: PackedScene, center: Vector3, spread: float, elite := fa
 		if spread > 0.0:
 			var origin := NavigationServer3D.map_get_closest_point(map, center)
 			var players := _living_players()
-			if absf(point.y - origin.y) > 1.0 or _distance_to_players(point, players) < 7.5 or (_hidden_from_players(origin, players) and not _hidden_from_players(point, players)):
+			if absf(point.y - origin.y) > 1.0 or _distance_to_players(point, players) < SAFE_SPAWN_DISTANCE or (_hidden_from_players(origin, players) and not _hidden_from_players(point, players)):
 				point = origin
 	var where := point + Vector3(0.0, 0.15, 0.0)
 	var enemy := _make(scene, where, false, 0, elite, miniboss_wave)

@@ -137,7 +137,9 @@ func _ribbon(pts: Array[Vector3], width: float = 0.08, cell: String = "tape_q", 
 		if side.length() < 0.05: side = Vector3.RIGHT
 		side = side.normalized() * (width * 0.5)
 		var n: Vector3 = dir.cross(side).normalized()
-		if flat and n.y < 0.0: n = -n
+		if flat and n.y < 0.0:  # flip both so r x u == n and the flat cable faces up
+			n = -n
+			side = -side
 		_b.quad(_m_atlas, (a + b) * 0.5 + n * 0.001, dir * (l * 0.5), side, n, Color.WHITE, rect)
 		if not flat: _b.quad(_m_atlas, (a + b) * 0.5 - n * 0.001, -dir * (l * 0.5), side, -n, Color(0.9, 0.9, 0.9), rect)
 
