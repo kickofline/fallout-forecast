@@ -359,9 +359,7 @@ which also reveals and shocks enemies. Sound/visual only on the client.
   `GameManager._request_tape_choice(keep_playing)`: `true` continues into endless
   waves (score in `_sync_progress`), `false` ends the run as a victory.
 - `GameManager/Feats._feat_event(id, amount)` reports achievement progress for
-  local storage. `GameManager._weapon_unlocked(name)` and
-  `Main/RunLoot._discover(run, id)` are legacy RPCs and can be ignored.
-  `Main/RunLoot._snapshot` sends an empty `found` array for compatibility.
+  local storage.
 
 ## 12. Late join, results and reset
 

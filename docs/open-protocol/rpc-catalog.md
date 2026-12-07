@@ -1,6 +1,6 @@
 # RPC catalog (generated)
 
-Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **23**, 99 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
+Generated from [open-protocol-schema.json](open-protocol-schema.json) by `tools/open_protocol/gen_rpc_catalog.py`. Game protocol **24**, 97 RPCs on 13 node scripts. Every RPC is `call_remote` (never delivered back to the caller by Godot itself); *relayed* RPCs are re-sent by the server to every relevant peer **including the originator**. Mode `authority` means only the server may send it; `any_peer` RPCs on player nodes are validated by the server against the sender.
 
 Semantics and when to send each client → server RPC are in [client-responsibilities.md](client-responsibilities.md); wire encoding is in [spec-full.md](spec-full.md).
 
@@ -73,7 +73,6 @@ Autoload. Global pause, Calm/Clearing ready-up, world interacts, decon pool, bos
 | server → peers in the run | reliable, ch 0, `authority` | `_spawn_spore(id: int, from: Vector3, to: Vector3, flight: float, damage_per_second: float, acid: bool, cloudburst: bool)` |
 | server → every connected peer | reliable, ch 0, `authority` | `_sync_decon(value: int)` |
 | server → every connected peer | reliable, ch 0, `authority` | `_sync_tape_state(choice: bool, is_endless: bool, locked: bool)` |
-| server → every connected peer | reliable, ch 0, `authority` | `_weapon_unlocked(weapon_name: String)` |
 | relayed (server → all incl. sender) | reliable, ch 0, `authority` | `_sync_pause(paused: bool, who: String)` |
 
 ## `GameManager/MutationRoll`
@@ -99,7 +98,7 @@ Autoload. Session handshake, lobby roster, map voting, chat, run start/readiness
 | client → server | reliable, ch 0, `any_peer` | `_hello(hello: String, protocol: int = 0)` |
 | client → server | reliable, ch 0, `any_peer` | `_report_in_run(value: bool)` |
 | client → server | reliable, ch 0, `any_peer` | `_request_chat(text: String)` |
-| client → server | reliable, ch 0, `any_peer` | `_request_cosmetic(color: int, skin: int, unlocked: Array = null)` |
+| client → server | reliable, ch 0, `any_peer` | `_request_cosmetic(color: int, skin: int)` |
 | client → server | reliable, ch 0, `any_peer` | `_request_force_start()` |
 | client → server | reliable, ch 0, `any_peer` | `_request_map_vote(id: String)` |
 | client → server | reliable, ch 0, `any_peer` | `_request_name(new_name: String)` |
@@ -147,20 +146,19 @@ Attached under each node in group 'decon_shower' by main.gd (exact paths per map
 
 ## `Main/RunLoot`
 
-Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle. Script `res://weapons/run_loot.gd`, available: run.
+Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. Script `res://weapons/run_loot.gd`, available: run.
 
 | Direction | Delivery | Signature |
 | --- | --- | --- |
 | client → server | reliable, ch 0, `any_peer` | `_claim(run: int, id: int, expected: int, slot: int)` |
 | client → server | reliable, ch 0, `any_peer` | `_request_starter(run: int, index: int)` |
-| server → peers in the run | reliable, ch 0, `authority` | `_discover(run: int, id: String)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_effect_deploy(run: int, seq: int, at: Vector3, life: float, yaw: float)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_effect_end(run: int, seq: int, at: Vector3, blast: bool)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_effect_spawn(run: int, seq: int, row: Array)` |
 | server → peers in the run | unreliable ordered, ch 0, `authority` | `_flight(run: int, rows: Array)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_release(run: int, id: int)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_remove(run: int, id: int, collector: int)` |
-| server → one peer | reliable, ch 0, `authority` | `_snapshot(run: int, rows: Array, effects: Array, found: Array, chosen: bool)` |
+| server → one peer | reliable, ch 0, `authority` | `_snapshot(run: int, rows: Array, effects: Array, chosen: bool)` |
 | server → peers in the run | reliable, ch 0, `authority` | `_spawn(run: int, id: int, row: Array)` |
 | server → one peer | reliable, ch 0, `authority` | `_starter_accepted(run: int)` |
 

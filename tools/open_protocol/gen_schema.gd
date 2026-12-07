@@ -57,7 +57,7 @@ const NODE_METADATA := {
 		"node": "Main/RunLoot",
 		"authority": "host",
 		"phase": "run",
-		"notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle.",
+		"notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables.",
 	},
 	"res://enemies/enemy_spawner.gd": {
 		"node": "Main/Enemies",
@@ -117,10 +117,6 @@ const OWNER_ONLY_HOST_TO_CLIENT := {
 	"res://weapons/weapon_holder.gd:_jam": true,
 	"res://weapons/weapon_holder.gd:_scrap_feedback": true,
 	"res://weapons/weapon_holder.gd:_private_state": true,
-}
-
-const LEGACY_RUN_RPCS := {
-	"res://weapons/run_loot.gd:_discover": true,
 }
 
 const TYPE_NAMES := {
@@ -335,7 +331,7 @@ func _infer_direction(path: String, method_name: String, rpc_mode_id: int, sourc
 	var key := "%s:%s" % [path, method_name]
 	if RELAYED_METHODS.has(key):
 		return "relayed"
-	if rpc_mode_id == MultiplayerAPI.RPC_MODE_AUTHORITY:
+	if rpc_mode_id == MultiplayerAPI.RPC_MODE_AUTHORITY or OWNER_ONLY_HOST_TO_CLIENT.has(key):
 		return "host->client"
 	var body := _extract_func_body(source, method_name)
 	if body.contains("get_remote_sender_id() == 1") \
@@ -343,7 +339,8 @@ func _infer_direction(path: String, method_name: String, rpc_mode_id: int, sourc
 			or body.contains("get_remote_sender_id() in [0, 1]") \
 			or body.contains("sender == 1"):
 		return "host->client"
-	if body.contains("is_host()") or body.contains("_valid_sender()"):
+	# One-line handlers that forward the sender to a host-checked helper count too.
+	if body.contains("is_host()") or body.contains("_valid_sender()") or body.contains("get_remote_sender_id()"):
 		return "client->host"
 	return "host->client"
 
@@ -354,7 +351,7 @@ func _infer_scope(path: String, method_name: String, direction: String, source: 
 	var key := "%s:%s" % [path, method_name]
 	if OWNER_ONLY_HOST_TO_CLIENT.has(key):
 		return "single_peer"
-	if LEGACY_RUN_RPCS.has(key) or source.contains("rpc_to_run(%s" % method_name):
+	if source.contains("rpc_to_run(%s" % method_name):
 		return "run_peers"
 	if source.contains("rpc_to_all(%s" % method_name) or source.contains("%s.rpc(" % method_name):
 		return "all_peers"

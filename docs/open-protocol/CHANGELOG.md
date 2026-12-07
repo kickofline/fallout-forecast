@@ -24,6 +24,25 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
 
 ---
 
+## 2026-12-07 — Protocol 24: legacy unlock RPCs removed (`t3/protocol-v24-core-cleanup`)
+
+- **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `24`
+- **Tiers affected:** Common (one error string), Full (RPC set and signatures). Thin messages are unchanged.
+- **Breaking:** Yes, for Full. Removing RPCs renumbers the RPC ids on `GameManager` and `Main/RunLoot`, so the server rejects v23 Full clients with `UPDATE REQUIRED (v24, YOU HAVE v23)`.
+- **Changes:**
+  - Removed `GameManager._weapon_unlocked(weapon_name: String)`.
+  - Removed `Main/RunLoot._discover(run: int, id: String)`.
+  - `Main/RunLoot._snapshot(run, rows, effects, found, chosen)` → `_snapshot(run: int, rows: Array, effects: Array, chosen: bool)`. The always-empty `found` array is gone, so `chosen` is now argument 3 (it was argument 4).
+  - `Net._request_cosmetic(color: int, skin: int, unlocked: Array = [])` → `_request_cosmetic(color: int, skin: int)`.
+  - `Net._hello` JSON is now `{"name","color","skin"}`. The server ignores unknown keys, so a leftover `colors` field is harmless.
+  - Common: the Full-tier hello no longer fails with `full tier unavailable`. The Full tier is always compiled into the server. `Full tier server is not active` and `Server is not accepting connections` still apply.
+  - Generated RPC count: 99 → 97. `GameManager` has 16 RPCs and `Main/RunLoot` has 11. The generator now marks `GameManager._request_ready` and `_request_tape_choice` as client → server.
+  - `level-markers.json` was regenerated. Only auto-named shelter `@Area3D@N` paths changed numbering; their positions did not change.
+- **Client action:**
+  - **Thin:** None.
+  - **Full:** Target `game_protocol` `24` and reload the RPC ids from the regenerated `open-protocol-schema.json`. Drop the handlers for `_weapon_unlocked` and `_discover`. Read `chosen` from argument 3 of `RunLoot._snapshot`. Send `_request_cosmetic` with two arguments. Stop sending `colors` in `_hello`; it is optional. Do not address shelter areas by their auto-generated `@Area3D@N` names.
+- **Docs updated:** `spec-full.md` (handshake JSON, cosmetic RPC, late-join snapshot, RunLoot table, worked `_hello` bytes), `spec-common.md`, `client-responsibilities.md`, `game-reference.md`, `open-protocol-schema.json`, `rpc-catalog.md`, `game-data.json`, `level-markers.json`.
+
 ## 2026-12-04 — Cosmetics and firearms available from the start
 
 - **Versions:** Open Protocol `v1` · `Net.PROTOCOL` `23`

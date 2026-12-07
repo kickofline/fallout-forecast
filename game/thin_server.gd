@@ -1,3 +1,4 @@
+class_name ThinServer
 extends Node
 ## Common Open Protocol listener and the authoritative Thin tier.
 
@@ -5,7 +6,7 @@ const Wire := preload("res://game/open_protocol_wire.gd")
 const Binary := preload("res://game/thin_client_binary.gd")
 const Feed := preload("res://game/thin_client_feed.gd")
 const MapOutline := preload("res://game/thin_client_map.gd")
-const FULL_TIER_PATH := "res://game/open_protocol/full_tier.gd"
+const FullTier := preload("res://game/open_protocol/full_tier.gd")
 const VERSION := 1
 ## Older clients may wait for a snapshot before sending their first input.
 const BOOTSTRAP_MS := 15000
@@ -41,7 +42,7 @@ class Session:
 	var next_snap := 0
 	var bootstrap_until := 0
 	var tick := 0
-	var last_lobby := {}
+	var last_lobby: Dictionary = {}
 	var feed: Feed
 	var draft_open := false
 
@@ -52,14 +53,14 @@ var _join_code := ""
 ## Addresses or CIDR subnets exempt from per-address limits, e.g. a TLS proxy
 ## (or its Docker bridge subnet) in front of the WebSocket port.
 var _trusted_proxies: Array[Dictionary] = []
-var _failures := {}  # address -> {"count", "first", "until", "strikes"}
+var _failures: Dictionary[String, Dictionary] = {}  # address -> {count, first, until, strikes}
 var _global_fails: Array[int] = []
 var _sessions: Array[Session] = []
-var _by_id: Dictionary = {}
+var _by_id: Dictionary[int, Session] = {}
 var _next_id := 2
 var _maps: Array[Dictionary] = []
-var _map_cache := {}
-var _downs := {}
+var _map_cache: Dictionary[String, Dictionary] = {}
+var _downs: Dictionary[int, int] = {}
 
 
 func listen(ws_port: int, tcp_port: int, join_code: String,
@@ -76,7 +77,7 @@ func listen(ws_port: int, tcp_port: int, join_code: String,
 		if err != OK:
 			_websocket.stop()
 			return err
-	for map in Maps.available():
+	for map: Dictionary in Maps.available():
 		if not map.get("dev_only", false):
 			_maps.append({"id": map.id, "name": map.name})
 	Net.roster_changed.connect(_broadcast_lobby)
@@ -107,7 +108,7 @@ func _process(_delta: float) -> void:
 		if session.wire.closed:
 			_dispose(session)
 			continue
-		for packet in packets:
+		for packet: Dictionary in packets:
 			_receive(session, packet)
 			if session.wire.closing or session.wire.closed:
 				break
@@ -120,14 +121,14 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
-	for session in _sessions:
+	for session: Session in _sessions:
 		session.wire.close("server shutdown", "Server shutting down", 1001)
 		session.wire.dispose()
 
 
 func _accept(listener: TCPServer, websocket: bool) -> void:
 	var admitted := 0
-	for _i in MAX_TAKES_PER_FRAME:
+	for _i: int in MAX_TAKES_PER_FRAME:
 		if admitted >= MAX_ADMITS_PER_FRAME or not listener.is_connection_available():
 			return
 		var stream := listener.take_connection()
@@ -155,13 +156,11 @@ func _established_count() -> int:
 
 
 func _full_peer_count() -> int:
-	if multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.has_method("active_peer_count"):
-		return int(multiplayer.multiplayer_peer.active_peer_count())
-	return 0
+	return Net.full_peer.active_peer_count() if Net.full_peer else 0
 
 
 func input_for(id: int) -> ThinClientInput:
-	var session: Session = _by_id.get(id)
+	var session: Session = _by_id.get(id) as Session
 	return session.input if session else null
 
 
@@ -231,13 +230,9 @@ func _hello(session: Session, message: Dictionary) -> void:
 	session.wire.deadline = 0
 	match message.get("tier", "thin"):
 		"full":
-			if ResourceLoader.exists(FULL_TIER_PATH):
-				session.wire.label = "full"
-				var tier = load(FULL_TIER_PATH)
-				if tier.accept(session.wire, message):
-					_sessions.erase(session)
-			else:
-				_fail(session, "full tier unavailable")
+			session.wire.label = "full"
+			if FullTier.accept(session.wire, message):
+				_sessions.erase(session)
 			return
 		"thin":
 			pass
@@ -278,7 +273,7 @@ func _code_matches(value: Variant) -> bool:
 	var given := (value as String).sha256_buffer()
 	var expected := _join_code.sha256_buffer()
 	var diff := 0
-	for i in expected.size():
+	for i: int in expected.size():
 		diff |= given[i] ^ expected[i]
 	return diff == 0
 
@@ -291,7 +286,7 @@ func _per_address(address: String) -> bool:
 ## "127.0.0.1", "fd00::/8"). Invalid entries are logged and ignored.
 static func parse_trusted_proxies(entries: PackedStringArray) -> Array[Dictionary]:
 	var rules: Array[Dictionary] = []
-	for entry in entries:
+	for entry: String in entries:
 		var rule := _parse_trusted_proxy(entry)
 		if rule.is_empty():
 			print("[open-protocol] WARNING ignoring invalid trusted proxy entry: %s" % entry)
@@ -350,7 +345,7 @@ static func _match_cidr(addr_bytes: PackedByteArray, rule: Dictionary) -> bool:
 		else:
 			return false
 	var full_bytes := prefix >> 3
-	for i in full_bytes:
+	for i: int in full_bytes:
 		if candidate[i] != rule_bytes[i]:
 			return false
 	var rem := prefix & 7
@@ -364,7 +359,7 @@ static func _match_cidr(addr_bytes: PackedByteArray, rule: Dictionary) -> bool:
 static func _is_ipv4_mapped(bytes: PackedByteArray) -> bool:
 	if bytes.size() != 16:
 		return false
-	for i in 10:
+	for i: int in 10:
 		if bytes[i] != 0:
 			return false
 	return bytes[10] == 0xFF and bytes[11] == 0xFF
@@ -379,7 +374,7 @@ static func _ipv4_to_mapped_v6(v4: PackedByteArray) -> PackedByteArray:
 	out.resize(16)
 	out[10] = 0xFF
 	out[11] = 0xFF
-	for i in 4:
+	for i: int in 4:
 		out[12 + i] = v4[i]
 	return out
 
@@ -410,7 +405,7 @@ static func _parse_ipv4(text: String) -> PackedByteArray:
 		return PackedByteArray()
 	var out := PackedByteArray()
 	out.resize(4)
-	for i in 4:
+	for i: int in 4:
 		if not _is_ascii_digits(parts[i]):
 			return PackedByteArray()
 		var v := parts[i].to_int()
@@ -435,14 +430,14 @@ static func _parse_ipv6(text: String) -> PackedByteArray:
 		var missing := 8 - groups.size() - right.size()
 		if missing <= 0:
 			return PackedByteArray()
-		for _i in missing:
+		for _i: int in missing:
 			groups.append(0)
 		groups.append_array(right)
 	elif groups.size() != 8:
 		return PackedByteArray()
 	var out := PackedByteArray()
 	out.resize(16)
-	for i in 8:
+	for i: int in 8:
 		out[i * 2] = (groups[i] >> 8) & 0xFF
 		out[i * 2 + 1] = groups[i] & 0xFF
 	return out
@@ -453,7 +448,7 @@ static func _parse_ipv6_groups(part: String, allow_ipv4_tail: bool) -> PackedInt
 	if part.is_empty():
 		return groups
 	var tokens := part.split(":", true)
-	for i in tokens.size():
+	for i: int in tokens.size():
 		var tok := tokens[i]
 		if tok.is_empty():
 			return PackedInt32Array([-1])
@@ -476,7 +471,7 @@ static func _parse_ipv6_groups(part: String, allow_ipv4_tail: bool) -> PackedInt
 static func _is_ascii_digits(s: String) -> bool:
 	if s.is_empty() or s.length() > 3:
 		return false
-	for i in s.length():
+	for i: int in s.length():
 		var c := s.unicode_at(i)
 		if c < 48 or c > 57:
 			return false
@@ -487,7 +482,7 @@ static func _parse_hex16(s: String) -> int:
 	if s.is_empty() or s.length() > 4:
 		return -1
 	var val := 0
-	for i in s.length():
+	for i: int in s.length():
 		var c := s.unicode_at(i)
 		var d := -1
 		if c >= 48 and c <= 57:
@@ -593,13 +588,13 @@ func _broadcast_lobby() -> void:
 func _send_lobby(session: Session) -> void:
 	if session.state != "lobby":
 		return
-	var players := []
+	var players: Array[Dictionary] = []
 	for id: int in Net.roster:
 		var info: Dictionary = Net.roster[id]
 		players.append({"id": id, "name": info.name, "ready": info.ready,
 			"vote": Net._map_votes.get(id, ""), "car": Net.is_thin_peer(id)})
-	var chat := []
-	for entry in Net.chat_log:
+	var chat: Array[Dictionary] = []
+	for entry: PackedStringArray in Net.chat_log:
 		chat.append({"from": entry[0], "text": entry[1]})
 	var data := {"t": "lobby", "players": players, "maps": _maps,
 		"countdown": -1, "chat": chat, "vote_counts": Net.lobby_vote_counts.duplicate()}
@@ -682,8 +677,8 @@ func _on_draft(_enemy: String, cards: Array) -> void:
 
 
 func _send_draft(session: Session, dealt: Array) -> void:
-	var cards := []
-	for id in dealt:
+	var cards: Array[Dictionary] = []
+	for id: String in dealt:
 		var def: Dictionary = GameManager.PLAYER_MUTATIONS.get(id, {})
 		cards.append({"id": id, "title": def.get("name"), "desc": def.get("desc"), "icon": id})
 	session.draft_open = true
@@ -724,7 +719,7 @@ func _choose(id: int, message: Dictionary) -> void:
 
 
 func _on_results(won: bool, results: Dictionary) -> void:
-	var players := []
+	var players: Array[Dictionary] = []
 	var kills := 0
 	for peer: int in results.players:
 		var row: Dictionary = results.players[peer]

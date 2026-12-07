@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "open_protocol_version": 1,
-  "game_protocol": 23,
+  "game_protocol": 24,
   "generated_by": "tools/open_protocol/gen_schema.gd",
   "node_count": 13,
-  "rpc_count": 99,
+  "rpc_count": 97,
   "nodes": [
     {
       "node": "Main/Enemies/BossCumulus",
@@ -47,8 +47,8 @@
       "script": "res://game/game_manager.gd",
       "authority": "host",
       "phase": "run",
-      "rpc_count": 17,
-      "rpc_md5": "320baba1147717dc4231952fe9b77400",
+      "rpc_count": 16,
+      "rpc_md5": "7b3d5a2ef2b911745cdae2a272ac1398",
       "notes": "Autoload. Global pause, Calm/Clearing ready-up, world interacts, decon pool, boss spawn, endless tape choice, results, shared VFX/hazards."
     },
     {
@@ -101,9 +101,9 @@
       "script": "res://weapons/run_loot.gd",
       "authority": "host",
       "phase": "run",
-      "rpc_count": 12,
-      "rpc_md5": "17f6b92ecc5e07e6072dda9c573c21f7",
-      "notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables. The legacy _discover RPC is idle."
+      "rpc_count": 11,
+      "rpc_md5": "f01e5747542f932597f168476d840cf0",
+      "notes": "Created by main.gd. Starter kit selection, world pickups, and projectiles/deployables."
     },
     {
       "node": "Main/Players/P_<peer_id>/Head/Camera3D/WeaponHolder",
@@ -1230,27 +1230,6 @@
       ]
     },
     {
-      "node": "GameManager",
-      "script": "res://game/game_manager.gd",
-      "method": "_weapon_unlocked",
-      "rpc_id": 16,
-      "direction": "host->client",
-      "scope": "all_peers",
-      "rpc_mode": "authority",
-      "sync": "call_remote",
-      "transfer_mode": "reliable",
-      "reliable": true,
-      "channel": 0,
-      "args": [
-        {
-          "name": "weapon_name",
-          "type": "String",
-          "type_id": 4,
-          "optional": false
-        }
-      ]
-    },
-    {
       "node": "GameManager/MutationRoll",
       "script": "res://game/mutation_roll.gd",
       "method": "_clear_rpc",
@@ -1614,13 +1593,6 @@
           "type": "int",
           "type_id": 2,
           "optional": false
-        },
-        {
-          "name": "unlocked",
-          "type": "Array",
-          "type_id": 28,
-          "optional": true,
-          "default": null
         }
       ]
     },
@@ -2179,35 +2151,8 @@
     {
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
-      "method": "_discover",
-      "rpc_id": 1,
-      "direction": "host->client",
-      "scope": "run_peers",
-      "rpc_mode": "authority",
-      "sync": "call_remote",
-      "transfer_mode": "reliable",
-      "reliable": true,
-      "channel": 0,
-      "args": [
-        {
-          "name": "run",
-          "type": "int",
-          "type_id": 2,
-          "optional": false
-        },
-        {
-          "name": "id",
-          "type": "String",
-          "type_id": 4,
-          "optional": false
-        }
-      ]
-    },
-    {
-      "node": "Main/RunLoot",
-      "script": "res://weapons/run_loot.gd",
       "method": "_effect_deploy",
-      "rpc_id": 2,
+      "rpc_id": 1,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2252,7 +2197,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_effect_end",
-      "rpc_id": 3,
+      "rpc_id": 2,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2291,7 +2236,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_effect_spawn",
-      "rpc_id": 4,
+      "rpc_id": 3,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2324,7 +2269,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_flight",
-      "rpc_id": 5,
+      "rpc_id": 4,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2351,7 +2296,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_release",
-      "rpc_id": 6,
+      "rpc_id": 5,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2378,7 +2323,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_remove",
-      "rpc_id": 7,
+      "rpc_id": 6,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2411,7 +2356,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_request_starter",
-      "rpc_id": 8,
+      "rpc_id": 7,
       "direction": "client->host",
       "scope": "host",
       "rpc_mode": "any_peer",
@@ -2438,7 +2383,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_snapshot",
-      "rpc_id": 9,
+      "rpc_id": 8,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "authority",
@@ -2466,12 +2411,6 @@
           "optional": false
         },
         {
-          "name": "found",
-          "type": "Array",
-          "type_id": 28,
-          "optional": false
-        },
-        {
           "name": "chosen",
           "type": "bool",
           "type_id": 1,
@@ -2483,7 +2422,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_spawn",
-      "rpc_id": 10,
+      "rpc_id": 9,
       "direction": "host->client",
       "scope": "run_peers",
       "rpc_mode": "authority",
@@ -2516,7 +2455,7 @@
       "node": "Main/RunLoot",
       "script": "res://weapons/run_loot.gd",
       "method": "_starter_accepted",
-      "rpc_id": 11,
+      "rpc_id": 10,
       "direction": "host->client",
       "scope": "single_peer",
       "rpc_mode": "authority",

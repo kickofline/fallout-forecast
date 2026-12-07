@@ -858,9 +858,8 @@ class FullTierClient:
             self.transport.send_text(text)
             self.transcript.append(RecordedFrame("c->s", "json", msg))
 
-    def send_game_hello(self, name: str, color: int = 0, skin: int = 0, colors: list[int] | None = None,
-                        protocol: int | None = None) -> None:
-        payload = json.dumps({"name": name, "color": color, "skin": skin, "colors": colors or []}, separators=(",", ":"))
+    def send_game_hello(self, name: str, color: int = 0, skin: int = 0, protocol: int | None = None) -> None:
+        payload = json.dumps({"name": name, "color": color, "skin": skin}, separators=(",", ":"))
         proto = self.game_protocol if protocol is None else protocol
         self.send_rpc("Net", "_hello", [payload, proto])
 

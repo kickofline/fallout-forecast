@@ -108,8 +108,8 @@ func _on_run_peer_loaded(peer_id: int) -> void:
 	for p: Player in players().filter(func(pl: Player) -> bool: return pl.peer_id() != peer_id):
 		p.sync_transform_to_peer(peer_id)
 	mutations.sync_to_peer(peer_id); crates.sync_to_peer(peer_id)
-	var spawner: Node = _world().get_node_or_null("Enemies")
-	if spawner != null: spawner.call("sync_to_peer", peer_id)
+	var spawner := _world().get_node_or_null("Enemies") as EnemySpawner
+	if spawner != null: spawner.sync_to_peer(peer_id)
 	var boss: Node3D = get_tree().get_first_node_in_group("boss") as Node3D
 	if boss != null and not victory_locked: _spawn_boss.rpc_id(peer_id, boss.global_position)
 	WeatherManager.sync_puddles_to_peer(peer_id)
@@ -118,10 +118,8 @@ func _on_run_peer_loaded(peer_id: int) -> void:
 func players() -> Array[Node]: return get_tree().get_nodes_in_group("players")
 func player_count() -> int: return clampi(players().size(), 1, 4)
 func is_solo() -> bool: return player_count() == 1
-func is_host() -> bool: return Net.is_host()
 func has_mutation(id: String) -> bool: return mutations != null and mutations.has(id)
 func has_player_mutation(id: String) -> bool: return mutations != null and mutations.has_player(id)
-func lever_prompt(player: Node) -> String: return mutations.lever_prompt(player)
 func is_voting() -> bool: return mutations.is_voting()
 func _pm(id: String, on: float, off: float = 1.0) -> float: return on if has_player_mutation(id) else off
 func enemy_count_scale() -> float: return ENEMY_COUNT_SCALE[player_count()]
@@ -148,9 +146,6 @@ func active_player_mutations() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	out.assign(mutations.player_mutations.filter(func(k: String) -> bool: return PLAYER_MUTATIONS.has(k)).map(func(k: String) -> Dictionary: return PLAYER_MUTATIONS[k]))
 	return out
-func pull_lever() -> void:
-	var p: Node = get_tree().get_first_node_in_group("local_player")
-	if p != null: mutations.pull(p)
 func player_for_peer(peer: int) -> Player:
 	var found: Array[Node] = players().filter(func(p: Player) -> bool: return p.peer_id() == peer)
 	return found[0] as Player if not found.is_empty() else null
@@ -365,9 +360,6 @@ func finish(won: bool) -> void:
 	}
 	Net.rpc_to_all(_finish, [won, results]); _finish(won, results)
 
-@warning_ignore("unused_parameter")
-@rpc("authority", "call_remote", "reliable")
-func _weapon_unlocked(weapon_name: String) -> void: return
 @rpc("authority", "call_remote", "reliable")
 func _finish(won: bool, results: Dictionary) -> void:
 	phase.state = RunPhase.State.FINISHED_WON if won else RunPhase.State.FINISHED_LOST

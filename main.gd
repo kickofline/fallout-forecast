@@ -10,26 +10,39 @@ extends Node3D
 const DeconShower := preload("res://props/decon_shower.gd")
 const EnvSupplies := preload("res://game/env_supplies.gd")
 const PlayerScene := preload("res://player/player.tscn")
+const PlayerModel := preload("res://player/player_model.gd")
+const WarmUp := preload("res://game/warmup.gd")
 
 var map_id := ""
 var map_scene: PackedScene
-var loading_map := true
+## True until the map, players and warm-up are ready; SceneLoader keeps its card up meanwhile.
+var loading_map: bool = true:
+	set(value):
+		loading_map = value
+		if not value: SceneLoader.map_ready()
 var _level: Node3D
 ## Web: the camera only sees the warm-up swatches until they have compiled
 ## every shader the level needs (see reveal_world and game/warmup.gd).
 var _hidden_camera: Camera3D
-var _hidden_mask := 0
+var _hidden_mask: int = 0
+var _finishing: bool = false
+
+
+## Map to build: set by the caller, handed off by SceneLoader, or the run/solo pick.
+func _resolve_map() -> void:
+	if map_id.is_empty() and map_scene == null and SceneLoader.run_map_scene:
+		map_id = SceneLoader.run_map_id; map_scene = SceneLoader.run_map_scene; SceneLoader.run_map_scene = null
+	if map_id.is_empty():
+		map_id = Net.run_map_id if Net.is_online() else Maps.fallback(Settings.solo_map_id)
+	var entry := Maps.entry(map_id)
+	if map_scene == null and entry.has("scene"):
+		map_scene = load(entry.scene) as PackedScene
 
 
 func _ready() -> void:
-	if map_id.is_empty():
-		map_id = Net.run_map_id if Net.is_online() else Maps.fallback(Settings.solo_map_id)
-	if map_scene == null:
-		var path := str(Maps.entry(map_id).get("scene", ""))
-		if not path.is_empty():
-			map_scene = load(path) as PackedScene
+	_resolve_map()
 	var inst_started := Time.get_ticks_usec()
-	var level_root := map_scene.instantiate() if map_scene else null
+	var level_root: Node = map_scene.instantiate() if map_scene else null
 	_level = level_root as Node3D
 	if _level == null:
 		if level_root:
@@ -122,10 +135,9 @@ func _ready() -> void:
 		$HUD.add_child(starter_picker)
 		# Live loadout, drag-and-drop hotbar and active mutations.
 		# Added after the pause and dev menus so its _input sees ESC first.
-		var inventory := CanvasLayer.new()
+		var inventory := InventoryMenu.new()
 		inventory.name = "InventoryMenu"
-		inventory.set_script(preload("res://ui/inventory_menu.gd"))
-		inventory.set("starter_picker", starter_picker)
+		inventory.starter_picker = starter_picker
 		add_child(inventory)
 		if OS.has_feature("web"):
 			var touch_layer := preload("res://ui/touch_controls.tscn").instantiate()
@@ -145,8 +157,7 @@ func _prepare_navigation() -> void:
 	# CSG updates its collision on a deferred turn. Parse scene geometry on
 	# the main thread and let Godot bake it on a worker where supported.
 	await get_tree().physics_frame
-	for node in _level.find_children("*", "NavigationRegion3D", true, false):
-		var region := node as NavigationRegion3D
+	for region: NavigationRegion3D in _level.find_children("*", "NavigationRegion3D", true, false):
 		var mesh := region.navigation_mesh
 		if mesh and mesh.get_polygon_count() > 0:
 			continue
@@ -204,9 +215,9 @@ func _prepare_navigation() -> void:
 	# Time-sliced shader warm-up behind the loading card so the first fight
 	# doesn't stall ANGLE/D3D11 or spike draw calls.
 	if DisplayServer.get_name() != "headless" and not Net.dedicated and not _finishing and is_inside_tree():
-		var warm := Node3D.new()
+		var warm := WarmUp.new()
 		warm.name = "WarmUp"
-		warm.set_script(preload("res://game/warmup.gd"))
+		warm.world_ready.connect(reveal_world)
 		add_child(warm)
 		await warm.finished
 	# NavigationServer syncs region changes on a physics tick.
@@ -217,7 +228,7 @@ func _prepare_navigation() -> void:
 	if _finishing or not is_inside_tree():
 		return
 	loading_map = false
-	if GameManager.is_host():
+	if Net.is_host():
 		GameManager.start_run()
 		if EnvSupplies.SITES.has(map_id):
 			var supplies := EnvSupplies.new()
@@ -236,12 +247,12 @@ func _hide_world() -> void:
 		return
 	_hidden_camera = camera
 	_hidden_mask = camera.cull_mask
-	camera.cull_mask = preload("res://game/warmup.gd").WARM_LAYER
+	camera.cull_mask = WarmUp.WARM_LAYER
 
 
 ## Called by the warm-up once every surface key has compiled.
 func reveal_world() -> void:
-	if is_instance_valid(_hidden_camera) and _hidden_camera.cull_mask == preload("res://game/warmup.gd").WARM_LAYER:
+	if is_instance_valid(_hidden_camera) and _hidden_camera.cull_mask == WarmUp.WARM_LAYER:
 		_hidden_camera.cull_mask = _hidden_mask
 	_hidden_camera = null
 
@@ -267,14 +278,15 @@ func _sync_players() -> void:
 		return
 	var container := _players_container()
 	var spawns := get_tree().get_nodes_in_group("player_spawn")
-	var ids := Net.roster.keys()
+	var ids: Array[int] = []
+	ids.assign(Net.roster.keys())
 	ids.sort()
-	for i in ids.size():
-		var peer_id := int(ids[i])
+	for i: int in ids.size():
+		var peer_id := ids[i]
 		var node_name := "P_%d" % peer_id
-		var info: Dictionary = Net.roster[ids[i]]
-		var color := int(info.get("color", peer_id))
-		var skin := int(info.get("skin", 0))
+		var info: Dictionary = Net.roster[peer_id]  # Wire: the host always sets name, color and skin.
+		var color := int(info.color)
+		var skin := int(info.skin)
 		var existing := container.get_node_or_null(node_name) as Player
 		if existing:
 			existing.display_name = _peer_name(peer_id)
@@ -296,7 +308,7 @@ func _sync_players() -> void:
 		container.add_child(player)
 		player.display_name = _peer_name(peer_id)
 	# Anyone who left.
-	for child in container.get_children():
+	for child: Node in container.get_children():
 		var peer_id := _peer_of(str(child.name))
 		if peer_id < 0 or not Net.roster.has(peer_id):
 			if Net.is_host() and child is Player:
@@ -310,9 +322,8 @@ func _sync_players() -> void:
 func _apply_look(player: Player, color: int, skin: int) -> void:
 	player.suit_color = Cosmetics.color(color)
 	player.skin = Cosmetics.wrap_skin(skin)
-	var body := player.get_node_or_null("BodyModel")
-	if body and body.has_method("set_look"):
-		body.set_look(player.suit_color, player.skin)
+	var body := player.get_node_or_null("BodyModel") as PlayerModel
+	if body: body.set_look(player.suit_color, player.skin)
 
 
 func _players_container() -> Node3D:
@@ -325,8 +336,7 @@ func _players_container() -> Node3D:
 
 
 func _peer_name(peer_id: int) -> String:
-	var info: Dictionary = Net.roster.get(peer_id, {})
-	return str(info.get("name", "PLAYER %d" % peer_id))
+	return str(Net.roster[peer_id].name) if Net.roster.has(peer_id) else "PLAYER %d" % peer_id
 
 
 ## "P_7" -> 7, or -1 if the node isn't a roster player.
@@ -334,9 +344,6 @@ func _peer_of(node_name: String) -> int:
 	if not node_name.begins_with("P_"):
 		return -1
 	return int(node_name.substr(2))
-
-
-var _finishing := false
 
 
 func _exit_tree() -> void:
@@ -351,7 +358,7 @@ func _on_run_finished(_won: bool, _results: Dictionary) -> void:
 		return
 	_finishing = true
 	_play_ending(_won)
-	get_tree().create_timer(4.5, true).timeout.connect(func():
+	get_tree().create_timer(4.5, true).timeout.connect(func() -> void:
 		if not is_inside_tree():
 			return
 		MenuState.reset()
@@ -366,12 +373,12 @@ func _play_ending(won: bool) -> void:
 	if won:
 		Sound.play("reel_land", -4.0, 1.4)
 		if me and not Settings.reduced_flash:
-			for i in 9:
-				get_tree().create_timer(0.35 * i).timeout.connect(func():
+			for i: int in 9:
+				get_tree().create_timer(0.35 * i).timeout.connect(func() -> void:
 					if not is_inside_tree():
 						return
 					var at := me.global_position + Vector3(randf_range(-14, 14), randf_range(12, 20), randf_range(-14, 14))
-					var color: Color = [Color("#ff5689"), Color("#66dfda"), Color("#ffd56a")][i % 3]
+					var color: Color = [BroadcastUI.PINK, BroadcastUI.CYAN, Color("#ffd56a")][i % 3]
 					ShotFX.sparks(self, at, Vector3.UP, 12)
 					ShotFX.puff(self, at, Color(color, 0.85), 0.9, 0.6)
 					Sound.play_at("explosion", at, -18.0, 1.6))
@@ -424,7 +431,7 @@ func _end() -> void:
 
 ## Each decon_shower marker gets an "Interact" child (same path on every peer).
 func _setup_decon_showers() -> void:
-	for marker in get_tree().get_nodes_in_group("decon_shower"):
+	for marker: Node in get_tree().get_nodes_in_group("decon_shower"):
 		if marker.has_node("Interact"):
 			continue
 		var it := DeconShower.new()

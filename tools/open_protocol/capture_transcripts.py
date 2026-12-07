@@ -349,7 +349,7 @@ class FullBot(threading.Thread):
     def _run(self) -> None:
         self.control({"t": "hello", "v": 1, "tier": "full", "enc": self.enc, "client": "capture-full/1"})
         self.pump(1.0)
-        hello = json.dumps({"name": "Full Bot", "color": 3, "skin": 1, "colors": []}, separators=(",", ":"))
+        hello = json.dumps({"name": "Full Bot", "color": 3, "skin": 1}, separators=(",", ":"))
         self.rpc("Net", "_hello", [hello, self.protocol])
         self.pump(0.8)
         self.rpc("Net", "_request_chat", ["full bot online"])

@@ -1,7 +1,7 @@
 extends Node
 ## Opt-in recording bridge. Normal launches do not create files or capture audio.
 
-var session_dir := ""
+var session_dir: String = ""
 var _events: FileAccess
 var _record := AudioEffectRecord.new()
 var _effect_index := -1
@@ -13,10 +13,11 @@ var _capture_start := 0.0
 var _status: Label
 var _scene_path := ""
 var _marked_until := 0.0
+var _connected_player: Player
 
 
 func _ready() -> void:
-	for argument in OS.get_cmdline_user_args():
+	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--playtest-session="):
 			session_dir = argument.trim_prefix("--playtest-session=")
 	if session_dir.is_empty():
@@ -50,8 +51,8 @@ func _ready() -> void:
 	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status.text = "CONNECTING RECORDER"
 	layer.add_child(_status)
-	WeatherManager.phase_changed.connect(func(phase, wave): _event("phase", {"phase": phase, "wave": wave}))
-	GameManager.run_finished.connect(func(won, results): _event("run_finished", {"won": won, "results": results}))
+	WeatherManager.phase_changed.connect(func(phase: int, wave: int) -> void: _event("phase", {"phase": phase, "wave": wave}))
+	GameManager.run_finished.connect(func(won: bool, results: Variant) -> void: _event("run_finished", {"won": won, "results": results}))
 	_write_json("ready.json", {"title": title, "unix": Time.get_unix_time_from_system()})
 	_event("game_ready")
 
@@ -70,9 +71,9 @@ func _process(delta: float) -> void:
 		finish()
 		return
 	if not _recording and FileAccess.file_exists(session_dir.path_join("capture.json")):
-		var info = JSON.parse_string(FileAccess.get_file_as_string(session_dir.path_join("capture.json")))
-		if info is Dictionary and info.has("started_unix"):
-			_capture_start = info.started_unix
+		var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(session_dir.path_join("capture.json")))
+		if info is Dictionary and (info as Dictionary).has("started_unix"):
+			_capture_start = float((info as Dictionary).started_unix)
 			_effect_index = AudioServer.get_bus_effect_count(0)
 			_record.format = AudioStreamWAV.FORMAT_16_BITS
 			AudioServer.add_bus_effect(0, _record)
@@ -88,14 +89,12 @@ func _process(delta: float) -> void:
 	if scene and scene.scene_file_path != _scene_path:
 		_scene_path = scene.scene_file_path
 		_event("scene", {"path": _scene_path})
-	var player := get_tree().get_first_node_in_group("local_player")
-	if player and not player.has_meta("playtest_connected"):
-		player.set_meta("playtest_connected", true)
-		player.damaged.connect(func(amount): _event("health_damage", {"amount": amount}))
-		player.state_changed.connect(func(state): _event("player_state", {"state": state}))
-		var holder := player.get_node_or_null("Head/Camera3D/WeaponHolder")
-		if holder:
-			holder.fired.connect(func(weapon): _event("shot", {"weapon": weapon.display_name}))
+	var player := get_tree().get_first_node_in_group("local_player") as Player
+	if player and player != _connected_player:
+		_connected_player = player
+		player.damaged.connect(func(amount: float) -> void: _event("health_damage", {"amount": amount}))
+		player.state_changed.connect(func(state: String) -> void: _event("player_state", {"state": state}))
+		RunLoot.holder(player).fired.connect(func(weapon: WeaponData) -> void: _event("shot", {"weapon": weapon.display_name}))
 	if player and _sample >= 1.0:
 		_sample = 0.0
 		var position: Vector3 = player.global_position
@@ -160,14 +159,14 @@ func _notification(what: int) -> void:
 		finish()
 
 
-func _event(kind: String, details := {}) -> void:
+func _event(kind: String, details: Dictionary[String, Variant] = {}) -> void:
 	if _events == null or not _events.is_open():
 		return
 	_events.store_line(JSON.stringify({"unix": Time.get_unix_time_from_system(), "type": kind, "data": details}))
 	_events.flush()
 
 
-func _write_json(filename: String, value: Dictionary) -> void:
+func _write_json(filename: String, value: Variant) -> void:
 	var temporary := session_dir.path_join(filename + ".tmp")
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file:

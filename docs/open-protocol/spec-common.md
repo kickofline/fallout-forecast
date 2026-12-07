@@ -138,8 +138,7 @@ terminal `error` (§4.4) followed by close:
 5. Fewer than 12 established Open Protocol connections (Thin sessions plus Full
    peers) → else `Too many Open Protocol connections`.
 6. `tier` is `"thin"` or `"full"` (missing = `"thin"`) → else `Unsupported tier`.
-   A Full hello on a server built without the Full tier → `full tier unavailable`;
-   a server whose Full adapter is not running → `Full tier server is not active`
+   A Full hello on a server whose Full adapter is not running → `Full tier server is not active`
    or `Server is not accepting connections`.
 7. Thin only: fewer than 4 players in the roster → else `SERVER FULL`.
    (Full peers are admitted to the transport first and rejected later by the game
@@ -154,7 +153,7 @@ terminal `error` (§4.4) followed by close:
 | `tier` | string | Accepted tier. |
 | `enc` | string | Accepted encoding. |
 | `you` | integer ≥ 2 | Your player id. Thin: small sequential ids starting at 2. Full: a random positive 31-bit Godot peer id (e.g. `234289745`). Peer 1 is the server and never a player. |
-| `game_protocol` | integer | The game's own protocol number (`Net.PROTOCOL`, currently **23**). Full clients MUST compare it with the protocol they implement (§5). |
+| `game_protocol` | integer | The game's own protocol number (`Net.PROTOCOL`, currently **24**). Full clients MUST compare it with the protocol they implement (§5). |
 | `maps` | array of `{id, name}` | Selectable maps, e.g. `[{"id":"pinecrest","name":"PINECREST"},{"id":"harbor","name":"HARBOR POINT"},{"id":"maple_hollow","name":"MAPLE HOLLOW"}]`. Discover maps from here; do not hard-code. |
 | tier fields | | Thin echoes `rate`, `radius`, `max_enemies`. |
 

@@ -20,6 +20,7 @@ const MAX_PER_PLAYER := 3
 const RATE_MAX := 4
 const MAX_RANGE := 120.0
 const AIM_MASK := Player.WORLD_LAYER | Player.ENEMY_LAYER
+const PlayerModel := preload("res://player/player_model.gd")
 
 ## kind -> marker label, GameIcon kind, cue (assets/audio/sfx/<cue>.wav).
 ## The first six are the wheel's slices; the rest come from a quick tap.
@@ -41,15 +42,15 @@ const KINDS := {
 ## name, marker}. ui/ping_hud.gd draws these.
 var pings: Array[Dictionary] = []
 ## Host: peer -> recent ping times (msec), for the rate limit.
-var _recent := {}
+var _recent: Dictionary[int, Array] = {}
 
 
 func _ready() -> void:
-	multiplayer.peer_disconnected.connect(func(peer: int): _recent.erase(peer))
+	multiplayer.peer_disconnected.connect(func(peer: int) -> void: _recent.erase(peer))
 
 
 func _process(delta: float) -> void:
-	for ping in pings.duplicate():
+	for ping: Dictionary in pings.duplicate():
 		ping.age += delta
 		_follow(ping)
 		var marker := ping.marker as Node3D
@@ -116,7 +117,8 @@ func _accept(peer: int, kind: String, pos: Vector3, enemy_id: int) -> void:
 	if kind == "revive" and player.state != "downed":
 		return
 	var now := Time.get_ticks_msec()
-	var times: Array = (_recent.get(peer, []) as Array).filter(func(t): return now - int(t) < 1000)
+	var times: Array[int] = []
+	times.assign((_recent.get(peer, []) as Array).filter(func(t: int) -> bool: return now - t < 1000))
 	if times.size() >= RATE_MAX:
 		return
 	times.append(now)
@@ -156,16 +158,16 @@ func _show(peer: int, kind: String, pos: Vector3, enemy_id: int) -> void:
 	if peer == multiplayer.get_unique_id() and not Net.dedicated:
 		who = "YOU"
 	elif player:
-		who = str(player.get("display_name")).to_upper()
+		who = player.display_name.to_upper()
 	var ping := {"owner": peer, "kind": kind, "pos": pos, "enemy_id": enemy_id, "age": 0.0,
 		"life": REVIVE_LIFETIME if kind == "revive" else LIFETIME,
 		"color": color_of(player), "name": who, "marker": null}
 	# One live REVIVE ME per player, and re-pinging the same enemy refreshes it.
-	for old in pings.duplicate():
+	for old: Dictionary in pings.duplicate():
 		if int(old.owner) == peer and (kind == "revive" and old.kind == "revive" or enemy_id > 0 and int(old.enemy_id) == enemy_id):
 			_remove(old)
 	pings.append(ping)
-	var own := pings.filter(func(p): return int(p.owner) == peer)
+	var own: Array[Dictionary] = pings.filter(func(p: Dictionary) -> bool: return int(p.owner) == peer)
 	while own.size() > MAX_PER_PLAYER:
 		_remove(own.pop_front())
 	if kind != "revive" or peer != multiplayer.get_unique_id():
@@ -222,14 +224,14 @@ func _make_marker(color: Color, kind: String) -> Node3D:
 
 # ------------------------------------------------------------------ aiming
 ## What `player` is pointing at: {point, enemy (EnemyBase or null), boss}.
-func aim(player: Player) -> Dictionary:
+func aim(player: Player) -> Dictionary[String, Variant]:
 	var camera := player.camera
 	var from := camera.global_position
 	var direction := -camera.global_basis.z
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * MAX_RANGE, AIM_MASK, [player.get_rid()])
 	query.collide_with_areas = false
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
-	var result := {"point": from + direction * 40.0, "enemy": null, "boss": false}
+	var result: Dictionary[String, Variant] = {"point": from + direction * 40.0, "enemy": null, "boss": false}
 	if hit.is_empty():
 		return result
 	result.point = hit.position
@@ -245,7 +247,7 @@ func aim(player: Player) -> Dictionary:
 ## A quick tap: the most useful thing near the crosshair. Enemy under the
 ## crosshair, then an enemy just off it, then a crate, decon shower, active
 ## or pickup, then the spot itself (GO HERE).
-func context_ping(player: Player, only_kind := "") -> Dictionary:
+func context_ping(player: Player, only_kind: String = "") -> Dictionary[String, Variant]:
 	var looked := aim(player)
 	if only_kind in ["", "enemy"]:
 		if looked.enemy and looked.enemy.health > 0.0:
@@ -255,22 +257,21 @@ func context_ping(player: Player, only_kind := "") -> Dictionary:
 	var camera := player.camera
 	var eye := camera.global_position
 	var forward := -camera.global_basis.z
-	var best := {}
+	var best: Dictionary[String, Variant] = {}
 	var best_score := INF
-	var candidates: Array = []
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy is EnemyBase and enemy.health > 0.0:
-			candidates.append([enemy, "enemy", 0.995, enemy.global_position + Vector3.UP])
-	for crate in get_tree().get_nodes_in_group("crates"):
+	var candidates: Array[Array] = []  # [node, kind, min facing dot, aim point]
+	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+		if enemy is EnemyBase and (enemy as EnemyBase).health > 0.0:
+			candidates.append([enemy, "enemy", 0.995, (enemy as EnemyBase).global_position + Vector3.UP])
+	for crate: SupplyStation in get_tree().get_nodes_in_group("crates"):
 		if crate.can_ping():
 			candidates.append([crate, "crate", 0.985, crate.global_position + Vector3.UP * 0.5])
-	for shower in get_tree().get_nodes_in_group("decon_shower"):
+	for shower: Node3D in get_tree().get_nodes_in_group("decon_shower"):
 		candidates.append([shower, "decon", 0.985, shower.global_position + Vector3.UP])
-	for drop in get_tree().get_nodes_in_group("ammo_drops"):
-		var drop_kind := str(drop.get("flavor") if drop.get("flavor") != null else drop.get("kind"))
-		if KINDS.has(drop_kind):
-			candidates.append([drop, drop_kind, 0.98, drop.global_position + Vector3.UP * 0.3])
-	for entry in candidates:
+	for drop: WorldPickup in get_tree().get_nodes_in_group("ammo_drops"):
+		if KINDS.has(drop.flavor):
+			candidates.append([drop, drop.flavor, 0.98, drop.global_position + Vector3.UP * 0.3])
+	for entry: Array in candidates:
 		if only_kind != "" and entry[1] != only_kind:
 			continue
 		var node := entry[0] as Node3D
@@ -290,14 +291,14 @@ func context_ping(player: Player, only_kind := "") -> Dictionary:
 		if score < best_score:
 			best_score = score
 			best = {"kind": entry[1], "pos": node.global_position,
-				"enemy_id": node.net_id if node is EnemyBase else 0}
+				"enemy_id": (node as EnemyBase).net_id if node is EnemyBase else 0}
 	if not best.is_empty() and KINDS.has(best.kind):
 		return best
 	return {"kind": "go" if only_kind == "" else only_kind, "pos": looked.point, "enemy_id": 0}
 
 
 ## Wheel slice `kind`, aimed where the player is looking.
-func wheel_ping(player: Player, kind: String) -> Dictionary:
+func wheel_ping(player: Player, kind: String) -> Dictionary[String, Variant]:
 	if kind == "revive":
 		return {"kind": kind, "pos": player.global_position, "enemy_id": 0}
 	if kind in ["crate", "enemy"]:
@@ -315,9 +316,9 @@ func _visible(player: Player, eye: Vector3, at: Vector3, node: Node) -> bool:
 
 
 func find_enemy(net_id: int) -> EnemyBase:
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is EnemyBase and node.net_id == net_id and node.is_inside_tree():
-			return node
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if node is EnemyBase and (node as EnemyBase).net_id == net_id and node.is_inside_tree():
+			return node as EnemyBase
 	return null
 
 
@@ -325,8 +326,7 @@ func find_enemy(net_id: int) -> EnemyBase:
 static func color_of(player: Node) -> Color:
 	if player == null:
 		return BroadcastUI.CYAN
-	var body := player.get_node_or_null("BodyModel")
-	if body and body.get("suit_color") is Color:
+	var body := player.get_node_or_null("BodyModel") as PlayerModel
+	if body:
 		return body.suit_color
-	var suit = player.get("suit_color")
-	return suit if suit is Color else BroadcastUI.CYAN
+	return (player as Player).suit_color if player is Player else BroadcastUI.CYAN
