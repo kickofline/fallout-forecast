@@ -1,0 +1,5 @@
+# gdlint also applies its default style checks when run explicitly.
+max-file-lines: 500
+max-line-length: 120
+max-returns: 6
+function-arguments-number: 10

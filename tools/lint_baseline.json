@@ -1,0 +1,963 @@
+{
+  "crates/loot_table.gd": {
+    "bare-container": 1
+  },
+  "crates/supply_interact.gd": {
+    "function-branches": 2
+  },
+  "crates/supply_station.gd": {
+    "bare-container": 5,
+    "file-length": 29,
+    "function-branches": 12,
+    "raw-style": 34,
+    "untyped-loop": 7
+  },
+  "enemies/boss/boss_cumulus.gd": {
+    "bare-container": 2,
+    "dynamic-access": 10,
+    "file-length": 177,
+    "function-branches": 10,
+    "raw-style": 3,
+    "untyped-loop": 17,
+    "untyped-parameter": 4,
+    "untyped-return": 4
+  },
+  "enemies/boss/boss_part.gd": {
+    "bare-container": 2,
+    "stub": 1,
+    "untyped-loop": 2
+  },
+  "enemies/boss/fx/storm_art.gd": {
+    "untyped-loop": 3
+  },
+  "enemies/boss/fx/storm_colossus.gd": {
+    "bare-container": 1,
+    "dynamic-access": 2,
+    "function-branches": 12,
+    "function-length": 24,
+    "raw-style": 30,
+    "untyped-loop": 16,
+    "untyped-return": 2
+  },
+  "enemies/drip/drip.gd": {
+    "bare-container": 1,
+    "dynamic-access": 1,
+    "untyped-loop": 1
+  },
+  "enemies/enemy_base.gd": {
+    "bare-container": 7,
+    "dynamic-access": 19,
+    "file-length": 649,
+    "function-branches": 43,
+    "function-length": 18,
+    "untyped-loop": 22,
+    "untyped-parameter": 1,
+    "untyped-return": 1
+  },
+  "enemies/enemy_spawner.gd": {
+    "bare-container": 24,
+    "dynamic-access": 9,
+    "file-length": 654,
+    "function-branches": 39,
+    "raw-style": 1,
+    "untyped-loop": 21,
+    "untyped-parameter": 1,
+    "untyped-return": 2,
+    "untyped-var": 1
+  },
+  "enemies/gutter/gutter.gd": {
+    "function-branches": 1,
+    "untyped-loop": 2
+  },
+  "enemies/hailstone/hailstone.gd": {
+    "dynamic-access": 1,
+    "raw-style": 1,
+    "untyped-loop": 1
+  },
+  "enemies/infected_model.gd": {
+    "bare-container": 3,
+    "dynamic-access": 1,
+    "file-length": 85,
+    "function-branches": 7,
+    "function-length": 26,
+    "raw-style": 62,
+    "untyped-loop": 25,
+    "untyped-parameter": 4,
+    "untyped-return": 4
+  },
+  "enemies/mister/cloudburst_model.gd": {
+    "raw-style": 8,
+    "untyped-loop": 4
+  },
+  "enemies/mister/mister.gd": {
+    "untyped-loop": 3
+  },
+  "enemies/mister/spore_cloud.gd": {
+    "bare-container": 1,
+    "dynamic-access": 15,
+    "file-length": 109,
+    "function-branches": 4,
+    "untyped-loop": 22
+  },
+  "enemies/mister/spore_projectile.gd": {
+    "dynamic-access": 3,
+    "function-branches": 7,
+    "raw-style": 6
+  },
+  "enemies/models/character_mesh.gd": {
+    "bare-container": 1,
+    "dynamic-access": 2,
+    "function-branches": 5,
+    "untyped-loop": 12
+  },
+  "enemies/sleet/sleet.gd": {
+    "untyped-loop": 1
+  },
+  "enemies/smog/smog.gd": {
+    "untyped-loop": 1
+  },
+  "enemies/static/static.gd": {
+    "bare-container": 1,
+    "raw-style": 1,
+    "untyped-loop": 3
+  },
+  "enemies/thunderhead/thunderhead.gd": {
+    "function-branches": 2,
+    "raw-style": 1,
+    "untyped-loop": 2
+  },
+  "enemies/undertow/undertow.gd": {
+    "dynamic-access": 3,
+    "raw-style": 1
+  },
+  "enemies/wave_plan.gd": {
+    "bare-container": 2
+  },
+  "enemies/weather_infected_model.gd": {
+    "raw-style": 31,
+    "untyped-loop": 19
+  },
+  "fx/combat_fx.gd": {
+    "bare-container": 9,
+    "dynamic-access": 1,
+    "file-length": 890,
+    "function-branches": 13,
+    "function-length": 74,
+    "untyped-loop": 69
+  },
+  "game/crate_manager.gd": {
+    "bare-container": 13,
+    "file-length": 84,
+    "function-branches": 29,
+    "function-length": 44,
+    "raw-style": 3,
+    "untyped-loop": 9,
+    "untyped-parameter": 1,
+    "untyped-return": 2
+  },
+  "game/dedicated_server.gd": {
+    "bare-container": 2,
+    "dynamic-access": 3,
+    "untyped-loop": 5,
+    "untyped-parameter": 1,
+    "untyped-return": 2
+  },
+  "game/dispatch.gd": {
+    "bare-container": 17,
+    "dynamic-access": 13,
+    "file-length": 548,
+    "function-branches": 83,
+    "function-length": 21,
+    "raw-style": 3,
+    "untyped-loop": 11,
+    "untyped-return": 1
+  },
+  "game/env_supplies.gd": {
+    "bare-container": 2,
+    "untyped-loop": 2
+  },
+  "game/feat_tracker.gd": {
+    "bare-container": 4,
+    "dynamic-access": 23,
+    "enum-match": 1,
+    "function-branches": 10,
+    "untyped-loop": 6,
+    "untyped-return": 1
+  },
+  "game/feats.gd": {
+    "bare-container": 4,
+    "dynamic-access": 1,
+    "untyped-loop": 3
+  },
+  "game/game_manager.gd": {
+    "bare-container": 9,
+    "dynamic-access": 14,
+    "file-length": 503,
+    "function-branches": 6,
+    "raw-style": 1,
+    "stub": 1,
+    "untyped-loop": 15,
+    "untyped-return": 1,
+    "untyped-var": 1
+  },
+  "game/lag_comp.gd": {
+    "bare-container": 3,
+    "dynamic-access": 5,
+    "function-branches": 8,
+    "untyped-loop": 3
+  },
+  "game/maps.gd": {
+    "bare-container": 2,
+    "dynamic-access": 2,
+    "raw-style": 4,
+    "untyped-loop": 2
+  },
+  "game/mutation_roll.gd": {
+    "bare-container": 25,
+    "dynamic-access": 1,
+    "stub": 1,
+    "untyped-loop": 6
+  },
+  "game/mutation_table.gd": {
+    "bare-container": 1,
+    "untyped-loop": 1,
+    "untyped-parameter": 1,
+    "untyped-return": 1
+  },
+  "game/net.gd": {
+    "bare-container": 6,
+    "dynamic-access": 8,
+    "file-length": 307,
+    "untyped-loop": 8,
+    "untyped-return": 1
+  },
+  "game/onboarding.gd": {
+    "bare-container": 1,
+    "raw-style": 1,
+    "untyped-loop": 8
+  },
+  "game/open_protocol/full_peer.gd": {
+    "dynamic-access": 13,
+    "file-length": 7,
+    "untyped-loop": 3
+  },
+  "game/open_protocol/scene_packet_codec.gd": {
+    "dynamic-access": 9,
+    "file-length": 48,
+    "function-branches": 19,
+    "function-length": 54,
+    "untyped-loop": 5
+  },
+  "game/open_protocol/variant_json.gd": {
+    "file-length": 20,
+    "function-branches": 116,
+    "function-length": 176,
+    "untyped-loop": 11
+  },
+  "game/open_protocol_wire.gd": {
+    "bare-container": 2,
+    "function-branches": 10,
+    "untyped-loop": 2
+  },
+  "game/perf.gd": {
+    "bare-container": 6,
+    "untyped-loop": 6,
+    "untyped-parameter": 1,
+    "untyped-return": 1
+  },
+  "game/ping_system.gd": {
+    "bare-container": 8,
+    "dynamic-access": 6,
+    "function-branches": 18,
+    "untyped-loop": 8,
+    "untyped-parameter": 2,
+    "untyped-return": 3,
+    "untyped-var": 1
+  },
+  "game/playtest.gd": {
+    "bare-container": 1,
+    "dynamic-access": 1,
+    "function-branches": 1,
+    "raw-style": 3,
+    "untyped-loop": 1,
+    "untyped-parameter": 7,
+    "untyped-return": 5,
+    "untyped-var": 1
+  },
+  "game/preload.gd": {
+    "untyped-loop": 3
+  },
+  "game/rng.gd": {
+    "bare-container": 1,
+    "untyped-loop": 2
+  },
+  "game/scene_loader.gd": {
+    "bare-container": 2,
+    "dynamic-access": 3,
+    "file-length": 131,
+    "function-branches": 2,
+    "function-length": 40,
+    "raw-style": 22,
+    "untyped-loop": 13,
+    "untyped-return": 1
+  },
+  "game/settings.gd": {
+    "bare-container": 2
+  },
+  "game/sound.gd": {
+    "dynamic-access": 1,
+    "enum-match": 2,
+    "file-length": 85,
+    "function-branches": 13,
+    "untyped-loop": 8,
+    "untyped-return": 2
+  },
+  "game/telemetry.gd": {
+    "bare-container": 7,
+    "dynamic-access": 28,
+    "untyped-loop": 2
+  },
+  "game/thin_client_binary.gd": {
+    "untyped-loop": 3
+  },
+  "game/thin_client_feed.gd": {
+    "untyped-loop": 3,
+    "untyped-parameter": 2,
+    "untyped-return": 1
+  },
+  "game/thin_client_input.gd": {
+    "dynamic-access": 7
+  },
+  "game/thin_client_map.gd": {
+    "function-branches": 1
+  },
+  "game/thin_server.gd": {
+    "dynamic-access": 23,
+    "file-length": 318,
+    "function-branches": 14,
+    "function-length": 2,
+    "untyped-loop": 17,
+    "untyped-return": 3,
+    "untyped-var": 1
+  },
+  "game/touch_input.gd": {
+    "bare-container": 3
+  },
+  "game/warmup.gd": {
+    "bare-container": 4,
+    "dynamic-access": 9,
+    "file-length": 103,
+    "function-branches": 14,
+    "function-length": 4,
+    "raw-style": 3,
+    "untyped-loop": 13
+  },
+  "main.gd": {
+    "bare-container": 3,
+    "dynamic-access": 6,
+    "function-branches": 24,
+    "function-length": 85,
+    "raw-style": 3,
+    "untyped-loop": 5,
+    "untyped-return": 2
+  },
+  "player/cosmetics.gd": {
+    "bare-container": 1,
+    "raw-style": 9,
+    "untyped-loop": 1
+  },
+  "player/exposure_fx.gd": {
+    "dynamic-access": 6,
+    "function-branches": 9,
+    "untyped-loop": 2
+  },
+  "player/player.gd": {
+    "bare-container": 7,
+    "dynamic-access": 3,
+    "file-length": 777,
+    "function-branches": 97,
+    "function-length": 100,
+    "untyped-loop": 8,
+    "untyped-var": 3
+  },
+  "player/player_model.gd": {
+    "dynamic-access": 4,
+    "function-branches": 1,
+    "function-length": 1,
+    "raw-style": 25,
+    "untyped-loop": 4
+  },
+  "player/revive_spot.gd": {
+    "dynamic-access": 2
+  },
+  "props/borders/pinecrest/pinecrest_border.gd": {
+    "bare-container": 9,
+    "dynamic-access": 6,
+    "file-length": 1006,
+    "function-branches": 11,
+    "function-length": 6,
+    "untyped-loop": 48
+  },
+  "props/building_kit.gd": {
+    "untyped-loop": 12
+  },
+  "props/decon_shower.gd": {
+    "dynamic-access": 2,
+    "function-length": 5,
+    "raw-style": 9,
+    "untyped-loop": 4
+  },
+  "props/district_dressing.gd": {
+    "bare-container": 3,
+    "dynamic-access": 1,
+    "file-length": 462,
+    "function-length": 226,
+    "raw-style": 4,
+    "untyped-loop": 34
+  },
+  "props/flicker.gd": {
+    "dynamic-access": 9,
+    "function-branches": 3,
+    "untyped-loop": 1
+  },
+  "props/interactable.gd": {
+    "raw-style": 1,
+    "stub": 1
+  },
+  "props/map_signs.gd": {
+    "dynamic-access": 2,
+    "function-branches": 3,
+    "raw-style": 24,
+    "untyped-loop": 8
+  },
+  "props/mesh_merge.gd": {
+    "bare-container": 3,
+    "untyped-loop": 6
+  },
+  "props/model_style.gd": {
+    "untyped-loop": 1
+  },
+  "props/neon_lettering.gd": {
+    "function-branches": 3,
+    "function-length": 22,
+    "raw-style": 1,
+    "untyped-loop": 7
+  },
+  "props/pinecrest_houses.gd": {
+    "untyped-loop": 21
+  },
+  "props/pinecrest_shops.gd": {
+    "function-length": 20,
+    "untyped-loop": 33
+  },
+  "props/police_lights.gd": {
+    "raw-style": 1,
+    "untyped-loop": 2
+  },
+  "props/radio_tower.gd": {
+    "raw-style": 5,
+    "untyped-loop": 2
+  },
+  "props/shelter_beacons.gd": {
+    "bare-container": 15,
+    "dynamic-access": 9,
+    "file-length": 30,
+    "function-branches": 21,
+    "function-length": 86,
+    "raw-style": 1,
+    "untyped-loop": 7
+  },
+  "props/static_batcher.gd": {
+    "bare-container": 3,
+    "dynamic-access": 2,
+    "function-branches": 11,
+    "untyped-loop": 8
+  },
+  "props/story/harbor_story.gd": {
+    "bare-container": 3,
+    "dynamic-access": 2,
+    "file-length": 458,
+    "raw-style": 56,
+    "untyped-loop": 11
+  },
+  "props/story/maple_hollow_story.gd": {
+    "bare-container": 7,
+    "dynamic-access": 2,
+    "file-length": 330,
+    "function-length": 1,
+    "untyped-loop": 13
+  },
+  "props/story/pinecrest_story.gd": {
+    "bare-container": 20,
+    "dynamic-access": 2,
+    "file-length": 802,
+    "function-length": 38,
+    "untyped-loop": 23
+  },
+  "props/traffic_light.gd": {
+    "raw-style": 1,
+    "untyped-loop": 3
+  },
+  "props/tree_shelter.gd": {
+    "dynamic-access": 1,
+    "untyped-loop": 2
+  },
+  "retro/retro_screen.gd": {
+    "bare-container": 1,
+    "dynamic-access": 4,
+    "function-branches": 6,
+    "function-length": 5,
+    "untyped-loop": 4
+  },
+  "retro/web_materials.gd": {
+    "dynamic-access": 7,
+    "function-branches": 29,
+    "untyped-loop": 12
+  },
+  "tools/levels/build_harbor.gd": {
+    "bare-container": 6,
+    "file-length": 1052,
+    "function-branches": 4,
+    "function-length": 45,
+    "raw-style": 2,
+    "untyped-loop": 78,
+    "untyped-var": 2
+  },
+  "tools/levels/build_maple_hollow.gd": {
+    "bare-container": 40,
+    "file-length": 1854,
+    "function-branches": 54,
+    "function-length": 293,
+    "raw-style": 9,
+    "untyped-loop": 1
+  },
+  "tools/levels/build_sandbox.gd": {
+    "untyped-loop": 1
+  },
+  "tools/levels/level_builder.gd": {
+    "bare-container": 5,
+    "dynamic-access": 3,
+    "raw-style": 4,
+    "stub": 1,
+    "untyped-loop": 3
+  },
+  "tools/open_protocol/capture_harness.gd": {
+    "dynamic-access": 6
+  },
+  "tools/open_protocol/gen_reference.gd": {
+    "dynamic-access": 4,
+    "untyped-loop": 4
+  },
+  "tools/open_protocol/gen_schema.gd": {
+    "dynamic-access": 11,
+    "function-length": 56,
+    "untyped-loop": 2
+  },
+  "tools/playtest/item_pose_fixture.gd": {
+    "untyped-loop": 1
+  },
+  "tools/ui_bake/bake_ui_assets.gd": {
+    "bare-container": 1,
+    "dynamic-access": 2,
+    "function-length": 3,
+    "untyped-loop": 7
+  },
+  "ui/achievement_toast.gd": {
+    "dynamic-access": 2
+  },
+  "ui/ammo_pips.gd": {
+    "untyped-loop": 1
+  },
+  "ui/broadcast_ui.gd": {
+    "bare-container": 1,
+    "dynamic-access": 1,
+    "function-length": 7,
+    "untyped-loop": 1,
+    "untyped-return": 4
+  },
+  "ui/compass.gd": {
+    "dynamic-access": 4,
+    "untyped-loop": 7
+  },
+  "ui/debug_hud.gd": {
+    "bare-container": 2,
+    "dynamic-access": 6,
+    "untyped-loop": 2
+  },
+  "ui/dev_menu.gd": {
+    "bare-container": 20,
+    "dynamic-access": 36,
+    "file-length": 706,
+    "function-branches": 3,
+    "function-length": 31,
+    "raw-style": 5,
+    "untyped-loop": 18,
+    "untyped-return": 53
+  },
+  "ui/feats_screen.gd": {
+    "bare-container": 2,
+    "dynamic-access": 1,
+    "function-length": 71,
+    "raw-style": 5,
+    "untyped-loop": 4,
+    "untyped-return": 4
+  },
+  "ui/front_end/command_room_3d.gd": {
+    "function-length": 88,
+    "raw-style": 30,
+    "untyped-loop": 2
+  },
+  "ui/front_end/front_end_theme.gd": {
+    "bare-container": 1,
+    "dynamic-access": 3,
+    "file-length": 31,
+    "function-length": 26,
+    "untyped-loop": 4,
+    "untyped-return": 10
+  },
+  "ui/front_end/lobby_bay_3d.gd": {
+    "bare-container": 2,
+    "dynamic-access": 10,
+    "function-length": 69,
+    "raw-style": 34,
+    "untyped-loop": 6
+  },
+  "ui/front_end/suit_rig_drawer.gd": {
+    "bare-container": 2,
+    "function-length": 2,
+    "raw-style": 5,
+    "untyped-loop": 4,
+    "untyped-return": 2
+  },
+  "ui/game_icon.gd": {
+    "bare-container": 1,
+    "function-branches": 66,
+    "function-length": 256,
+    "raw-style": 6,
+    "untyped-loop": 29
+  },
+  "ui/helmet/armory_cluster.gd": {
+    "bare-container": 1,
+    "dynamic-access": 24,
+    "function-branches": 17,
+    "function-length": 26
+  },
+  "ui/helmet/forecast_strip.gd": {
+    "dynamic-access": 3,
+    "enum-match": 1,
+    "function-branches": 28,
+    "function-length": 66,
+    "raw-style": 1,
+    "untyped-loop": 6
+  },
+  "ui/helmet/squad_strip.gd": {
+    "bare-container": 1,
+    "dynamic-access": 6,
+    "untyped-loop": 2
+  },
+  "ui/helmet/visor_alert.gd": {
+    "bare-container": 2,
+    "function-branches": 6,
+    "untyped-loop": 1
+  },
+  "ui/helmet/visor_shell.gd": {
+    "bare-container": 3,
+    "file-length": 287,
+    "function-branches": 47,
+    "function-length": 154,
+    "untyped-loop": 33
+  },
+  "ui/helmet/vitals_cluster.gd": {
+    "bare-container": 2,
+    "file-length": 11,
+    "function-branches": 71,
+    "function-length": 218,
+    "raw-style": 1,
+    "untyped-loop": 12
+  },
+  "ui/hit_indicator.gd": {
+    "bare-container": 1,
+    "untyped-loop": 2,
+    "untyped-parameter": 1,
+    "untyped-return": 1
+  },
+  "ui/hud.gd": {
+    "bare-container": 1,
+    "dynamic-access": 8,
+    "file-length": 17,
+    "function-branches": 38,
+    "function-length": 55,
+    "untyped-loop": 1,
+    "untyped-return": 1
+  },
+  "ui/inventory_menu.gd": {
+    "bare-container": 6,
+    "file-length": 693,
+    "function-branches": 16,
+    "raw-style": 1,
+    "untyped-loop": 16,
+    "untyped-return": 5
+  },
+  "ui/item_hotbar.gd": {
+    "bare-container": 8,
+    "function-branches": 4,
+    "function-length": 16,
+    "raw-style": 1,
+    "untyped-loop": 7,
+    "untyped-parameter": 1,
+    "untyped-return": 1
+  },
+  "ui/item_stat_card.gd": {
+    "bare-container": 11,
+    "dynamic-access": 32,
+    "enum-match": 1,
+    "file-length": 301,
+    "function-branches": 47,
+    "function-length": 121,
+    "raw-style": 3,
+    "untyped-loop": 5
+  },
+  "ui/juice_hud.gd": {
+    "bare-container": 3,
+    "dynamic-access": 5,
+    "untyped-loop": 4,
+    "untyped-parameter": 1,
+    "untyped-return": 1,
+    "untyped-var": 1
+  },
+  "ui/lobby.gd": {
+    "bare-container": 7,
+    "dynamic-access": 15,
+    "file-length": 349,
+    "function-branches": 2,
+    "function-length": 39,
+    "raw-style": 1,
+    "untyped-loop": 13,
+    "untyped-return": 5
+  },
+  "ui/map_select.gd": {
+    "bare-container": 3,
+    "dynamic-access": 1,
+    "file-length": 86,
+    "function-branches": 2,
+    "function-length": 81,
+    "raw-style": 1,
+    "untyped-loop": 5,
+    "untyped-return": 3
+  },
+  "ui/mutation_card.gd": {
+    "bare-container": 1,
+    "untyped-loop": 1
+  },
+  "ui/pause_menu.gd": {
+    "function-branches": 9,
+    "function-length": 75,
+    "untyped-return": 6
+  },
+  "ui/ping_hud.gd": {
+    "bare-container": 5,
+    "function-branches": 1,
+    "untyped-loop": 9
+  },
+  "ui/results.gd": {
+    "bare-container": 8,
+    "dynamic-access": 13,
+    "untyped-loop": 5,
+    "untyped-return": 1
+  },
+  "ui/reticle.gd": {
+    "function-branches": 9,
+    "untyped-loop": 9
+  },
+  "ui/run_menus/gun_turntable.gd": {
+    "function-length": 25,
+    "raw-style": 3,
+    "untyped-loop": 7
+  },
+  "ui/run_menus/mutation_glyphs.gd": {
+    "bare-container": 4,
+    "dynamic-access": 6
+  },
+  "ui/run_menus/run_theme.gd": {
+    "bare-container": 2,
+    "untyped-loop": 5
+  },
+  "ui/slot_reel.gd": {
+    "bare-container": 8,
+    "dynamic-access": 3,
+    "file-length": 461,
+    "function-branches": 46,
+    "function-length": 91,
+    "untyped-loop": 17,
+    "untyped-return": 4
+  },
+  "ui/spectator.gd": {
+    "dynamic-access": 5,
+    "function-branches": 1,
+    "untyped-return": 1
+  },
+  "ui/starter_picker.gd": {
+    "bare-container": 3,
+    "file-length": 86,
+    "function-branches": 23,
+    "function-length": 21,
+    "untyped-loop": 11,
+    "untyped-return": 3
+  },
+  "ui/suit_picker.gd": {
+    "bare-container": 2,
+    "function-branches": 13,
+    "function-length": 52,
+    "raw-style": 38,
+    "untyped-loop": 7,
+    "untyped-return": 2
+  },
+  "ui/tape_choice.gd": {
+    "bare-container": 1,
+    "dynamic-access": 1,
+    "untyped-return": 1
+  },
+  "ui/teammate_markers.gd": {
+    "dynamic-access": 9,
+    "function-branches": 9,
+    "untyped-loop": 2
+  },
+  "ui/title.gd": {
+    "bare-container": 1,
+    "file-length": 372,
+    "function-branches": 13,
+    "function-length": 111,
+    "raw-style": 3,
+    "untyped-loop": 6,
+    "untyped-return": 10
+  },
+  "ui/touch_controls.gd": {
+    "bare-container": 16,
+    "dynamic-access": 1,
+    "file-length": 183,
+    "function-branches": 44,
+    "function-length": 10,
+    "raw-style": 1,
+    "untyped-loop": 3
+  },
+  "ui/vcr_deck.gd": {
+    "function-length": 7,
+    "raw-style": 63,
+    "untyped-loop": 11
+  },
+  "weapons/ammo_drop.gd": {
+    "raw-style": 33,
+    "untyped-loop": 3
+  },
+  "weapons/damage_number.gd": {
+    "untyped-loop": 2
+  },
+  "weapons/gun_models.gd": {
+    "bare-container": 1,
+    "file-length": 133,
+    "function-length": 34,
+    "raw-style": 76,
+    "untyped-loop": 30
+  },
+  "weapons/item_catalog.gd": {
+    "bare-container": 2,
+    "function-branches": 2,
+    "raw-style": 6,
+    "untyped-loop": 2
+  },
+  "weapons/item_instance.gd": {
+    "bare-container": 2
+  },
+  "weapons/item_models.gd": {
+    "file-length": 316,
+    "function-branches": 3,
+    "function-length": 1,
+    "raw-style": 11,
+    "untyped-loop": 31
+  },
+  "weapons/item_pose.gd": {
+    "bare-container": 1,
+    "dynamic-access": 17,
+    "function-branches": 5,
+    "raw-style": 4,
+    "untyped-loop": 14
+  },
+  "weapons/models/model_kit.gd": {
+    "bare-container": 1,
+    "dynamic-access": 5,
+    "untyped-loop": 24
+  },
+  "weapons/projectile.gd": {
+    "bare-container": 6,
+    "dynamic-access": 3,
+    "file-length": 101,
+    "function-branches": 35,
+    "function-length": 35,
+    "raw-style": 1,
+    "untyped-loop": 2,
+    "untyped-return": 2
+  },
+  "weapons/run_loot.gd": {
+    "bare-container": 18,
+    "dynamic-access": 1,
+    "function-branches": 9,
+    "stub": 1
+  },
+  "weapons/scrap_gear.gd": {
+    "untyped-loop": 2
+  },
+  "weapons/shot_fx.gd": {
+    "function-branches": 4,
+    "raw-style": 1
+  },
+  "weapons/weapon_combat.gd": {
+    "bare-container": 26,
+    "dynamic-access": 23,
+    "file-length": 203,
+    "function-branches": 78,
+    "function-length": 70,
+    "raw-style": 16,
+    "untyped-loop": 9
+  },
+  "weapons/weapon_holder.gd": {
+    "bare-container": 13,
+    "dynamic-access": 6,
+    "file-length": 1125,
+    "function-branches": 132,
+    "function-length": 44,
+    "raw-style": 5,
+    "untyped-loop": 7,
+    "untyped-parameter": 1,
+    "untyped-return": 3
+  },
+  "weapons/world_pickup.gd": {
+    "bare-container": 1,
+    "raw-style": 1,
+    "untyped-loop": 1
+  },
+  "weather/lightning_fx.gd": {
+    "bare-container": 1,
+    "dynamic-access": 2,
+    "untyped-loop": 6
+  },
+  "weather/puddle.gd": {
+    "bare-container": 1,
+    "function-branches": 4,
+    "untyped-loop": 1
+  },
+  "weather/weather_fx.gd": {
+    "bare-container": 1,
+    "dynamic-access": 6,
+    "file-length": 536,
+    "function-branches": 36,
+    "function-length": 354,
+    "untyped-loop": 19
+  },
+  "weather/weather_manager.gd": {
+    "bare-container": 2,
+    "dynamic-access": 2,
+    "enum-match": 2,
+    "function-branches": 2,
+    "untyped-loop": 4
+  }
+}
