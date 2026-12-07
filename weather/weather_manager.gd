@@ -88,22 +88,34 @@ func set_intensity_override(value: float) -> void:
 func _override(value: float) -> void: intensity_override = value
 
 func start_run() -> void:
-	hold = false; set_intensity_override(-1.0); set_phase(Phase.CALM, 1)
+	hold = false
+	set_intensity_override(-1.0)
+	set_phase(Phase.CALM, 1)
 
 func stop() -> void:
-	running = false; hold = false; intensity_override = -1.0
-	target_intensity = 0.0; storm_intensity = 0.0; _lightning_timer = 0.0
-	phase = Phase.CALM; wave = 1
+	running = false
+	hold = false
+	intensity_override = -1.0
+	target_intensity = 0.0
+	storm_intensity = 0.0
+	_lightning_timer = 0.0
+	phase = Phase.CALM
+	wave = 1
 
 func next_phase() -> void:
 	if phase == Phase.CLEARING:
-		if wave >= FINAL_WAVE and not GameManager.endless: running = false; return
-		set_phase(Phase.CALM, wave + 1); return
+		if wave >= FINAL_WAVE and not GameManager.endless:
+			running = false
+			return
+		set_phase(Phase.CALM, wave + 1)
+		return
 	var nxt: Phase = Phase.MUTATION_ROLL if (phase == Phase.CALM and GameManager.needs_draft(wave)) else NEXT_PHASE[phase]
 	set_phase(nxt, wave)
 
 func set_phase(new_phase: Phase, new_wave: int) -> void:
-	if not Net.is_host(): push_warning("WeatherManager.set_phase called on a client"); return
+	if not Net.is_host():
+		push_warning("WeatherManager.set_phase called on a client")
+		return
 	var durations: Array[float] = [
 		lerpf(calm_duration, first_calm_duration, float(new_wave == 1)),
 		mutation_roll_duration, drizzle_duration,
@@ -187,7 +199,10 @@ func _receive_intensity(value: float) -> void: storm_intensity = value
 
 func _apply_phase(new_phase: Phase, new_wave: int, time_left: float) -> void:
 	var changed := (int(not running) + int(new_phase != phase) + int(new_wave != wave)) > 0
-	phase = new_phase; wave = new_wave; phase_time_left = time_left; running = true
+	phase = new_phase
+	wave = new_wave
+	phase_time_left = time_left
+	running = true
 	var downpour_target := STORM_INTENSITY[StormState.DOWNPOUR + int(new_wave >= FINAL_WAVE)]
 	target_intensity = [0.0, 0.0, STORM_INTENSITY[StormState.DRIZZLE], downpour_target, 0.0][new_phase]
 	if not changed: return

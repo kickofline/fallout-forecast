@@ -13,14 +13,7 @@
     "untyped-loop": 7
   },
   "enemies/boss/boss_cumulus.gd": {
-    "bare-container": 2,
-    "dynamic-access": 10,
-    "file-length": 177,
-    "function-branches": 10,
-    "raw-style": 3,
-    "untyped-loop": 17,
-    "untyped-parameter": 4,
-    "untyped-return": 4
+    "bare-container": 1
   },
   "enemies/boss/boss_part.gd": {
     "bare-container": 2,
@@ -45,27 +38,16 @@
     "untyped-loop": 1
   },
   "enemies/enemy_base.gd": {
-    "bare-container": 7,
-    "dynamic-access": 19,
-    "file-length": 649,
-    "function-branches": 43,
-    "function-length": 18,
-    "semicolon-pack": 55,
-    "untyped-loop": 22,
-    "untyped-parameter": 1,
-    "untyped-return": 1
+    "bare-container": 4,
+    "file-length": 47,
+    "function-branches": 28,
+    "semicolon-pack": 55
   },
   "enemies/enemy_spawner.gd": {
-    "bare-container": 24,
-    "dynamic-access": 9,
-    "file-length": 654,
-    "function-branches": 39,
-    "raw-style": 1,
-    "semicolon-pack": 48,
-    "untyped-loop": 21,
-    "untyped-parameter": 1,
-    "untyped-return": 2,
-    "untyped-var": 1
+    "bare-container": 4,
+    "file-length": 62,
+    "function-branches": 36,
+    "semicolon-pack": 48
   },
   "enemies/gutter/gutter.gd": {
     "function-branches": 1,
@@ -76,30 +58,12 @@
     "raw-style": 1,
     "untyped-loop": 1
   },
-  "enemies/infected_model.gd": {
-    "bare-container": 3,
-    "dynamic-access": 1,
-    "file-length": 85,
-    "function-branches": 7,
-    "function-length": 26,
-    "raw-style": 62,
-    "untyped-loop": 25,
-    "untyped-parameter": 4,
-    "untyped-return": 4
-  },
   "enemies/mister/cloudburst_model.gd": {
     "raw-style": 8,
     "untyped-loop": 4
   },
   "enemies/mister/mister.gd": {
     "untyped-loop": 3
-  },
-  "enemies/mister/spore_cloud.gd": {
-    "bare-container": 1,
-    "dynamic-access": 15,
-    "file-length": 109,
-    "function-branches": 4,
-    "untyped-loop": 22
   },
   "enemies/mister/spore_projectile.gd": {
     "dynamic-access": 3,
@@ -140,23 +104,12 @@
     "untyped-loop": 19
   },
   "fx/combat_fx.gd": {
-    "bare-container": 9,
-    "dynamic-access": 1,
-    "file-length": 890,
-    "function-branches": 13,
-    "function-length": 74,
-    "untyped-loop": 69
+    "file-length": 331
   },
   "game/crate_manager.gd": {
-    "bare-container": 13,
-    "file-length": 84,
-    "function-branches": 29,
-    "function-length": 44,
-    "raw-style": 3,
-    "semicolon-pack": 36,
-    "untyped-loop": 9,
-    "untyped-parameter": 1,
-    "untyped-return": 2
+    "bare-container": 7,
+    "function-branches": 11,
+    "semicolon-pack": 36
   },
   "game/dedicated_server.gd": {
     "bare-container": 2,
@@ -166,15 +119,10 @@
     "untyped-return": 2
   },
   "game/dispatch.gd": {
-    "bare-container": 17,
-    "dynamic-access": 13,
-    "file-length": 548,
-    "function-branches": 83,
-    "function-length": 21,
-    "raw-style": 3,
-    "semicolon-pack": 59,
-    "untyped-loop": 11,
-    "untyped-return": 1
+    "bare-container": 15,
+    "dynamic-access": 2,
+    "function-branches": 41,
+    "semicolon-pack": 59
   },
   "game/env_supplies.gd": {
     "bare-container": 2,
@@ -189,21 +137,14 @@
     "untyped-return": 1
   },
   "game/feats.gd": {
-    "bare-container": 4,
+    "bare-container": 3,
     "dynamic-access": 1,
     "untyped-loop": 3
   },
   "game/game_manager.gd": {
-    "bare-container": 9,
-    "dynamic-access": 14,
-    "file-length": 503,
-    "function-branches": 6,
-    "raw-style": 1,
-    "semicolon-pack": 58,
-    "stub": 1,
-    "untyped-loop": 15,
-    "untyped-return": 1,
-    "untyped-var": 1
+    "bare-container": 5,
+    "function-branches": 2,
+    "semicolon-pack": 58
   },
   "game/lag_comp.gd": {
     "bare-container": 3,
@@ -218,11 +159,8 @@
     "untyped-loop": 2
   },
   "game/mutation_roll.gd": {
-    "bare-container": 25,
-    "dynamic-access": 1,
-    "semicolon-pack": 18,
-    "stub": 1,
-    "untyped-loop": 6
+    "bare-container": 20,
+    "semicolon-pack": 18
   },
   "game/mutation_table.gd": {
     "bare-container": 1,
@@ -231,12 +169,9 @@
     "untyped-return": 1
   },
   "game/net.gd": {
-    "bare-container": 6,
-    "dynamic-access": 8,
-    "file-length": 307,
-    "semicolon-pack": 30,
-    "untyped-loop": 8,
-    "untyped-return": 1
+    "bare-container": 5,
+    "dynamic-access": 6,
+    "semicolon-pack": 30
   },
   "game/onboarding.gd": {
     "bare-container": 1,
@@ -273,23 +208,11 @@
     "untyped-return": 1
   },
   "game/ping_system.gd": {
-    "bare-container": 8,
-    "dynamic-access": 6,
-    "function-branches": 18,
-    "untyped-loop": 8,
-    "untyped-parameter": 2,
-    "untyped-return": 3,
-    "untyped-var": 1
+    "bare-container": 7,
+    "function-branches": 17
   },
   "game/playtest.gd": {
-    "bare-container": 1,
-    "dynamic-access": 1,
-    "function-branches": 1,
-    "raw-style": 3,
-    "untyped-loop": 1,
-    "untyped-parameter": 7,
-    "untyped-return": 5,
-    "untyped-var": 1
+    "raw-style": 3
   },
   "game/preload.gd": {
     "untyped-loop": 3
@@ -305,15 +228,10 @@
     "semicolon-pack": 1
   },
   "game/scene_loader.gd": {
-    "bare-container": 2,
-    "dynamic-access": 3,
-    "file-length": 131,
-    "function-branches": 2,
-    "function-length": 40,
-    "raw-style": 22,
-    "semicolon-pack": 17,
-    "untyped-loop": 13,
-    "untyped-return": 1
+    "bare-container": 1,
+    "function-length": 1,
+    "raw-style": 15,
+    "semicolon-pack": 17
   },
   "game/settings.gd": {
     "bare-container": 2
@@ -346,36 +264,25 @@
     "function-branches": 1
   },
   "game/thin_server.gd": {
-    "dynamic-access": 23,
-    "file-length": 318,
-    "function-branches": 14,
-    "function-length": 2,
-    "untyped-loop": 17,
-    "untyped-return": 3,
-    "untyped-var": 1
+    "dynamic-access": 22,
+    "file-length": 313,
+    "function-branches": 13,
+    "untyped-return": 3
   },
   "game/touch_input.gd": {
     "bare-container": 3
   },
   "game/warmup.gd": {
-    "bare-container": 4,
-    "dynamic-access": 9,
-    "file-length": 103,
-    "function-branches": 14,
-    "function-length": 4,
+    "function-branches": 4,
     "raw-style": 3,
-    "semicolon-pack": 35,
-    "untyped-loop": 13
+    "semicolon-pack": 35
   },
   "main.gd": {
-    "bare-container": 3,
-    "dynamic-access": 6,
-    "function-branches": 24,
-    "function-length": 85,
-    "raw-style": 3,
-    "semicolon-pack": 1,
-    "untyped-loop": 5,
-    "untyped-return": 2
+    "bare-container": 2,
+    "function-branches": 20,
+    "function-length": 78,
+    "raw-style": 1,
+    "semicolon-pack": 1
   },
   "player/cosmetics.gd": {
     "bare-container": 1,
@@ -388,33 +295,19 @@
     "untyped-loop": 2
   },
   "player/player.gd": {
-    "bare-container": 7,
-    "dynamic-access": 3,
-    "file-length": 777,
-    "function-branches": 97,
-    "function-length": 100,
-    "semicolon-pack": 29,
-    "untyped-loop": 8,
-    "untyped-var": 3
-  },
-  "player/player_model.gd": {
-    "dynamic-access": 4,
-    "function-branches": 1,
-    "function-length": 1,
-    "raw-style": 25,
-    "untyped-loop": 4
+    "bare-container": 5,
+    "dynamic-access": 1,
+    "file-length": 184,
+    "function-branches": 47,
+    "semicolon-pack": 29
   },
   "player/revive_spot.gd": {
     "dynamic-access": 2
   },
   "props/borders/pinecrest/pinecrest_border.gd": {
-    "bare-container": 9,
-    "dynamic-access": 6,
-    "file-length": 1006,
-    "function-branches": 11,
-    "function-length": 6,
-    "semicolon-pack": 204,
-    "untyped-loop": 48
+    "file-length": 154,
+    "function-branches": 9,
+    "semicolon-pack": 204
   },
   "props/building_kit.gd": {
     "untyped-loop": 12
@@ -426,13 +319,7 @@
     "untyped-loop": 4
   },
   "props/district_dressing.gd": {
-    "bare-container": 3,
-    "dynamic-access": 1,
-    "file-length": 462,
-    "function-length": 226,
-    "raw-style": 4,
-    "semicolon-pack": 54,
-    "untyped-loop": 34
+    "semicolon-pack": 54
   },
   "props/flicker.gd": {
     "dynamic-access": 9,
@@ -481,14 +368,7 @@
     "untyped-loop": 2
   },
   "props/shelter_beacons.gd": {
-    "bare-container": 15,
-    "dynamic-access": 9,
-    "file-length": 30,
-    "function-branches": 21,
-    "function-length": 86,
-    "raw-style": 1,
-    "semicolon-pack": 52,
-    "untyped-loop": 7
+    "semicolon-pack": 52
   },
   "props/static_batcher.gd": {
     "bare-container": 3,
@@ -497,28 +377,13 @@
     "untyped-loop": 8
   },
   "props/story/harbor_story.gd": {
-    "bare-container": 3,
-    "dynamic-access": 2,
-    "file-length": 458,
-    "raw-style": 56,
-    "semicolon-pack": 40,
-    "untyped-loop": 11
+    "semicolon-pack": 40
   },
   "props/story/maple_hollow_story.gd": {
-    "bare-container": 7,
-    "dynamic-access": 2,
-    "file-length": 330,
-    "function-length": 1,
-    "semicolon-pack": 46,
-    "untyped-loop": 13
+    "semicolon-pack": 46
   },
   "props/story/pinecrest_story.gd": {
-    "bare-container": 20,
-    "dynamic-access": 2,
-    "file-length": 802,
-    "function-length": 38,
-    "semicolon-pack": 103,
-    "untyped-loop": 23
+    "semicolon-pack": 103
   },
   "props/traffic_light.gd": {
     "raw-style": 1,
@@ -594,13 +459,6 @@
   "ui/ammo_pips.gd": {
     "untyped-loop": 1
   },
-  "ui/broadcast_ui.gd": {
-    "bare-container": 1,
-    "dynamic-access": 1,
-    "function-length": 7,
-    "untyped-loop": 1,
-    "untyped-return": 4
-  },
   "ui/compass.gd": {
     "dynamic-access": 4,
     "untyped-loop": 7
@@ -611,14 +469,8 @@
     "untyped-loop": 2
   },
   "ui/dev_menu.gd": {
-    "bare-container": 20,
-    "dynamic-access": 36,
-    "file-length": 706,
-    "function-branches": 3,
-    "function-length": 31,
-    "raw-style": 5,
-    "untyped-loop": 18,
-    "untyped-return": 53
+    "bare-container": 1,
+    "file-length": 458
   },
   "ui/feats_screen.gd": {
     "bare-container": 2,
@@ -627,33 +479,6 @@
     "raw-style": 5,
     "untyped-loop": 4,
     "untyped-return": 4
-  },
-  "ui/front_end/command_room_3d.gd": {
-    "function-length": 88,
-    "raw-style": 30,
-    "untyped-loop": 2
-  },
-  "ui/front_end/front_end_theme.gd": {
-    "bare-container": 1,
-    "dynamic-access": 3,
-    "file-length": 31,
-    "function-length": 26,
-    "untyped-loop": 4,
-    "untyped-return": 10
-  },
-  "ui/front_end/lobby_bay_3d.gd": {
-    "bare-container": 2,
-    "dynamic-access": 10,
-    "function-length": 69,
-    "raw-style": 34,
-    "untyped-loop": 6
-  },
-  "ui/front_end/suit_rig_drawer.gd": {
-    "bare-container": 2,
-    "function-length": 2,
-    "raw-style": 5,
-    "untyped-loop": 4,
-    "untyped-return": 2
   },
   "ui/game_icon.gd": {
     "bare-container": 1,
@@ -717,13 +542,10 @@
     "untyped-return": 1
   },
   "ui/inventory_menu.gd": {
-    "bare-container": 6,
-    "file-length": 693,
-    "function-branches": 16,
-    "raw-style": 1,
-    "semicolon-pack": 7,
-    "untyped-loop": 16,
-    "untyped-return": 5
+    "bare-container": 3,
+    "file-length": 407,
+    "function-branches": 3,
+    "semicolon-pack": 7
   },
   "ui/item_hotbar.gd": {
     "bare-container": 8,
@@ -735,33 +557,14 @@
     "untyped-return": 1
   },
   "ui/item_stat_card.gd": {
-    "bare-container": 11,
-    "dynamic-access": 32,
-    "enum-match": 1,
-    "file-length": 301,
-    "function-branches": 47,
-    "function-length": 121,
-    "raw-style": 3,
-    "untyped-loop": 5
-  },
-  "ui/juice_hud.gd": {
-    "bare-container": 3,
-    "dynamic-access": 5,
-    "untyped-loop": 4,
-    "untyped-parameter": 1,
-    "untyped-return": 1,
-    "untyped-var": 1
+    "bare-container": 7,
+    "file-length": 122,
+    "function-branches": 23
   },
   "ui/lobby.gd": {
-    "bare-container": 7,
-    "dynamic-access": 15,
-    "file-length": 349,
-    "function-branches": 2,
-    "function-length": 39,
-    "raw-style": 1,
-    "semicolon-pack": 1,
-    "untyped-loop": 13,
-    "untyped-return": 5
+    "bare-container": 5,
+    "file-length": 110,
+    "semicolon-pack": 1
   },
   "ui/map_select.gd": {
     "bare-container": 3,
@@ -807,17 +610,12 @@
     "dynamic-access": 6
   },
   "ui/run_menus/run_theme.gd": {
-    "bare-container": 2,
-    "untyped-loop": 5
+    "bare-container": 1
   },
   "ui/slot_reel.gd": {
-    "bare-container": 8,
-    "dynamic-access": 3,
-    "file-length": 461,
-    "function-branches": 46,
-    "function-length": 91,
-    "untyped-loop": 17,
-    "untyped-return": 4
+    "bare-container": 5,
+    "file-length": 193,
+    "function-branches": 15
   },
   "ui/spectator.gd": {
     "dynamic-access": 5,
@@ -825,20 +623,7 @@
     "untyped-return": 1
   },
   "ui/starter_picker.gd": {
-    "bare-container": 3,
-    "file-length": 86,
-    "function-branches": 23,
-    "function-length": 21,
-    "untyped-loop": 11,
-    "untyped-return": 3
-  },
-  "ui/suit_picker.gd": {
-    "bare-container": 2,
-    "function-branches": 13,
-    "function-length": 52,
-    "raw-style": 38,
-    "untyped-loop": 7,
-    "untyped-return": 2
+    "function-branches": 1
   },
   "ui/tape_choice.gd": {
     "bare-container": 1,
@@ -852,13 +637,10 @@
   },
   "ui/title.gd": {
     "bare-container": 1,
-    "file-length": 372,
-    "function-branches": 13,
-    "function-length": 111,
-    "raw-style": 3,
-    "semicolon-pack": 5,
-    "untyped-loop": 6,
-    "untyped-return": 10
+    "file-length": 120,
+    "function-branches": 1,
+    "function-length": 9,
+    "semicolon-pack": 5
   },
   "ui/touch_controls.gd": {
     "bare-container": 16,
@@ -881,13 +663,6 @@
   "weapons/damage_number.gd": {
     "untyped-loop": 2
   },
-  "weapons/gun_models.gd": {
-    "bare-container": 1,
-    "file-length": 133,
-    "function-length": 34,
-    "raw-style": 76,
-    "untyped-loop": 30
-  },
   "weapons/item_catalog.gd": {
     "bare-container": 2,
     "function-branches": 2,
@@ -897,13 +672,6 @@
   "weapons/item_instance.gd": {
     "bare-container": 2
   },
-  "weapons/item_models.gd": {
-    "file-length": 316,
-    "function-branches": 3,
-    "function-length": 1,
-    "raw-style": 11,
-    "untyped-loop": 31
-  },
   "weapons/item_pose.gd": {
     "bare-container": 1,
     "dynamic-access": 17,
@@ -911,27 +679,10 @@
     "raw-style": 4,
     "untyped-loop": 14
   },
-  "weapons/models/model_kit.gd": {
-    "bare-container": 1,
-    "dynamic-access": 5,
-    "untyped-loop": 24
-  },
-  "weapons/projectile.gd": {
-    "bare-container": 6,
-    "dynamic-access": 3,
-    "file-length": 101,
-    "function-branches": 35,
-    "function-length": 35,
-    "raw-style": 1,
-    "untyped-loop": 2,
-    "untyped-return": 2
-  },
   "weapons/run_loot.gd": {
-    "bare-container": 18,
-    "dynamic-access": 1,
+    "bare-container": 17,
     "function-branches": 9,
-    "semicolon-pack": 23,
-    "stub": 1
+    "semicolon-pack": 23
   },
   "weapons/scrap_gear.gd": {
     "untyped-loop": 2
@@ -941,26 +692,15 @@
     "raw-style": 1
   },
   "weapons/weapon_combat.gd": {
-    "bare-container": 26,
-    "dynamic-access": 23,
-    "file-length": 203,
-    "function-branches": 78,
-    "function-length": 70,
-    "raw-style": 16,
-    "semicolon-pack": 24,
-    "untyped-loop": 9
+    "bare-container": 2,
+    "function-branches": 37,
+    "semicolon-pack": 24
   },
   "weapons/weapon_holder.gd": {
-    "bare-container": 13,
-    "dynamic-access": 6,
-    "file-length": 1125,
-    "function-branches": 132,
-    "function-length": 44,
-    "raw-style": 5,
-    "semicolon-pack": 67,
-    "untyped-loop": 7,
-    "untyped-parameter": 1,
-    "untyped-return": 3
+    "bare-container": 3,
+    "file-length": 206,
+    "function-branches": 65,
+    "semicolon-pack": 67
   },
   "weapons/world_pickup.gd": {
     "bare-container": 1,
@@ -978,18 +718,10 @@
     "untyped-loop": 1
   },
   "weather/weather_fx.gd": {
-    "bare-container": 1,
-    "dynamic-access": 6,
-    "file-length": 536,
-    "function-branches": 36,
-    "function-length": 354,
-    "untyped-loop": 19
+    "dynamic-access": 4,
+    "file-length": 135
   },
   "weather/weather_manager.gd": {
-    "bare-container": 2,
-    "dynamic-access": 2,
-    "enum-match": 2,
-    "function-branches": 2,
-    "untyped-loop": 4
+    "bare-container": 2
   }
 }

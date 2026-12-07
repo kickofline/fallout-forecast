@@ -37,6 +37,7 @@ Chronological log of every change affecting **Fallout Forecast**'s native multip
   - `Net._hello` JSON is now `{"name","color","skin"}`. The server ignores unknown keys, so a leftover `colors` field is harmless.
   - Common: the Full-tier hello no longer fails with `full tier unavailable`. The Full tier is always compiled into the server. `Full tier server is not active` and `Server is not accepting connections` still apply.
   - Generated RPC count: 99 → 97. `GameManager` has 16 RPCs and `Main/RunLoot` has 11. The generator now marks `GameManager._request_ready` and `_request_tape_choice` as client → server.
+  - `WeaponHolder._shot_fx`, `WeaponHolder._private_state`, and `GameManager._finish` explicitly pass plain untyped `Array` / `Dictionary` containers on the wire (no Godot typed-container binary headers).
   - `level-markers.json` was regenerated. Only auto-named shelter `@Area3D@N` paths changed numbering; their positions did not change.
 - **Client action:**
   - **Thin:** None.

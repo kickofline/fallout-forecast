@@ -23,7 +23,9 @@ const BARREL_ROT := Vector3(90, 0, 0)
 static var _materials: Dictionary[String, StandardMaterial3D] = {}
 
 static func build(id: String) -> Node3D:
-	var root := Node3D.new(); root.name = "Gun_" + id; root.set_meta("sight", Vector3.INF)
+	var root := Node3D.new()
+	root.name = "Gun_" + id
+	root.set_meta("sight", Vector3.INF)
 	var builders: Dictionary[String, Callable] = {
 		"rifle": _rifle, "shotgun": _shotgun, "flare": _flare_gun, "dome": _dome_grenade,
 		"bug_bomb": _bug_bomb, "frag": _frag, "revolver": _revolver.bind(false),
@@ -37,7 +39,8 @@ static func build(id: String) -> Node3D:
 	return root
 
 static func _rifle(root: Node3D) -> void:
-	var an := Color("30363f"); var ms := Color("454b52")
+	var an := Color("30363f")
+	var ms := Color("454b52")
 	_extrude(root, 0.044, PackedVector2Array([Vector2(0.08, -0.014), Vector2(0.08, 0.024), Vector2(-0.112, 0.024), Vector2(-0.122, 0.016), Vector2(-0.122, -0.014)]), GUNMETAL, 0.55)
 	_extrude(root, 0.04, PackedVector2Array([Vector2(0.076, -0.014), Vector2(0.076, -0.044), Vector2(0.05, -0.05), Vector2(0.012, -0.05), Vector2(-0.004, -0.064), Vector2(-0.07, -0.064), Vector2(-0.074, -0.014)]), an, 0.45)
 	_extrude(root, 0.036, PackedVector2Array([Vector2(0.15, 0.012), Vector2(0.244, 0.016), Vector2(0.244, -0.06), Vector2(0.226, -0.062), Vector2(0.176, -0.028), Vector2(0.15, -0.024)]), POLYMER)
@@ -71,10 +74,17 @@ static func _rifle(root: Node3D) -> void:
 	_b(mag, [[Vector3(0.026, 0.056, 0.044), Vector3(0, 0.02, 0), ms, 0.45], [Vector3(0.026, 0.05, 0.042), Vector3(0, -0.028, -0.006), ms, 0.45, Vector3(10, 0, 0)],
 		[Vector3(0.032, 0.008, 0.05), Vector3(0, -0.055, -0.012), POLYMER, 0.0, Vector3(10, 0, 0)], [Vector3(0.0265, 0.006, 0.02), Vector3(0, 0.038, 0), BRASS, 0.6]])
 	_sym_b(mag, Vector3(0.003, 0.08, 0.008), Vector3(0.0135, -0.002, 0.008), ms.darkened(0.25), 0.45, Vector3(5, 0, 0))
-	var glass := MeshInstance3D.new(); var lens := QuadMesh.new(); lens.size = Vector2(0.039, 0.036)
-	glass.mesh = lens; glass.position = Vector3(0, 0.06, -0.015); glass.material_override = _glass(); root.add_child(glass)
-	var dot_at := Vector3(0, 0.06, -0.016); _dot(root, dot_at, Color(1.0, 0.14, 0.12), 0.0013)
-	root.set_meta("sight", dot_at); root.set_meta("muzzle", Vector3(0, 0, -0.455))
+	var glass := MeshInstance3D.new()
+	var lens := QuadMesh.new()
+	lens.size = Vector2(0.039, 0.036)
+	glass.mesh = lens
+	glass.position = Vector3(0, 0.06, -0.015)
+	glass.material_override = _glass()
+	root.add_child(glass)
+	var dot_at := Vector3(0, 0.06, -0.016)
+	_dot(root, dot_at, Color(1.0, 0.14, 0.12), 0.0013)
+	root.set_meta("sight", dot_at)
+	root.set_meta("muzzle", Vector3(0, 0, -0.455))
 
 static func _shotgun(root: Node3D) -> void:
 	var bl := Color("262b33")
@@ -98,8 +108,10 @@ static func _shotgun(root: Node3D) -> void:
 	_b(pump, [[Vector3(0.05, 0.04, 0.115), Vector3(0, -0.017, -0.2), WOOD], [Vector3(0.042, 0.012, 0.115), Vector3(0, -0.04, -0.2), WOOD_DARK],
 		[Vector3(0.046, 0.034, 0.008), Vector3(0, -0.017, -0.14), bl, 0.6], [Vector3(0.046, 0.034, 0.008), Vector3(0, -0.017, -0.26), bl, 0.6]])
 	_rep_b(pump, 6, Vector3(0.052, 0.005, 0.006), Vector3(0, -0.014, -0.155), Vector3(0, 0, -0.018), WOOD_DARK)
-	var bead := Vector3(0, 0.034, -0.445); _dot(root, bead, Color(1.0, 0.86, 0.45), 0.0032)
-	root.set_meta("sight", bead); root.set_meta("muzzle", Vector3(0, 0.014, -0.465))
+	var bead := Vector3(0, 0.034, -0.445)
+	_dot(root, bead, Color(1.0, 0.86, 0.45), 0.0032)
+	root.set_meta("sight", bead)
+	root.set_meta("muzzle", Vector3(0, 0.014, -0.465))
 
 static func _flare_gun(root: Node3D) -> void:
 	var barrel := _pivot(root, "Barrel", Vector3(0, 0, -0.02))
@@ -125,28 +137,40 @@ static func _dome_grenade(root: Node3D) -> void:
 	root.set_meta("muzzle", Vector3(0, 0.06, 0))
 
 static func _frag(root: Node3D) -> void:
-	var ol := Color("4b5a32"); var body := MeshInstance3D.new(); var sp := SphereMesh.new()
-	sp.radius = 0.032; sp.height = 0.075; sp.radial_segments = 12; sp.rings = 7
-	body.mesh = sp; body.material_override = _material(ol, 0.15); root.add_child(body)
+	var ol := Color("4b5a32")
+	var body := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.032
+	sp.height = 0.075
+	sp.radial_segments = 12
+	sp.rings = 7
+	body.mesh = sp
+	body.material_override = _material(ol, 0.15)
+	root.add_child(body)
 	for row: int in 4:
-		var y := -0.024 + row * 0.016; var r := sqrt(maxf(0.0, 1.0 - pow(y / 0.0375, 2.0))) * 0.032
+		var y := -0.024 + row * 0.016
+		var r := sqrt(maxf(0.0, 1.0 - pow(y / 0.0375, 2.0))) * 0.032
 		_radial_b(root, 8, r, y, Vector3(0.011, 0.011, 0.006), ol.lightened(0.08), 0.1, 90.0, 0.5 * (row % 2))
 	_c(root, [[0.0265, 0.006, Vector3(0, 0.026, 0), HAZARD_YELLOW, 0.0, UPRIGHT, 12],
 		[0.013, 0.022, Vector3(0, 0.045, 0), STEEL, 0.7, UPRIGHT], [0.0155, 0.006, Vector3(0, 0.038, 0), STEEL, 0.7, UPRIGHT]])
 	_b(root, [[Vector3(0.012, 0.012, 0.03), Vector3(0, 0.054, -0.012), STEEL, 0.7], [Vector3(0.012, 0.062, 0.005), Vector3(0, 0.02, -0.036), STEEL, 0.7, Vector3(-8, 0, 0)],
 		[Vector3(0.012, 0.012, 0.005), Vector3(0, -0.013, -0.03), STEEL, 0.7, Vector3(40, 0, 0)], [Vector3(0.008, 0.0025, 0.0025), Vector3(0.01, 0.05, 0), STEEL, 0.7]])
-	_ring(root, 0.0085, 0.0115, Vector3(0.018, 0.05, 0), STEEL); root.set_meta("muzzle", Vector3(0, 0.06, 0))
+	_ring(root, 0.0085, 0.0115, Vector3(0.018, 0.05, 0), STEEL)
+	root.set_meta("muzzle", Vector3(0, 0.06, 0))
 
 static func _bug_bomb(root: Node3D) -> void:
 	_c(root, [[0.032, 0.09, Vector3.ZERO, HAZARD_YELLOW, 0.2, UPRIGHT], [0.0325, 0.018, Vector3(0, 0.015, 0), Color("1d1f22"), 0.0, UPRIGHT],
 		[0.024, 0.02, Vector3(0, 0.055, 0), STEEL, 0.7, UPRIGHT], [0.008, 0.02, Vector3(0, 0.072, 0), RED_PAINT, 0.0, UPRIGHT]])
 	_ring(root, 0.009, 0.013, Vector3(0.018, 0.075, 0), STEEL, 24)
-	_dot(root, Vector3(0, 0.02, -0.033), TOXIC_GREEN, 0.006); root.set_meta("muzzle", Vector3(0, 0.08, 0))
+	_dot(root, Vector3(0, 0.02, -0.033), TOXIC_GREEN, 0.006)
+	root.set_meta("muzzle", Vector3(0, 0.08, 0))
 
 static func _revolver(root: Node3D, service := false) -> void:
 	var sv := int(service)
-	var fr: Color = [BRASS, Color("4f5862")][sv]; var dr: Color = [Color("b4643c"), Color("596875")][sv]
-	var m: float = [0.8, 0.65][sv]; var gw: Color = [Color("2a1a14"), Color("4a3020")][sv]
+	var fr: Color = [BRASS, Color("4f5862")][sv]
+	var dr: Color = [Color("b4643c"), Color("596875")][sv]
+	var m: float = [0.8, 0.65][sv]
+	var gw: Color = [Color("2a1a14"), Color("4a3020")][sv]
 	_c(root, [[0.0105, 0.1, Vector3(0, 0.02, -0.085), fr, m, BARREL_ROT, 12],
 		[0.0045, 0.004, Vector3(0, 0.02, -0.1355), DARK_HOLE], [0.004, 0.03, Vector3(0, 0.012, 0), STEEL, 0.7, Vector3(0, 0, 90)]])
 	_b(root, [[Vector3(0.011, 0.008, 0.1), Vector3(0, 0.031, -0.085), fr, m], [Vector3(0.012, 0.012, 0.075), Vector3(0, 0.005, -0.075), fr, m],
@@ -171,10 +195,12 @@ static func _revolver(root: Node3D, service := false) -> void:
 			_c(root, [[0.008, 0.003, Vector3(s * 0.0165, -0.048, 0.062), Color("ffb15a"), -1.3, Vector3(0, 0, 90), 12],
 				[0.0095, 0.002, Vector3(s * 0.016, -0.048, 0.062), BRASS, 0.8, Vector3(0, 0, 90), 12]])
 	_dot(root, Vector3(0, 0.044, -0.12), Color(1.0, 0.86, 0.45), 0.0025)
-	root.set_meta("sight", Vector3(0, 0.044, -0.12)); root.set_meta("muzzle", Vector3(0, 0.02, -0.14))
+	root.set_meta("sight", Vector3(0, 0.044, -0.12))
+	root.set_meta("muzzle", Vector3(0, 0.02, -0.14))
 
 static func _nailgun(root: Node3D) -> void:
-	var body := HAZARD_YELLOW.darkened(0.05); var h := Color("22262b")
+	var body := HAZARD_YELLOW.darkened(0.05)
+	var h := Color("22262b")
 	_extrude(root, 0.05, PackedVector2Array([Vector2(0.06, -0.025), Vector2(0.06, 0.03), Vector2(0.02, 0.046), Vector2(-0.11, 0.046), Vector2(-0.14, 0.03), Vector2(-0.14, -0.022), Vector2(-0.02, -0.026)]), body)
 	_b(root, [[Vector3(0.052, 0.006, 0.2), Vector3(0, -0.005, -0.04), h], [Vector3(0.0505, 0.018, 0.05), Vector3(0, 0.02, 0.02), Color("ece4c8")],
 		[Vector3(0.051, 0.006, 0.05), Vector3(0, 0.02, 0.02), Color("b8322a")], [Vector3(0.032, 0.05, 0.05), Vector3(0, -0.005, -0.165), h],
@@ -197,7 +223,8 @@ static func _nailgun(root: Node3D) -> void:
 	root.set_meta("muzzle", Vector3(0, -0.01, -0.25))
 
 static func _boombox(root: Node3D) -> void:
-	var cc := Color("2b2d36"); var tr := Color("9aa0a8")
+	var cc := Color("2b2d36")
+	var tr := Color("9aa0a8")
 	_b(root, [[Vector3(0.18, 0.1, 0.05), Vector3(0, 0, 0.02), cc], [Vector3(0.182, 0.012, 0.052), Vector3(0, 0.046, 0.02), tr, 0.6],
 		[Vector3(0.182, 0.006, 0.052), Vector3(0, -0.047, 0.02), tr, 0.6], [Vector3(0.05, 0.034, 0.004), Vector3(0, -0.01, -0.006), Color("15171c")],
 		[Vector3(0.04, 0.016, 0.003), Vector3(0, -0.012, -0.0085), Color("3a2d2a")], [Vector3(0.05, 0.012, 0.004), Vector3(0, 0.02, -0.006), Color("0d1012")],
@@ -222,77 +249,159 @@ static func _boombox(root: Node3D) -> void:
 
 static func projectile(id: String) -> Node3D:
 	if id in ["bug_bomb", "dome", "frag"]:
-		var canister := build(id); canister.scale = Vector3.ONE * 1.6; return canister
+		var canister := build(id)
+		canister.scale = Vector3.ONE * 1.6
+		return canister
 	var root := Node3D.new()
 	if id == "flare": _cylinder(root, 0.02, 0.07, Vector3.ZERO, Color(1.0, 0.3, 0.2), -3.0)
 	elif id == "boombox": _c(root, [[0.03, 0.16, Vector3.ZERO, Color("3b3f4a"), 0.4], [0.031, 0.03, Vector3(0, 0, -0.08), NEON_PINK, -2.0]])
 	else: _cylinder(root, 0.01, 0.04, Vector3.ZERO, BRASS, 0.8)
 	return root
 
-const B_PAD: Array[Array] = [[0.0, Vector3.ZERO], [Vector3.ZERO], []]; const C_PAD: Array[Array] = [[0.0, BARREL_ROT, 10], [BARREL_ROT, 10], [10], []]
+const B_PAD: Array[Array] = [[0.0, Vector3.ZERO], [Vector3.ZERO], []]
+const C_PAD: Array[Array] = [[0.0, BARREL_ROT, 10], [BARREL_ROT, 10], [10], []]
 static func _pivot(parent: Node3D, label: String, at := Vector3.ZERO, rot := Vector3.ZERO) -> Node3D:
-	var n := Node3D.new(); n.name = label; n.position = at; n.rotation_degrees = rot; parent.add_child(n); return n
+	var n := Node3D.new()
+	n.name = label
+	n.position = at
+	n.rotation_degrees = rot
+	parent.add_child(n)
+	return n
 static func _b(parent: Node3D, rows: Array[Array]) -> void:
-	for r: Variant in rows: var p: Array[Variant] = r + B_PAD[r.size() - 3]; _box(parent, p[0], p[1], p[2], float(p[3]), p[4])
+	for r: Variant in rows:
+		var p: Array[Variant] = r + B_PAD[r.size() - 3]
+		_box(parent, p[0], p[1], p[2], float(p[3]), p[4])
 static func _c(parent: Node3D, rows: Array[Array]) -> void:
-	for r: Variant in rows: var p: Array[Variant] = r + C_PAD[r.size() - 4]; _cylinder(parent, float(p[0]), float(p[1]), p[2], p[3], float(p[4]), p[5], int(p[6]))
+	for r: Variant in rows:
+		var p: Array[Variant] = r + C_PAD[r.size() - 4]
+		_cylinder(parent, float(p[0]), float(p[1]), p[2], p[3], float(p[4]), p[5], int(p[6]))
 static func _rep_b(parent: Node3D, n: int, size: Vector3, start: Vector3, step: Vector3, color: Color, metal := 0.0, rot := Vector3.ZERO) -> void:
 	for i: int in n: _box(parent, size, start + step * i, color, metal, rot)
 static func _rep_c(parent: Node3D, n: int, r: float, length: float, start: Vector3, step: Vector3, color: Color, metal := 0.0, rot := BARREL_ROT) -> void:
 	for i: int in n: _cylinder(parent, r, length, start + step * i, color, metal, rot)
 static func _sym_b(parent: Node3D, size: Vector3, at: Vector3, color: Color, metal := 0.0, rot := Vector3.ZERO, flip_rot := false) -> void:
-	for s: float in [-1.0, 1.0]: var rs: float = [1.0, s][int(flip_rot)]; _box(parent, size, Vector3(s * at.x, at.y, at.z), color, metal, Vector3(rot.x, rot.y * rs, rot.z * rs))
+	for s: float in [-1.0, 1.0]:
+		var rs: float = [1.0, s][int(flip_rot)]
+		_box(parent, size, Vector3(s * at.x, at.y, at.z), color, metal, Vector3(rot.x, rot.y * rs, rot.z * rs))
 static func _radial_b(parent: Node3D, n: int, r: float, y: float, size: Vector3, color: Color, metal := 0.0, rot_off := 0.0, phase := 0.0, orient := true) -> void:
-	for i: int in n: var a := TAU * (float(i) + phase) / float(n); _box(parent, size, Vector3(cos(a) * r, y, sin(a) * r), color, metal, Vector3(0, (-rad_to_deg(a) + rot_off) * float(orient), 0))
+	for i: int in n:
+		var a := TAU * (float(i) + phase) / float(n)
+		_box(parent, size, Vector3(cos(a) * r, y, sin(a) * r), color, metal, Vector3(0, (-rad_to_deg(a) + rot_off) * float(orient), 0))
 static func _ring(parent: Node3D, inner: float, outer: float, at: Vector3, color: Color, rings := 16, segs := 6) -> void:
-	var m := MeshInstance3D.new(); var t := TorusMesh.new(); t.rings = rings; t.ring_segments = segs; t.inner_radius = inner; t.outer_radius = outer
-	m.mesh = t; m.position = at; m.rotation_degrees = Vector3(0, 0, 90); m.material_override = _material(color, 0.7); parent.add_child(m)
+	var m := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.rings = rings
+	t.ring_segments = segs
+	t.inner_radius = inner
+	t.outer_radius = outer
+	m.mesh = t
+	m.position = at
+	m.rotation_degrees = Vector3(0, 0, 90)
+	m.material_override = _material(color, 0.7)
+	parent.add_child(m)
 static func _mat(color: Color, metal: float) -> StandardMaterial3D: return _glow(color, -metal) if metal < 0.0 else _material(color, metal)
 static func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color, metal := 0.0, rot := Vector3.ZERO) -> MeshInstance3D:
-	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = size
-	m.mesh = b; m.position = at; m.rotation_degrees = rot; m.material_override = _mat(color, metal); parent.add_child(m); return m
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	m.mesh = b
+	m.position = at
+	m.rotation_degrees = rot
+	m.material_override = _mat(color, metal)
+	parent.add_child(m)
+	return m
 static func _cylinder(parent: Node3D, radius: float, length: float, at: Vector3, color: Color, metal := 0.0, rot := BARREL_ROT, sides := 10) -> MeshInstance3D:
-	var m := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = radius; c.bottom_radius = radius; c.height = length; c.radial_segments = sides; c.rings = 1
-	m.mesh = c; m.position = at; m.rotation_degrees = rot; m.material_override = _mat(color, metal); parent.add_child(m); return m
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = radius
+	c.bottom_radius = radius
+	c.height = length
+	c.radial_segments = sides
+	c.rings = 1
+	m.mesh = c
+	m.position = at
+	m.rotation_degrees = rot
+	m.material_override = _mat(color, metal)
+	parent.add_child(m)
+	return m
 
 static func _extrude(parent: Node3D, width: float, outline: PackedVector2Array, color: Color, metal := 0.0) -> MeshInstance3D:
 	var pts := outline.duplicate()
 	if Geometry2D.is_polygon_clockwise(pts): pts.reverse()
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
-	var h := width * 0.5; var faces := Geometry2D.triangulate_polygon(pts)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var h := width * 0.5
+	var faces := Geometry2D.triangulate_polygon(pts)
 	for i: int in range(0, faces.size(), 3):
-		var f0 := pts[faces[i]]; var f1 := pts[faces[i + 1]]; var f2 := pts[faces[i + 2]]
+		var f0 := pts[faces[i]]
+		var f1 := pts[faces[i + 1]]
+		var f2 := pts[faces[i + 2]]
 		for v: Vector3 in [Vector3(h, f0.y, f0.x), Vector3(h, f1.y, f1.x), Vector3(h, f2.y, f2.x), Vector3(-h, f0.y, f0.x), Vector3(-h, f2.y, f2.x), Vector3(-h, f1.y, f1.x)]:
 			st.add_vertex(v)
 	for i: int in pts.size():
-		var a := pts[i]; var b := pts[(i + 1) % pts.size()]
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
 		for v: Vector3 in [Vector3(-h, a.y, a.x), Vector3(h, b.y, b.x), Vector3(h, a.y, a.x), Vector3(-h, a.y, a.x), Vector3(-h, b.y, b.x), Vector3(h, b.y, b.x)]:
 			st.add_vertex(v)
-	st.generate_normals(); st.index()
-	var m := MeshInstance3D.new(); m.mesh = st.commit(); m.material_override = _material(color, metal); parent.add_child(m); return m
+	st.generate_normals()
+	st.index()
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = _material(color, metal)
+	parent.add_child(m)
+	return m
 
 static func _dot(parent: Node3D, at: Vector3, color: Color, radius: float) -> void:
-	var m := MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = radius; s.height = radius * 2.0; s.radial_segments = 8; s.rings = 4
-	m.mesh = s; m.position = at; m.material_override = dot_material(color, false); m.set_meta(&"sight_dot", color); parent.add_child(m)
+	var m := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = radius
+	s.height = radius * 2.0
+	s.radial_segments = 8
+	s.rings = 4
+	m.mesh = s
+	m.position = at
+	m.material_override = dot_material(color, false)
+	m.set_meta(&"sight_dot", color)
+	parent.add_child(m)
 
 static func dot_material(color: Color, through: bool) -> StandardMaterial3D:
 	var key := "dot|%s|%s" % [color.to_html(), through]
 	if not _materials.has(key):
-		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = color; m.no_depth_test = through; m.render_priority = 20 * int(through); m.disable_fog = true; _materials[key] = m
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = color
+		m.no_depth_test = through
+		m.render_priority = 20 * int(through)
+		m.disable_fog = true
+		_materials[key] = m
 	return _materials[key]
 static func _material(color: Color, metal: float) -> StandardMaterial3D:
 	var key := "%s|%.2f" % [color.to_html(), metal]
 	if not _materials.has(key):
-		var m := StandardMaterial3D.new(); m.albedo_color = color; m.metallic = metal; m.roughness = lerpf(0.8, 0.35, float(metal > 0.0)); _materials[key] = m
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.metallic = metal
+		m.roughness = lerpf(0.8, 0.35, float(metal > 0.0))
+		_materials[key] = m
 	return _materials[key]
 static func _glow(color: Color, energy: float) -> StandardMaterial3D:
 	var key := "glow|%s|%.2f" % [color.to_html(), energy]
 	if not _materials.has(key):
-		var m := StandardMaterial3D.new(); m.albedo_color = color; m.emission_enabled = true; m.emission = color; m.emission_energy_multiplier = energy; _materials[key] = m
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = energy
+		_materials[key] = m
 	return _materials[key]
 static func _glass() -> StandardMaterial3D:
 	if not _materials.has("glass"):
-		var m := StandardMaterial3D.new(); m.albedo_color = Color(0.65, 0.9, 1.0, 0.04); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.disable_fog = true; m.cull_mode = BaseMaterial3D.CULL_DISABLED; _materials["glass"] = m
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.65, 0.9, 1.0, 0.04)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.disable_fog = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_materials["glass"] = m
 	return _materials["glass"]
