@@ -29,27 +29,23 @@ func reset() -> void:
 func is_kind(target: Kind) -> bool:
 	return kind == target
 
+## Charge progress for CHARGING (clock-based); countdown progress for timed kinds.
 func progress(now: float = 0.0) -> float:
-	match kind:
-		Kind.RELOADING, Kind.USING, Kind.EQUIPPING, Kind.JAMMED:
-			return clampf(1.0 - remaining / maxf(total, 0.01), 0.0, 1.0)
-		Kind.CHARGING:
-			return clampf((now - started_at) / maxf(total, 0.01), 0.0, 1.0)
-		Kind.IDLE:
-			return 0.0
-	return 0.0
+	if kind == Kind.IDLE:
+		return 0.0
+	var done: float = (now - started_at) if kind == Kind.CHARGING else (total - remaining)
+	return clampf(done / maxf(total, 0.01), 0.0, 1.0)
 
+## Counts down timed kinds; returns the kind that just finished (IDLE when none did).
 func tick(delta: float) -> Kind:
-	match kind:
-		Kind.EQUIPPING, Kind.RELOADING, Kind.USING, Kind.JAMMED:
-			remaining = maxf(0.0, remaining - delta)
-			if remaining <= 0.0:
-				var done: Kind = kind
-				reset()
-				return done
-		Kind.CHARGING, Kind.IDLE:
-			pass
-	return Kind.IDLE
+	if kind == Kind.IDLE or kind == Kind.CHARGING:
+		return Kind.IDLE
+	remaining = maxf(0.0, remaining - delta)
+	if remaining > 0.0:
+		return Kind.IDLE
+	var done: Kind = kind
+	reset()
+	return done
 
 class Selection extends RefCounted:
 	var slot: int = 0
