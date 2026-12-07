@@ -359,17 +359,30 @@ func _layout_touch_menu() -> void:
 	_settings_grid.columns = 2 if touch else 1
 	_settings_panel.custom_minimum_size.x = 880.0 if touch else 486.0
 	if _terminal_touch != int(touch) and not (_terminal_touch == -1 and not touch):
-		if touch:
-			for n: Control in [_settings_tail[1], _rockers[0], _rockers[1]]:
-				n.reparent(_settings_left, false)
-			_settings_tail[0].reparent(_settings, false)
-			_settings_tail[2].reparent(_rockers_col, false)
-		else:
-			for r: Button in _rockers:
-				r.reparent(_rockers_col, false)
-			for n: Control in _settings_tail:
-				n.reparent(_settings, false)
+		_reflow_terminal(touch)
 	_terminal_touch = int(touch)
+	_layout_settings_rows(touch, target)
+	_suit_panel.custom_minimum_size.x = 540.0 if touch else 388.0
+	if _suit_aligner:
+		_suit_aligner.offset_right = 560.0 if touch else 398.0
+	_suit_back.custom_minimum_size.y = target if touch else 40.0
+	_suit_rig.set_touch_target(target if touch else 0.0)
+
+
+func _reflow_terminal(touch: bool) -> void:
+	if touch:
+		for n: Control in [_settings_tail[1], _rockers[0], _rockers[1]]:
+			n.reparent(_settings_left, false)
+		_settings_tail[0].reparent(_settings, false)
+		_settings_tail[2].reparent(_rockers_col, false)
+		return
+	for r: Button in _rockers:
+		r.reparent(_rockers_col, false)
+	for n: Control in _settings_tail:
+		n.reparent(_settings, false)
+
+
+func _layout_settings_rows(touch: bool, target: float) -> void:
 	for row: Control in _settings_rows:
 		if row is ColorRect:
 			row.visible = not touch
@@ -379,11 +392,6 @@ func _layout_touch_menu() -> void:
 			row.custom_minimum_size.y = target if touch else (34.0 if row is FrontEndTheme.RockerSwitch else 38.0)
 	for m: FrontEndTheme.MeterSlider in _settings_meters:
 		m.set_track_height(target if touch else 22.0)
-	_suit_panel.custom_minimum_size.x = 540.0 if touch else 388.0
-	if _suit_aligner:
-		_suit_aligner.offset_right = 560.0 if touch else 398.0
-	_suit_back.custom_minimum_size.y = target if touch else 40.0
-	_suit_rig.set_touch_target(target if touch else 0.0)
 
 
 func _process(delta: float) -> void:
@@ -406,7 +414,11 @@ func _process(delta: float) -> void:
 		_tracking.play()
 	if _t >= PLAY:
 		_finish_intro()
-		return
+	else:
+		_animate_intro()
+
+
+func _animate_intro() -> void:
 	_deck.tape_depth = lerpf(-84.0, 0.0, smoothstep(0.0, ENGAGE, _t)) + VcrDeck.CASSETTE.y * smoothstep(ENGAGE, 0.62, _t)
 	_deck.reel_angle = maxf(0.0, _t - THREAD) * 18.0
 	_deck.shake = 3.0 * sin(TAU * 8.0 * (_t - ENGAGE)) * exp(-11.0 * (_t - ENGAGE)) if _t >= ENGAGE and not Settings.reduced_flash else 0.0
@@ -432,14 +444,19 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _suit_panel.visible and _room:
-		if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			_dragging_suit = event.is_pressed() and (event as InputEventMouseButton).position.x > 420.0
-		elif event is InputEventMouseMotion and _dragging_suit:
-			_room.spin_suit((event as InputEventMouseMotion).relative.x * 0.012)
+		_drag_suit(event)
 	if (_settings_panel.visible or _suit_panel.visible) and event.is_action_pressed("ui_cancel"):
 		Sound.play("ui_click")
 		_show_station("desk")
 		get_viewport().set_input_as_handled()
+
+
+func _drag_suit(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+		_dragging_suit = button.pressed and button.position.x > 420.0
+	elif event is InputEventMouseMotion and _dragging_suit:
+		_room.spin_suit((event as InputEventMouseMotion).relative.x * 0.012)
 
 
 func _finish_intro() -> void:

@@ -447,21 +447,10 @@ func _process(delta: float) -> void:
 		_message_left -= delta
 		if _message_left <= 0.0:
 			_message_label.text = ""
-	var p := _player()
-	if p and Net.is_host():
-		if god_mode:
-			if p.state != "ok": _revive(p)
-			p.health = p.max_health
-			p.suit_integrity = 100.0
-			p._grace_left = maxf(p._grace_left, 0.25)
-		if infinite_ammo:
-			_apply_infinite_ammo(p)
+	if Net.is_host():
+		_tick_host_cheats()
 	if super_speed or high_jump:
 		_apply_movement()
-	if hold_weather and Net.is_host():
-		WeatherManager.hold = true
-	if intensity_lock >= 0.0 and Net.is_host() and not is_equal_approx(WeatherManager.intensity_override, intensity_lock):
-		WeatherManager.set_intensity_override(intensity_lock)
 	if ai_frozen:
 		_freeze_scan -= delta
 		if _freeze_scan <= 0.0:
@@ -470,6 +459,22 @@ func _process(delta: float) -> void:
 				_freeze(e)
 	if marker_overlay and is_instance_valid(_overlay):
 		_overlay.queue_redraw()
+
+
+func _tick_host_cheats() -> void:
+	var p := _player()
+	if p and god_mode:
+		if p.state != "ok":
+			_revive(p)
+		p.health = p.max_health
+		p.suit_integrity = 100.0
+		p._grace_left = maxf(p._grace_left, 0.25)
+	if p and infinite_ammo:
+		_apply_infinite_ammo(p)
+	if hold_weather:
+		WeatherManager.hold = true
+	if intensity_lock >= 0.0 and not is_equal_approx(WeatherManager.intensity_override, intensity_lock):
+		WeatherManager.set_intensity_override(intensity_lock)
 
 
 func _apply_infinite_ammo(p: Player) -> void:

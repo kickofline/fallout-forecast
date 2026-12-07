@@ -369,11 +369,7 @@ func _refresh() -> void:
 	FrontEndTheme.style_switch(_ready_button, "ready" if me_ready else "primary", false)
 	_squad_pips.count = ready_n
 	_squad_pips.mine = false
-	var st_col := FrontEndTheme.DANGER if Net.is_offline() else (FrontEndTheme.ACID if all_ready else FrontEndTheme.AMBER)
-	_status_led.color = st_col
-	_status_led.blink_hz = 2.5 if Net.is_offline() else (0.0 if all_ready else 1.4)
-	_status_label.text = (Net.last_error.to_upper() if Net.last_error != "" else "OFFLINE") if Net.is_offline() else "%d/%d READY" % [ready_n, Net.roster.size()]
-	_status_label.add_theme_color_override("font_color", FrontEndTheme.DANGER if Net.is_offline() else (FrontEndTheme.ACID if all_ready else FrontEndTheme.AMBER_BRIGHT))
+	_refresh_status(ready_n, all_ready)
 	var voting := online and Net.lobby_votes_enabled
 	_vote_row.visible = voting
 	_map_button.visible = voting
@@ -382,6 +378,14 @@ func _refresh() -> void:
 		_refresh_vote_cards()
 	_chat_panel.visible = online
 	_rebuild_slots()
+
+
+func _refresh_status(ready_n: int, all_ready: bool) -> void:
+	var offline := Net.is_offline()
+	_status_led.color = FrontEndTheme.DANGER if offline else (FrontEndTheme.ACID if all_ready else FrontEndTheme.AMBER)
+	_status_led.blink_hz = 2.5 if offline else (0.0 if all_ready else 1.4)
+	_status_label.text = (Net.last_error.to_upper() if Net.last_error != "" else "OFFLINE") if offline else "%d/%d READY" % [ready_n, Net.roster.size()]
+	_status_label.add_theme_color_override("font_color", FrontEndTheme.DANGER if offline else (FrontEndTheme.ACID if all_ready else FrontEndTheme.AMBER_BRIGHT))
 
 
 func _rebuild_slots() -> void:

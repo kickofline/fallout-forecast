@@ -108,27 +108,34 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			Settings.using_gamepad = false
 			open()
-		return
-	if event.is_action_pressed("inventory") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+	elif event.is_action_pressed("inventory") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		if not event.is_echo():
-			Settings.using_gamepad = event is InputEventJoypadButton
-			if _swap_from >= 0 and event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
-				_clear_swap()
-				_focus_slot()
-			else:
-				close()
+			_on_close_input(event)
 	elif event is InputEventJoypadButton and event.is_pressed():
-		Settings.using_gamepad = true
-		if get_viewport().gui_get_focus_owner() == null:
-			_focus_slot()
-		if event.is_action_pressed("reload"):
-			get_viewport().set_input_as_handled()
-			_swap_with_gamepad()
-		elif event.is_action_pressed("drop_item"):
-			get_viewport().set_input_as_handled()
-			if _swap_from < 0:
-				request_drop(_inspect)
+		_on_pad_button(event)
+
+
+func _on_close_input(event: InputEvent) -> void:
+	Settings.using_gamepad = event is InputEventJoypadButton
+	if _swap_from >= 0 and event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
+		_clear_swap()
+		_focus_slot()
+	else:
+		close()
+
+
+func _on_pad_button(event: InputEvent) -> void:
+	Settings.using_gamepad = true
+	if get_viewport().gui_get_focus_owner() == null:
+		_focus_slot()
+	if event.is_action_pressed("reload"):
+		get_viewport().set_input_as_handled()
+		_swap_with_gamepad()
+	elif event.is_action_pressed("drop_item"):
+		get_viewport().set_input_as_handled()
+		if _swap_from < 0:
+			request_drop(_inspect)
 
 
 func _should_close() -> bool:
@@ -359,6 +366,19 @@ func _refresh_inspector() -> void:
 		return
 	var idx := clampi(_inspect, 0, WeaponHolder.SLOT_COUNT - 1)
 	var item := h.slots[idx]
+	_refresh_actions(h, idx, item)
+	var d := ItemCatalog.definition(item.id) if item else null
+	if d == null:
+		_insp_card.clear("EMPTY RACK SLOT")
+		return
+	var opts: Dictionary[String, Variant] = {"source": "inventory", "count": item.count}
+	if not d.ammo_type.is_empty():
+		opts["reserve"] = int(h.reserves[d.ammo_type]) if h.reserves.has(d.ammo_type) else 0
+		opts["reserve_cap"] = int(ItemCatalog.CAPS[d.ammo_type]) if ItemCatalog.CAPS.has(d.ammo_type) else 0
+	_insp_card.set_item(item.id, item.tier, opts)
+
+
+func _refresh_actions(h: WeaponHolder, idx: int, item: ItemInstance) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	var in_hand := idx == h.current and h.active_pouch.is_empty()
 	var can_chg := item != null and h.can_act() and _swap_from < 0
@@ -370,17 +390,8 @@ func _refresh_inspector() -> void:
 		card.focus_neighbor_bottom = card.get_path_to(target)
 	for b: Button in [_equip_button, _drop_button]:
 		b.focus_neighbor_top = b.get_path_to(_cards[idx])
-	if (focused == _equip_button and _equip_button.disabled) or (focused == _drop_button and _drop_button.disabled):
-		_focus_slot()
-	var d := ItemCatalog.definition(item.id) if item else null
-	if d == null:
-		_insp_card.clear("EMPTY RACK SLOT")
-		return
-	var opts: Dictionary[String, Variant] = {"source": "inventory", "count": item.count}
-	if not d.ammo_type.is_empty():
-		opts["reserve"] = int(h.reserves[d.ammo_type]) if h.reserves.has(d.ammo_type) else 0
-		opts["reserve_cap"] = int(ItemCatalog.CAPS[d.ammo_type]) if ItemCatalog.CAPS.has(d.ammo_type) else 0
-	_insp_card.set_item(item.id, item.tier, opts)
+		if focused == b and b.disabled:
+			_focus_slot()
 
 
 func _refresh_ammo() -> void:
@@ -394,23 +405,21 @@ func _refresh_ammo() -> void:
 	for item: ItemInstance in h.slots:
 		var d: ItemDefinition = ItemCatalog.definition(item.id) if item else null
 		if d and d.kind == ItemDefinition.Kind.GUN and not d.ammo_type.is_empty():
-			carried[d.ammo_type] = maxi(carried[d.ammo_type] if carried.has(d.ammo_type) else 0, ItemCatalog.effective_mag_for_weapon(d.weapon, item.tier))
+			carried[d.ammo_type] = maxi(carried.get(d.ammo_type, 0), ItemCatalog.effective_mag_for_weapon(d.weapon, item.tier))
 	var types: Array[String] = []
-	for t: String in carried.keys():
-		types.append(t)
-	for t: String in h.reserves.keys():
-		if int(h.reserves[t]) > 0 and not types.has(t):
+	types.assign(carried.keys())
+	for t: String in h.reserves:
+		if h.reserves[t] > 0 and not types.has(t):
 			types.append(t)
 	types.sort()
 	if types.is_empty():
 		BroadcastUI.lbl(_ammo_flow, "—", 16, Color(RunTheme.MUTED, 0.55))
-		return
 	for t: String in types:
-		var amt := int(h.reserves[t]) if h.reserves.has(t) else 0
+		var amt: int = h.reserves.get(t, 0)
 		var tint := Color(RunTheme.MUTED, 0.78) if not carried.has(t) else (RunTheme.DANGER if amt <= 0 else (RunTheme.AMBER if amt <= carried[t] else RunTheme.PAPER))
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", ItemStatCard.badge_style(tint))
-		BroadcastUI.lbl(chip, "%s %d" % [AMMO_NAMES[t] if AMMO_NAMES.has(t) else t.to_upper(), amt], 16, tint)
+		BroadcastUI.lbl(chip, "%s %d" % [AMMO_NAMES.get(t, t.to_upper()), amt], 16, tint)
 		_ammo_flow.add_child(chip)
 
 
@@ -853,17 +862,19 @@ class _SlotCard extends Control:
 		if equipped:
 			RunTheme.draw_led(self, Vector2(size.x - 10.0, 11.0), 3.0, RunTheme.AMBER, true)
 		if item and definition:
-			var tc := RunTheme.AMBER if definition.legendary else ItemCatalog.tier_color(item.id, item.tier)
-			if item.tier > 0 and definition.kind == ItemDefinition.Kind.GUN:
-				draw_string(RunTheme.FONT, Vector2(0, 16), "+%d" % item.tier, HORIZONTAL_ALIGNMENT_RIGHT, size.x - (16.0 if equipped else 6.0), 15, ItemCatalog.TIER_COLORS[ItemCatalog.clamp_tier(item.tier)])
-			if definition.icon:
-				draw_texture_rect(definition.icon, Rect2(Vector2((size.x - 36.0) * 0.5, 16), Vector2(36, 36)), false)
-			var is_gun := definition.kind == ItemDefinition.Kind.GUN and definition.weapon != null
-			var cnt := "%d/%d" % [item.count, ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)] if is_gun else "x%d" % item.count
-			draw_string(RunTheme.FONT, Vector2(0, size.y - 8), cnt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, RunTheme.DANGER if (is_gun and item.count <= 0) else RunTheme.PAPER)
-			draw_rect(Rect2(2, size.y - 3, size.x - 4, 2.5), tc)
+			_draw_item()
 		else:
 			draw_line(size * 0.5 - Vector2(5, 0), size * 0.5 + Vector2(5, 0), Color(RunTheme.MUTED, 0.35), 1.5)
+
+	func _draw_item() -> void:
+		var is_gun := definition.kind == ItemDefinition.Kind.GUN and definition.weapon != null
+		if item.tier > 0 and definition.kind == ItemDefinition.Kind.GUN:
+			draw_string(RunTheme.FONT, Vector2(0, 16), "+%d" % item.tier, HORIZONTAL_ALIGNMENT_RIGHT, size.x - (16.0 if equipped else 6.0), 15, ItemCatalog.TIER_COLORS[ItemCatalog.clamp_tier(item.tier)])
+		if definition.icon:
+			draw_texture_rect(definition.icon, Rect2(Vector2((size.x - 36.0) * 0.5, 16), Vector2(36, 36)), false)
+		var cnt := "%d/%d" % [item.count, ItemCatalog.effective_mag_for_weapon(definition.weapon, item.tier)] if is_gun else "x%d" % item.count
+		draw_string(RunTheme.FONT, Vector2(0, size.y - 8), cnt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, RunTheme.DANGER if (is_gun and item.count <= 0) else RunTheme.PAPER)
+		draw_rect(Rect2(2, size.y - 3, size.x - 4, 2.5), RunTheme.AMBER if definition.legendary else ItemCatalog.tier_color(item.id, item.tier))
 
 
 class _DropZone extends Control:

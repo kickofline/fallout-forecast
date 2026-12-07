@@ -303,8 +303,7 @@ static func _hit_special(holder: WeaponHolder, enemy: EnemyBase, point: Vector3,
 			enemy.knockback(pull.normalized() * strength - enemy._push)
 			if strength > 0.0 and (enemy.is_on_floor() or is_zero_approx(enemy.velocity.y)): enemy.velocity.y = minf(3.7, strength * 0.5)
 			holder.notify_effect("REELED!", BroadcastUI.CYAN, "reel", 0.5)
-		WeaponData.Mechanic.NONE, WeaponData.Mechanic.HUNT, WeaponData.Mechanic.BURN, WeaponData.Mechanic.GUST, WeaponData.Mechanic.SUPPRESS, WeaponData.Mechanic.HEAL, WeaponData.Mechanic.PATCH, WeaponData.Mechanic.UMBRELLA, WeaponData.Mechanic.BLEACH_BOMB, WeaponData.Mechanic.BAIT_RADIO, WeaponData.Mechanic.SANDBAG, WeaponData.Mechanic.LIGHTNING_ROD:
-			pass
+		_: pass
 
 static func _chain(holder: WeaponHolder, first: EnemyBase, point: Vector3, damage: float, hops: int, water: bool) -> void:
 	var visited: Array[EnemyBase] = [first]
@@ -432,8 +431,7 @@ static func play_fx(parent: Node, id: String, muzzle: Vector3, traces: Array[Arr
 		WeaponData.Mechanic.GUST: _cone_fx(parent, muzzle, traces, local, muzzle_fx, data, false)
 		WeaponData.Mechanic.WASH: _cone_fx(parent, muzzle, traces, local, muzzle_fx, data, true)
 		WeaponData.Mechanic.ZAP, WeaponData.Mechanic.SUPPRESS: _play_trace_fx(parent, muzzle, traces, data, mech, true)
-		WeaponData.Mechanic.NONE, WeaponData.Mechanic.PIN, WeaponData.Mechanic.HUNT, WeaponData.Mechanic.SALT, WeaponData.Mechanic.BURN, WeaponData.Mechanic.HEAL, WeaponData.Mechanic.PATCH, WeaponData.Mechanic.UMBRELLA, WeaponData.Mechanic.BLEACH_BOMB, WeaponData.Mechanic.BAIT_RADIO, WeaponData.Mechanic.SANDBAG, WeaponData.Mechanic.LIGHTNING_ROD:
-			_play_trace_fx(parent, muzzle, traces, data, mech, false)
+		_: _play_trace_fx(parent, muzzle, traces, data, mech, false)
 
 static func _play_trace_fx(parent: Node, muzzle: Vector3, traces: Array[Array], data: WeaponData, mech: WeaponData.Mechanic, stream: bool) -> void:
 	var surface: int = 0; var contact_at: Vector3 = Vector3.ZERO; var sum: Vector3 = Vector3.ZERO; var hits: int = 0

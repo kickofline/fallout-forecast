@@ -86,7 +86,7 @@ func selected_mag_size() -> int:
 	return ItemCatalog.effective_mag_for_weapon(d.weapon, selected().tier) if not _sel.is_pouch() and selected() != null and d != null and d.kind == ItemDefinition.Kind.GUN else 1
 func selected_reserve() -> int:
 	var d: ItemDefinition = selected_definition()
-	return reserves[d.ammo_type] if not _sel.is_pouch() and d != null and not d.ammo_type.is_empty() and reserves.has(d.ammo_type) else 0
+	return reserves.get(d.ammo_type, 0) if not _sel.is_pouch() and d != null else 0
 func reload_remaining() -> float: return _state.remaining if _state.is_kind(WeaponAction.Kind.RELOADING) else 0.0
 func jammed() -> bool: return not _sel.is_pouch() and (_state.is_kind(WeaponAction.Kind.JAMMED) or (Net.is_host() and loot != null and selected() != null and selected().jam_until > loot.clock))
 func is_charging() -> bool: return not _sel.is_pouch() and _state.is_kind(WeaponAction.Kind.CHARGING) and selected_weapon() != null and selected_weapon().charge_time > 0.0 and selected() != null and selected().count > 0
@@ -111,12 +111,10 @@ func current_spread_degrees() -> float:
 	var aim_f: float = lerpf(1.0, 0.25 if GameManager.has_player_mutation("hyper_focus") else 0.45, _aim)
 	var base: float = data.spread_degrees + data.burst_spread * maxf(_heat, _view.visual_heat) + _view.recoil * (1.8 if data.pellets > 1 else 1.1)
 	var bloom: float = clampf(Vector2(player.velocity.x, player.velocity.z).length() / 7.2, 0.0, 1.0) * (0.55 if data.pellets > 1 else 0.40) + (0.0 if player.is_on_floor() else 0.85)
-	match data.mechanic_kind():
-		WeaponData.Mechanic.GUST: return 10.5
-		WeaponData.Mechanic.WASH: return maxf(base * aim_f, 2.2)
-		WeaponData.Mechanic.NONE, WeaponData.Mechanic.PIN, WeaponData.Mechanic.HUNT, WeaponData.Mechanic.SALT, WeaponData.Mechanic.ZAP, WeaponData.Mechanic.BURN, WeaponData.Mechanic.REEL, WeaponData.Mechanic.SUPPRESS, WeaponData.Mechanic.HEAL, WeaponData.Mechanic.PATCH, WeaponData.Mechanic.UMBRELLA, WeaponData.Mechanic.BLEACH_BOMB, WeaponData.Mechanic.BAIT_RADIO, WeaponData.Mechanic.SANDBAG, WeaponData.Mechanic.LIGHTNING_ROD:
-			return maxf(0.0, (base + bloom * (1.0 - _aim * 0.72)) * aim_f)
-	return 0.0
+	var mech: WeaponData.Mechanic = data.mechanic_kind()
+	if mech == WeaponData.Mechanic.GUST: return 10.5
+	if mech == WeaponData.Mechanic.WASH: return maxf(base * aim_f, 2.2)
+	return maxf(0.0, (base + bloom * (1.0 - _aim * 0.72)) * aim_f)
 
 func notify_effect(text: String, color: Color, key: String = "", cooldown: float = 0.7) -> void:
 	if Net.dedicated or not player.is_multiplayer_authority(): return
@@ -151,10 +149,8 @@ func _process(delta: float) -> void:
 	_view.tick_local(self, delta, data, _raise_left / SPRINT_RAISE, _cooldown, _effective_fire_interval(data, selected()) if data != null else 0.1, reload_remaining(), _reload_total, charge_progress(), not Input.get_connected_joypads().is_empty())
 
 func _tick_host(done_kind: WeaponAction.Kind, done_serial: int) -> void:
-	match done_kind:
-		WeaponAction.Kind.RELOADING: _finish_reload(done_serial)
-		WeaponAction.Kind.USING: _finish_consumable(done_serial)
-		WeaponAction.Kind.IDLE, WeaponAction.Kind.EQUIPPING, WeaponAction.Kind.CHARGING, WeaponAction.Kind.JAMMED: pass
+	if done_kind == WeaponAction.Kind.RELOADING: _finish_reload(done_serial)
+	elif done_kind == WeaponAction.Kind.USING: _finish_consumable(done_serial)
 	if not can_act():
 		if _state.kind in [WeaponAction.Kind.RELOADING, WeaponAction.Kind.CHARGING, WeaponAction.Kind.USING]:
 			_cancel_actions(); send_state(false)
@@ -429,8 +425,7 @@ func _host_swap(expected: int, packed: int) -> void:
 
 func _host_drop_slot(expected: int, slot: int) -> void:
 	if slot < 0 or slot >= SLOT_COUNT or slots[slot] == null or expected == 0 or slots[slot].serial != expected: return
-	var at: Vector3 = loot.ground_at(player, -player.global_basis.z * 1.1)
-	if at == Vector3.INF: at = loot.ground_at(player, Vector3.ZERO)
+	var at: Vector3 = _ground_near(-player.global_basis.z * 1.1)
 	if at.is_finite() and loot.spawn_pickup(slots[slot], at) != 0:
 		slots[slot] = null
 		if slot == _sel.slot: _cancel_actions()
@@ -490,7 +485,7 @@ func _host_shot(run: int, serial: int, origin: Vector3, dir: Vector3, is_aiming:
 	_cooldown = interval if remote else interval - clampf(-_cooldown, 0.0, maxf(get_process_delta_time(), get_physics_process_delta_time()))
 	if data.jam_chance > 0.0 and RNG.chance(data.jam_chance):
 		item.jam_until = loot.clock + data.jam_time; _state = WeaponAction.make(WeaponAction.Kind.JAMMED, data.jam_time, serial)
-		if player.is_multiplayer_authority() and not Net.dedicated: Sound.play("jam"); notify_effect("JAMMED! (2S)", BroadcastUI.PINK, "jam", 0.4)
+		if player.is_multiplayer_authority() and not Net.dedicated: _jam_feedback()
 		elif remote: _jam.rpc_id(player.get_multiplayer_authority(), loot.run_id)
 		send_state(false); return true
 	return _resolve_host_shot(item, def, data, origin, dir, is_aiming, rewind_ms, predicted)
@@ -520,8 +515,11 @@ func _finish_consumable(serial: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _jam(run: int) -> void:
-	if multiplayer.get_remote_sender_id() == 1 and run == loot.run_id and player.is_multiplayer_authority() and not Net.dedicated:
-		Sound.play("jam"); notify_effect("JAMMED! (2S)", BroadcastUI.PINK, "jam", 0.4)
+	if multiplayer.get_remote_sender_id() == 1 and run == loot.run_id and player.is_multiplayer_authority() and not Net.dedicated: _jam_feedback()
+
+func _jam_feedback() -> void:
+	Sound.play("jam")
+	notify_effect("JAMMED! (2S)", BroadcastUI.PINK, "jam", 0.4)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _shot_fx(run: int, id: String, origin: Vector3, dir: Vector3, traces: Array, ads: bool, predicted: bool) -> void:
@@ -573,7 +571,7 @@ func accept_pickup(item: ItemInstance, return_overflow: bool = false) -> ItemIns
 		_seeded_ammo[def.ammo_type] = true
 		var cap: int = int(ItemCatalog.CAPS[def.ammo_type])
 		var starter: int = mini(cap, maxi(ItemCatalog.effective_mag_for_weapon(def.weapon, item.tier) * 2, int(cap * 0.5)))
-		reserves[def.ammo_type] = mini(cap, maxi(reserves[def.ammo_type] if reserves.has(def.ammo_type) else 0, starter))
+		reserves[def.ammo_type] = mini(cap, maxi(reserves.get(def.ammo_type, 0), starter))
 	if idx == _sel.slot: _cancel_actions()
 	return replaced
 
@@ -591,21 +589,24 @@ func spill() -> void:
 		if p != null: p.count = c; _drop_at(p, Vector3.BACK.rotated(Vector3.UP, (spot + 0.5) * TAU / SLOT_COUNT) * 0.6); spot += 1
 
 func _drop_at(item: ItemInstance, offset: Vector3) -> void:
-	var at: Vector3 = loot.ground_at(player, offset)
-	if at == Vector3.INF: at = loot.ground_at(player, Vector3.ZERO)
+	var at: Vector3 = _ground_near(offset)
 	loot.spawn_pickup(item, player.global_position if at == Vector3.INF else at)
+
+func _ground_near(offset: Vector3) -> Vector3:
+	var at: Vector3 = loot.ground_at(player, offset)
+	return loot.ground_at(player, Vector3.ZERO) if at == Vector3.INF else at
 
 func _carried_types() -> Dictionary[String, int]:
 	var types: Dictionary[String, int] = {}
 	for item: ItemInstance in slots:
 		var def: ItemDefinition = ItemCatalog.definition(item.id) if item != null else null
 		if def != null and not def.ammo_type.is_empty():
-			types[def.ammo_type] = maxi(types[def.ammo_type] if types.has(def.ammo_type) else 0, ItemCatalog.effective_mag_for_weapon(def.weapon, item.tier))
+			types[def.ammo_type] = maxi(types.get(def.ammo_type, 0), ItemCatalog.effective_mag_for_weapon(def.weapon, item.tier))
 	return types
 
 func can_collect_ammo() -> bool:
 	for t: String in _carried_types():
-		if (reserves[t] if reserves.has(t) else 0) < int(ItemCatalog.CAPS[t]): return true
+		if reserves.get(t, 0) < int(ItemCatalog.CAPS[t]): return true
 	return false
 
 func collect_ammo(full: bool = false) -> bool: return _adjust_ammo(full, -1.0)
@@ -615,7 +616,7 @@ func _adjust_ammo(full: bool, floor_frac: float) -> bool:
 	if not Net.is_host(): return false
 	var changed: bool = false; var types: Dictionary[String, int] = _carried_types(); var frac: float = GameManager.ammo_pickup_fraction()
 	for t: String in types:
-		var old: int = reserves[t] if reserves.has(t) else 0; var cap: int = int(ItemCatalog.CAPS[t])
+		var old: int = reserves.get(t, 0); var cap: int = int(ItemCatalog.CAPS[t])
 		var target: int = roundi(cap * floor_frac) if floor_frac >= 0.0 else (cap if full else mini(old + maxi(1, maxi(roundi(types[t] * frac), roundi(cap * AMMO_PICKUP_CAP_SHARE * frac / 0.4))), cap))
 		if target > old: reserves[t] = target; changed = true
 	if changed: send_state(false)
@@ -644,18 +645,17 @@ func send_state(update_public: bool = true) -> void:
 	if update_public or r_left > 0.0 or _public_reloading:
 		_public_reloading = r_left > 0.0
 		Net.rpc_to_run(_equip_state, [loot.run_id, revision, equipped_id, equipped_tier, r_left, _reload_total])
-	var item: ItemInstance = selected()
-	var jam_left: float = maxf(0.0, item.jam_until - loot.clock) if item != null and not _sel.is_pouch() else 0.0
-	if jam_left > 0.0 and _state.is_kind(WeaponAction.Kind.IDLE): _state = WeaponAction.make(WeaponAction.Kind.JAMMED, jam_left, item.serial)
+	if _jam_left() > 0.0 and _state.is_kind(WeaponAction.Kind.IDLE): _state = WeaponAction.make(WeaponAction.Kind.JAMMED, _jam_left(), selected_serial())
 	var peer: int = player.get_multiplayer_authority()
 	if peer != 1 and Net.run_peers.has(peer): sync_private_to(peer)
 
 func sync_private_to(peer: int) -> void:
 	var rows: Array[Array] = []
 	for item: ItemInstance in slots: rows.append(item.encode() if item != null else [])
-	var item: ItemInstance = selected()
-	var jam_left: float = maxf(0.0, item.jam_until - loot.clock) if item != null and not _sel.is_pouch() else 0.0
-	_private_state.rpc_id(peer, loot.run_id, revision, rows, reserves, _sel.slot, _sel.pouch, scrap, grenades, domes, reload_remaining(), _reload_total, jam_left, _state.remaining if _state.is_kind(WeaponAction.Kind.EQUIPPING) else 0.0)
+	_private_state.rpc_id(peer, loot.run_id, revision, rows, reserves, _sel.slot, _sel.pouch, scrap, grenades, domes, reload_remaining(), _reload_total, _jam_left(), _state.remaining if _state.is_kind(WeaponAction.Kind.EQUIPPING) else 0.0)
+
+func _jam_left() -> float:
+	return maxf(0.0, selected().jam_until - loot.clock) if selected() != null and not _sel.is_pouch() else 0.0
 
 func sync_equip_to(peer: int) -> void:
 	_equip_state.rpc_id(peer, loot.run_id, revision, equipped_id, equipped_tier, reload_remaining(), _reload_total)
