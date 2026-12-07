@@ -162,7 +162,7 @@ func sync_to_peer(peer_id: int) -> void:
 		_override.rpc_id(peer_id, intensity_override)
 
 func replicate_puddle_growth(values: Dictionary) -> void:
-	if Net.is_host() and not values.is_empty(): Net.rpc_to_run(_sync_puddles, [values])
+	if Net.is_host() and not values.is_empty(): Net.rpc_to_run(_sync_puddles, [GameManager.plain(values)])
 
 func sync_puddles_to_peer(peer_id: int) -> void:
 	if not Net.is_host(): return
@@ -170,7 +170,7 @@ func sync_puddles_to_peer(peer_id: int) -> void:
 	for node: Node in get_tree().get_nodes_in_group("puddles"):
 		var puddle := node as PuddleScript
 		if puddle != null: wet[puddle.get_path()] = puddle.growth
-	_sync_puddles.rpc_id(peer_id, wet)
+	_sync_puddles.rpc_id(peer_id, GameManager.plain(wet))
 
 @rpc("authority", "call_remote", "reliable")
 func _sync_puddles(wet: Dictionary) -> void:

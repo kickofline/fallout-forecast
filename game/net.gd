@@ -57,7 +57,8 @@ var _chat_last_ms: Dictionary[int, int] = {}
 var _connect_left: float = 0.0
 var _ping_timer: float = 0.0
 var _ping_seq: int = 0
-var _ping_sent: Dictionary[int, Vector2i] = {}  # peer -> (seq, sent msec)
+var _ping_seq_by_peer: Dictionary[int, int] = {}
+var _ping_ms_by_peer: Dictionary[int, int] = {}
 var _pending_run_peers: Dictionary[int, bool] = {}
 var _host_run_ready: bool = false
 var _server_confirmed_run: bool = false
@@ -142,7 +143,7 @@ func leave() -> void:
 	lobby_votes_enabled = false; lobby_vote_counts.clear(); lobby_my_vote = ""
 	_map_votes.clear(); run_peers.clear(); _reset_run_readiness()
 	_connect_left = 0.0
-	roster.clear(); peer_rtt_ms.clear(); _ping_sent.clear(); local_rtt_ms = 0.0
+	roster.clear(); peer_rtt_ms.clear(); _ping_seq_by_peer.clear(); _ping_ms_by_peer.clear(); local_rtt_ms = 0.0
 	# Godot's offline peer, not null: with no peer every rpc() in solo play errors.
 	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		if full_peer:
@@ -327,7 +328,7 @@ func _accept_run_peer(peer: int) -> void:
 func _guard_thin_identity(peer_id: int) -> void:
 	if is_thin_peer(peer_id): multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 func remove_roster_peer(peer_id: int) -> void:
-	run_peers.erase(peer_id); _pending_run_peers.erase(peer_id); peer_rtt_ms.erase(peer_id); _ping_sent.erase(peer_id)
+	run_peers.erase(peer_id); _pending_run_peers.erase(peer_id); peer_rtt_ms.erase(peer_id); _ping_seq_by_peer.erase(peer_id); _ping_ms_by_peer.erase(peer_id)
 	if is_host():
 		roster.erase(peer_id); _map_votes.erase(peer_id); _chat_last_ms.erase(peer_id)
 		_broadcast_roster(peer_id); roster_changed.emit()
@@ -340,16 +341,18 @@ func add_thin_player(peer: int, callsign: String) -> void:
 # ------------------------------------------------------------------ RTT (lag compensation)
 func _send_rtt_pings() -> void:
 	_ping_seq += 1
+	var now: int = Time.get_ticks_msec()
 	for peer: int in _open_peers():
-		_ping_sent[peer] = Vector2i(_ping_seq, Time.get_ticks_msec())
+		_ping_seq_by_peer[peer] = _ping_seq
+		_ping_ms_by_peer[peer] = now
 		_rtt_ping.rpc_id(peer, _ping_seq, peer_rtt_ms.get(peer, 0.0))
 @rpc("authority", "call_remote", "unreliable") func _rtt_ping(seq: int, measured_rtt: float) -> void:
 	local_rtt_ms = measured_rtt
 	if mode == Mode.CLIENT and is_online(): _rtt_pong.rpc_id(1, seq)
 @rpc("any_peer", "call_remote", "unreliable") func _rtt_pong(seq: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	if not is_host() or not _ping_sent.has(peer) or _ping_sent[peer].x != seq: return
-	var sample := clampf(float(Time.get_ticks_msec() - _ping_sent[peer].y), 0.0, 1000.0)
+	if not is_host() or _ping_seq_by_peer.get(peer, -1) != seq: return
+	var sample := clampf(float(Time.get_ticks_msec() - _ping_ms_by_peer[peer]), 0.0, 1000.0)
 	peer_rtt_ms[peer] = lerpf(peer_rtt_ms[peer], sample, 0.3) if peer_rtt_ms.has(peer) else sample
 func get_peer_rtt_ms(peer_id: int) -> float: return peer_rtt_ms.get(peer_id, 0.0)
 ## Rewind window (ms) for a client hitscan shot: half RTT + ~33 ms, capped.

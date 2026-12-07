@@ -191,37 +191,26 @@ func _build_acid_fill_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var verts: Dictionary[Vector2i, int] = {}
-	var ys := PackedFloat32Array()
 	for tile: Vector2i in tiles:
-		var a := _acid_vertex(tile, verts, ys, surface)
-		var b := _acid_vertex(tile + Vector2i.RIGHT, verts, ys, surface)
-		var c := _acid_vertex(tile + Vector2i.ONE, verts, ys, surface)
-		var d := _acid_vertex(tile + Vector2i.DOWN, verts, ys, surface)
-		_emit_acid_tri(a, b, c, ys, surface)
-		_emit_acid_tri(a, c, d, ys, surface)
+		var a := _acid_vertex(tile, verts, surface)
+		var b := _acid_vertex(tile + Vector2i.RIGHT, verts, surface)
+		var c := _acid_vertex(tile + Vector2i.ONE, verts, surface)
+		var d := _acid_vertex(tile + Vector2i.DOWN, verts, surface)
+		for idx: int in [a, b, c, a, c, d]:
+			surface.add_index(idx)
 	return surface.commit()
 
-func _acid_vertex(grid: Vector2i, verts: Dictionary[Vector2i, int], ys: PackedFloat32Array, surface: SurfaceTool) -> int:
+func _acid_vertex(grid: Vector2i, verts: Dictionary[Vector2i, int], surface: SurfaceTool) -> int:
 	if verts.has(grid): return verts[grid]
 	var pt := Vector2(grid) * ACID_CELL
 	var field := _acid_field(pt)
 	var h := _acid_floor_height(pt, int(field.y))
 	var grounded := is_finite(h)
-	var idx := ys.size()
-	ys.append(h)
+	var idx := verts.size()
 	surface.set_uv(Vector2(field.x, float(grounded)))
 	surface.add_vertex(Vector3(pt.x, (h if grounded else _lobes[int(field.y)].offset.y) + ACID_LIFT, pt.y))
 	verts[grid] = idx
 	return idx
-
-static func _emit_acid_tri(a: int, b: int, c: int, ys: PackedFloat32Array, surface: SurfaceTool) -> void:
-	var ya := ys[a]
-	var yb := ys[b]
-	var yc := ys[c]
-	if is_finite(ya + yb + yc) and maxf(ya, maxf(yb, yc)) - minf(ya, minf(yb, yc)) > 0.14: return
-	surface.add_index(a)
-	surface.add_index(b)
-	surface.add_index(c)
 
 static func _emit_rim_quad(st: SurfaceTool, q0: Vector2, p0: Vector2, p1: Vector2, q1: Vector2) -> void:
 	var vq0 := Vector3(q0.x, 0, q0.y)

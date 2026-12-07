@@ -248,9 +248,10 @@ func _pop_sac(i: int) -> void:
 	var alive := _living_players()
 	if not alive.is_empty(): _spawn_ring(part.global_position, (alive.pick_random() as Player).global_position, 3.8, randf() * TAU, 1.35, 12.0)
 	WeatherManager.strike_ambient_lightning()
+	if sacs_left == 0:
+		phase = Phase.EXPOSED
 	_summon()
 	if sacs_left > 0: return
-	phase = Phase.EXPOSED
 	Perf.mark("boss core exposed")
 	_timers.z = minf(_timers.z, 0.9)
 	var at := to_global(CORE_OFFSET)

@@ -159,7 +159,7 @@
     "untyped-loop": 2
   },
   "game/mutation_roll.gd": {
-    "bare-container": 20,
+    "bare-container": 19,
     "semicolon-pack": 18
   },
   "game/mutation_table.gd": {

@@ -97,7 +97,9 @@ func _resolve() -> void:
 	var enemy_list: Array = active.duplicate() if GameManager.endless else []
 	if not enemy_pick.is_empty() and enemy_pick not in enemy_list: enemy_list.append(enemy_pick)
 	var granted: Array = [cards[pick]] if pick >= 0 and not player_mutations.has(cards[pick]) else []
-	var updated: Array = player_mutations + granted
+	var updated: Array[String] = player_mutations.duplicate()
+	if not granted.is_empty():
+		updated.append(str(granted[0]))
 	_apply_player_grant_effects(granted)
 	_result_rpc(pick, enemy_list, updated, granted)
 	Net.rpc_to_all(_result_rpc, [pick, enemy_list, updated, granted])
