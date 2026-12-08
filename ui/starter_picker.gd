@@ -125,15 +125,17 @@ func _animate_bay_focus() -> void:
 	if Settings.reduced_flash:
 		for bay: _WeaponBay in _bays:
 			bay.scale = Vector2.ONE
+			bay.modulate.a = 1.0
 		return
 	for i: int in _bays.size():
 		RunTheme.kill_tween(_bay_tweens[i])
 		var bay := _bays[i]
 		bay.pivot_offset = bay.size * 0.5
-		var tw := bay.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		var tw := bay.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
 		_bay_tweens[i] = tw
-		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(bay, "scale", Vector2.ONE * (1.03 if i == _focused else 1.0), 0.12)
+		# Focus changes can interrupt the open fade-in, so finish it here too.
+		tw.tween_property(bay, "modulate:a", 1.0, 0.12)
+		tw.tween_property(bay, "scale", Vector2.ONE * (1.03 if i == _focused else 1.0), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _set_turntables_active(on: bool) -> void:
