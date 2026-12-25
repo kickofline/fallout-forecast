@@ -27,6 +27,7 @@ Use the Godot 4.7.2 console binary (`godot` below; quote repo paths since the wo
 - **Test Web material folding on desktop:** `FALLOUT_WEB_MATERIALS=1 godot --path .`
 - **Run a scripted check:** `godot --path . --audio-driver Dummy -s <script.gd>` (extends `SceneTree`):
   - Use `_initialize()`, not `_init()`, because autoloads (`WeatherManager`, `Net`, `GameManager`, etc.) are not available in `_init()`.
+  - `CheckGuard` ends a check with exit code 1 five seconds after a script error, or after 300 s. Set `FALLOUT_CHECK_TIMEOUT=<seconds>` for longer runs (0 = no limit) or `FALLOUT_CHECK_KEEP_GOING=1` to tolerate script errors.
   - Avoid referencing `class_name` types at compile time in `-s` scripts; use `load()` at runtime.
   - `Settings` loads `user://settings.cfg` on the first frame, so set `Settings.solo_map_id` *after* yielding a frame if driving a specific district.
   - Set `FALLOUT_TELEMETRY_URL=http://127.0.0.1:1/` during windowed test runs so synthetic sessions don't send production telemetry (headless runs skip telemetry unless `FALLOUT_TELEMETRY_FORCE=1`).
@@ -39,7 +40,7 @@ Use the Godot 4.7.2 console binary (`godot` below; quote repo paths since the wo
 
 ### Scene Flow & Autoloads
 - **Scene flow:** `ui/title.tscn` → `ui/map_select.tscn` (solo) or `ui/lobby.tscn` (Cloud Play) → `SceneLoader` loading card → `main.tscn` → `ui/results.tscn` → back to lobby (online) or title.
-- **Autoloads** (registered in `project.godot`): `Net`, `WeatherManager`, `Settings`, `Sound`, `RNG`, `GameManager`, `Playtest`, `MenuState`, `Preload`, `SceneLoader`, `Perf`, `Juice`, `Telemetry`.
+- **Autoloads** (registered in `project.godot`): `Net`, `WeatherManager`, `Settings`, `Sound`, `RNG`, `GameManager`, `Playtest`, `MenuState`, `Preload`, `SceneLoader`, `Perf`, `Juice`, `Telemetry`, `CheckGuard`.
 
 ### Networking (`game/net.gd`, `game/dedicated_server.gd`, `game/lag_comp.gd`)
 - **Transport:** `WebSocketMultiplayerPeer` (TCP 7777) with `server_relay = false` everywhere so web and desktop cross-play. Multiplayer is dedicated-server **Cloud Play** only (`Net.CLOUD_URL = "wss://fallout.drew.place/"`, overridable in Settings); there is no player LAN hosting or server browser.
