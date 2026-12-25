@@ -3,6 +3,8 @@ name: Dedicated server build
 on:
   push:
     branches: [master]
+    # docs/ and Markdown are in no build.
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:
