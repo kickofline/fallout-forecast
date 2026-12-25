@@ -22,6 +22,7 @@ driver/output_latency.web=180
 
 [autoload]
 
+CheckGuard="*res://game/check_guard.gd"
 Net="*res://game/net.gd"
 WeatherManager="*res://weather/weather_manager.gd"
 Settings="*res://game/settings.gd"
