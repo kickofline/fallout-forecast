@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Use the Godot 4.7.2 console binary (`godot` below; quote repo paths since the workspace path may contain spaces).
 
 - **Run the game:** `godot --path .` (entry scene is `res://ui/title.tscn`; the gameplay run scene is `res://main.tscn`).
-- **Re-import & refresh global class cache:** `godot --headless --path . --import` — run after adding `class_name` scripts or new assets, and before headless `-s` scripts that rely on them.
+- **Import assets & refresh the global class cache:** `python tools/import_assets.py --godot <binary>` (or set `GODOT`). It copies the cache into a new worktree and runs `godot --headless --path . --import` only when something is stale, so call it freely: in a new worktree, after adding `class_name` scripts or new assets, and before headless `-s` scripts that rely on them.
 - **Run a local dedicated server:** `godot --headless --path . --audio-driver Dummy -- --server [--port=7777] [--map pinecrest]` (see `server/README.md`). Point the client at `ws://127.0.0.1:7777/` under **Settings > SERVER (WSS)**.
 - **Test Web material folding on desktop:** `FALLOUT_WEB_MATERIALS=1 godot --path .`
 - **Run a scripted check:** `godot --path . --audio-driver Dummy -s <script.gd>` (extends `SceneTree`):
