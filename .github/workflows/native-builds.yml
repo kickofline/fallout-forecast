@@ -9,6 +9,8 @@ on:
   push:
     branches: [master]
     tags: ["v*"]
+    # docs/ and Markdown are in no build. Path filters do not apply to tag pushes.
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:

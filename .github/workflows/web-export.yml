@@ -3,6 +3,8 @@ name: Web export
 on:
   push:
     branches: [master, web-build]
+    # docs/ and Markdown are in no build.
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:
